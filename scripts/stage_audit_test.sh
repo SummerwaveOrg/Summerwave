@@ -148,6 +148,21 @@ contains "归档报告悬空链接" "$OUT" "悬空符号链接"
 contains "归档报告 info/" "$OUT" "conda 元数据 info/"
 
 echo ""
+echo "========== 8b. 链式符号链接不算悬空（conda 的 libzstd 就是三层） =========="
+S="$WORK/chain"; new_stage "$S"
+mkdir -p "$S/Shore/foo/1.0/lib"
+printf 'x' > "$S/Shore/foo/1.0/lib/libfoo.1.5.7.dylib"
+ln -s libfoo.1.5.7.dylib "$S/Shore/foo/1.0/lib/libfoo.1.dylib"
+ln -s libfoo.1.dylib "$S/Shore/foo/1.0/lib/libfoo.dylib"
+run_audit "$S"
+check "链式链接不被误判悬空（退出码 0）" "$RC" "0"
+absent "没有悬空符号链接报错" "$OUT" "悬空符号链接"
+ln -s libloop.dylib "$S/Shore/foo/1.0/lib/libloop.dylib"
+run_audit "$S"
+check "自指成环仍被抓" "$RC" "1"
+contains "报成环" "$OUT" "符号链接成环"
+
+echo ""
 echo "========== 9. 冒烟：分类逻辑（ok / dyld-error / timeout） =========="
 S="$WORK/smoke"; new_stage "$S"
 clang -o "$S/Shore/foo/1.0/bin/real" -x c - <<'EOF' 2>/dev/null
@@ -182,6 +197,26 @@ EOF
 OUT="$(cd "$S" && "$PYTHON" "$AUDIT" --stage "$S" --smoke --json 2>&1)"
 contains "版本目录根上的可执行文件也被跑到" "$OUT" 'Shore/bar/2.0/bar'
 contains "单文件产物冒烟通过" "$OUT" '"status": "ok"'
+
+echo ""
+echo "========== 11. 冒烟跳过 shebang 指向构建机的脚本（c_rehash 情形） =========="
+S="$WORK/script"; new_stage "$S"
+# conda 的 perl 脚本 shebang 指向构建机 croot 的 perl —— 那个解释器在用户机上不存在，
+# 不该当成「产物起不来」熔断整次重打。
+printf '#!%s\n' "$WORK/no-such-perl/bin/perl" > "$S/Shore/foo/1.0/bin/c_rehash"
+chmod +x "$S/Shore/foo/1.0/bin/c_rehash"
+printf '#!/bin/sh\necho good 1.0\n' > "$S/Shore/foo/1.0/bin/good"
+chmod +x "$S/Shore/foo/1.0/bin/good"
+OUT="$("$PYTHON" - "$S" "$AUDIT" <<'PYEOF'
+import json, sys
+sys.path.insert(0, sys.argv[2].rsplit("/", 1)[0])
+import stage_audit
+print(json.dumps(stage_audit.smoke(sys.argv[1], timeout=1), ensure_ascii=False))
+PYEOF
+)"
+contains "构建机解释器的脚本被跳过" "$OUT" '"status": "skipped-script"'
+absent "跳过的脚本没有伪装成 exec-failed" "$OUT" '"status": "exec-failed"'
+contains "解释器存在的脚本照常冒烟" "$OUT" '"status": "ok"'
 
 echo ""
 echo "=========================================="

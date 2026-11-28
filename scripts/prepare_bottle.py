@@ -325,6 +325,19 @@ def parse_has_prefix(path):
     return entries
 
 
+def _resign_if_macho(path, data):
+    """has_prefix 的 binary 改写会破坏 Mach-O 签名。arm64 的 dyld 遇到签名无效的库
+    不会报错，而是把加载卡在 amfid 评估里 —— 表现为 `--version` 永远不返回。所以
+    内容一旦改过，必须立刻重签。"""
+    if not stage_audit._is_macho(data[:4]):
+        return
+    rc = subprocess.run(["codesign", "--force", "--sign", "-", str(path)],
+                        capture_output=True).returncode
+    if rc != 0:
+        sys.exit(f"🌊 Error: codesign failed after rewriting {path.name}; "
+                 "the signature no longer matches the bytes")
+
+
 def apply_has_prefix(target, install_prefix):
     """把 info/has_prefix 列出的占位符换成安装后的绝对路径。返回 (改动数, 遗留列表)。"""
     entries = parse_has_prefix(target / "info" / "has_prefix")
@@ -350,6 +363,7 @@ def apply_has_prefix(target, install_prefix):
             data = data.replace(needle, prefix_bytes + b"\x00" * (len(needle) - len(prefix_bytes)))
             path.write_bytes(data)
             touched += 1
+            _resign_if_macho(path, data)
             continue
 
         text = path.read_text(errors="surrogateescape")
@@ -577,7 +591,7 @@ def prepare(infosource, kind, name, version, arch, out_dir, keep,
                   f"this host is {host_os}")
         elif smoke:
             results = stage_audit.smoke(stage)
-            broken = [r for r in results if r["status"] in ("dyld-error", "exec-failed")]
+            broken = [r for r in results if r["status"] in ("dyld-error", "exec-failed", "timeout")]
             for item in broken:
                 print(f"🌊 smoke {item['status']}: {item['path']} — {item['detail']}",
                       file=sys.stderr)

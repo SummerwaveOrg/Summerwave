@@ -120,6 +120,31 @@ PYEOF
 check "源码树被认出来" "$(printf '%s\n' "$OUT3" | grep '^source_is_source:' | awk '{print $2}')" "True"
 check "纯脚本包不误判" "$(printf '%s\n' "$OUT3" | grep '^script_is_source:' | awk '{print $2}')" "False"
 
+# ---- binary 改写 Mach-O 之后必须重新签名（否则 arm64 的 dyld 会卡在 amfid 评估） ----
+if command -v clang >/dev/null 2>&1 && command -v codesign >/dev/null 2>&1; then
+    SIG="$WORK/sig"; mkdir -p "$SIG/lib" "$SIG/info"
+    cat > "$WORK/sig.c" <<CEOF
+__attribute__((used)) static const char built_prefix[] = "$PLACEHOLDER";
+int probe(void) { return built_prefix[0] == 0; }
+CEOF
+    clang -dynamiclib -o "$SIG/lib/libsig.dylib" "$WORK/sig.c" 2>/dev/null
+    codesign --force --sign - "$SIG/lib/libsig.dylib" 2>/dev/null
+    printf '%s binary lib/libsig.dylib\n' "$PLACEHOLDER" > "$SIG/info/has_prefix"
+    "$PYTHON" - "$SCRIPT_DIR" "$SIG" <<'PYEOF' >/dev/null 2>&1
+import sys, importlib.util, pathlib
+script_dir, target = sys.argv[1], pathlib.Path(sys.argv[2])
+spec = importlib.util.spec_from_file_location("pb", f"{script_dir}/prepare_bottle.py")
+pb = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(pb)
+pb.apply_has_prefix(target, "/opt/macwave/Shore/foo/1.0")
+PYEOF
+    if codesign --verify --strict "$SIG/lib/libsig.dylib" >/dev/null 2>&1; then
+        pass "binary 改写真 Mach-O 后签名仍有效"
+    else
+        fail "binary 改写真 Mach-O 后签名失效"
+    fi
+fi
+
 echo ""
 echo "=========================================="
 echo "🌊 Passed: $PASSED"

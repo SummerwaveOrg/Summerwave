@@ -186,8 +186,13 @@ def _check_empty_dirs(report, entries):
 
 
 def _check_dangling(report, entries):
-    """悬空符号链接：指向 stage 里不存在的目标。装到用户机上必断。"""
-    names = {rel for rel, kind, _p in entries if kind in ("file", "dir")}
+    """悬空符号链接：沿链接链解析到实体后，目标在树里不存在。装到用户机上必断。
+
+    链接可以指向另一个链接（conda 的 `libzstd.dylib → libzstd.1.dylib →
+    libzstd.1.5.7.dylib` 就是链式），所以只看「直接目标是不是 file」会把链式
+    链接误判成悬空。这里一路解析到非 symlink 条目，并检测成环。
+    """
+    by_rel = {rel: (kind, payload) for rel, kind, payload in entries}
     for rel, kind, target in entries:
         if kind != "symlink":
             continue
@@ -195,9 +200,22 @@ def _check_dangling(report, entries):
         if os.path.isabs(target):
             report.error("符号链接指向绝对路径", rel, target)
             continue
-        resolved = os.path.normpath(os.path.join(os.path.dirname(rel), target))
-        if resolved not in names:
-            report.error("悬空符号链接", rel, target)
+        seen = {rel}
+        cur = rel
+        while True:
+            entry = by_rel.get(cur)
+            if entry is None:
+                report.error("悬空符号链接", rel, target)
+                break
+            cur_kind, payload = entry
+            if cur_kind != "symlink":
+                break  # 落到 file / dir / hardlink：实体存在
+            nxt = os.path.normpath(os.path.join(os.path.dirname(cur), payload))
+            if nxt in seen:
+                report.error("符号链接成环", rel, target)
+                break
+            seen.add(nxt)
+            cur = nxt
 
 
 def _is_macho(head):
@@ -337,6 +355,26 @@ def _macho_archs(path):
     return {a for a in out.split() if a in ("arm64", "x86_64", "aarch64", "amd64")}
 
 
+def _shebang(path):
+    """读脚本首行的 `#!` 解释器；不是脚本就返回空串。"""
+    try:
+        with open(path, "rb") as handle:
+            first = handle.readline(200)
+    except OSError:
+        return ""
+    if not first.startswith(b"#!"):
+        return ""
+    return first[2:].strip().decode("utf-8", "replace")
+
+
+def _read_head(path, size=4):
+    try:
+        with open(path, "rb") as handle:
+            return handle.read(size)
+    except OSError:
+        return b""
+
+
 def smoke(stage, timeout=5, host_arch=None):
     """把 `Shore/<名>/<版本>/bin/` 里每个可执行文件跑一次 `--version`。
 
@@ -361,6 +399,18 @@ def smoke(stage, timeout=5, host_arch=None):
             continue
         if not os.access(exe, os.X_OK):
             continue
+        if not _is_macho(_read_head(exe)):
+            # 不是 Mach-O：这是脚本（sh/perl/python），能否启动取决于**系统解释器**。
+            # conda 上游的 perl 脚本 shebang 常指向构建机 croot 路径（openssl 的
+            # c_rehash 就是这样），那个解释器在用户机上同样不存在 —— 跳过，不算失败。
+            # 解释器在本机存在时照常跑：它对 --version 的反应一样能暴露问题。
+            shebang = _shebang(exe)
+            interpreter = shebang.split()[0] if shebang else ""
+            if not interpreter or not os.path.exists(interpreter):
+                results.append({"path": str(exe.relative_to(root)),
+                                "status": "skipped-script",
+                                "detail": shebang or "not a Mach-O binary"})
+                continue
         archs = _macho_archs(exe)
         if archs and host_arch not in archs and not _rosetta_can_run(archs):
             results.append({"path": str(exe.relative_to(root)),
