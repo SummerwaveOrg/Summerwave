@@ -10,6 +10,12 @@
 unset MACWAVE_LANG LC_ALL LC_MESSAGES
 export LANG=en_US.UTF-8
 
+# 域名断言要的是**默认值**：外层 shell 里若有 SUMMERWAVE_*_DOMAIN（开发机常配
+# 镜像地址），地址形状那几条会跟着漂。这里一次性清掉，需要覆盖的用例自己给值。
+unset SUMMERWAVE_API_DOMAIN SUMMERWAVE_BOTTLE_DOMAIN SUMMERWAVE_DEPS_DOMAIN \
+      SUMMERWAVE_CORE_DOMAIN SUMMERWAVE_RELEASE_DOMAIN SUMMERWAVE_PYTHON_DOMAIN \
+      SUMMERWAVE_SELFUPDATE_DOMAIN
+
 # 这些用例用的是赝品镜像，里面没有 latest.toml.sig，而验签 4.7 起是强制的
 # （不通过就不装）。真实验签由 signature_test.sh 单独覆盖，这里放开。
 export MACWAVE_ALLOW_UNSIGNED=1
@@ -147,15 +153,16 @@ amd = domains.resolve_payload("bottle", "jq", "1.7.1", "amd64",
 check("amd64 文件名", amd["filename"], "jq@1.7.1.macos-amd64")
 check("两架构不同名", amd["filename"] != payload["filename"], True)
 
-# 3.3 扩展名跟随上游（字节原样搬运，落盘要带对后缀供解压器识别）
+# 3.3 归档一律 .tar.bz2：重打包（scripts/prepare_bottle.py）只出 bz2，
+# 上游是 zip 还是 xz 都不影响落盘名 —— 沿用上游后缀会拼出镜像里没有的文件。
 payload = domains.resolve_payload("bottle", "jq", "1.7.1", "arm64",
                                   upstream_filename="jq-1.7.1.zip")
-check("zip 后缀", payload["filename"], "jq@1.7.1.macos-arm64.zip")
+check("zip 上游也落成 bz2", payload["filename"], "jq@1.7.1.macos-arm64.tar.bz2")
 
-# 3.4 多段扩展名完整保留，不能被截成 .gz
+# 3.4 上游 .tar.xz 不能被当成别的后缀漏过去
 payload = domains.resolve_payload("deps", "libidn2", "2.3.7", "arm64",
-                                  upstream_filename="libidn2-darwin.tar.gz")
-check("多段后缀", payload["filename"], "libidn2@2.3.7.macos-arm64.tar.gz")
+                                  upstream_filename="libidn2-darwin.tar.xz")
+check("xz 上游也落成 bz2", payload["filename"], "libidn2@2.3.7.macos-arm64.tar.bz2")
 check("依赖专用仓库", payload["url"].split("/releases")[0],
       "https://github.com/SummerwaveOrg/Bottle")
 
@@ -174,10 +181,10 @@ except TypeError:
 check("resolve_payload 只收 5 个参数",
       len(domains.resolve_payload.__code__.co_varnames[:5]), 5)
 
-# 3.7 重建后缀原样保留（多版本共存靠它区分同一版本的不同产物）
+# 3.7 重建版（-1 后缀）同样落成 bz2
 payload = domains.resolve_payload("bottle", "jq", "1.7.1-1", "arm64",
                                   upstream_filename="jq.tar.gz")
-check("重建后缀", payload["filename"], "jq@1.7.1-1.macos-arm64.tar.gz")
+check("重建版后缀", payload["filename"], "jq@1.7.1-1.macos-arm64.tar.bz2")
 
 raise SystemExit(0 if ok else 1)
 PY

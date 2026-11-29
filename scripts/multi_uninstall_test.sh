@@ -65,10 +65,10 @@ make_pkg() {
     mkdir -p "$dir" "$MIRROR/bottle/$name" "$MIRROR/infosource/$name"
     printf '#!/bin/sh\necho %s %s\n' "$name" "$version" > "$dir/$name"
     chmod 755 "$dir/$name"
-    tar czf "$MIRROR/bottle/$name/$name@$version.$BOTTLE_TAG.tar.gz" -C "$dir" "$name"
+    tar cjf "$MIRROR/bottle/$name/$name@$version.$BOTTLE_TAG.tar.bz2" -C "$dir" "$name"
 
     local sha
-    sha=$(shasum -a 256 "$MIRROR/bottle/$name/$name@$version.$BOTTLE_TAG.tar.gz" | cut -d' ' -f1)
+    sha=$(shasum -a 256 "$MIRROR/bottle/$name/$name@$version.$BOTTLE_TAG.tar.bz2" | cut -d' ' -f1)
     [ -f "$MIRROR/infosource/$name/_$name@common" ] || cat > "$MIRROR/infosource/$name/_$name@common" <<EOF
 bin_name: "$name"
 des: "multi-uninstall probe"
@@ -78,8 +78,8 @@ aut: "probe"
 EOF
     cat > "$MIRROR/infosource/$name/_$name@$version.$BOTTLE_TAG" <<EOF
 sha256: "$sha"
-file: "${name}_${ARCH}.tar.gz"
-url: "http://127.0.0.1:$PORT/bottle/$name/$name%40$version.$BOTTLE_TAG.tar.gz"
+file: "${name}_${ARCH}.tar.bz2"
+url: "http://127.0.0.1:$PORT/bottle/$name/$name%40$version.$BOTTLE_TAG.tar.bz2"
 min_os: "12.0"
 EOF
 }

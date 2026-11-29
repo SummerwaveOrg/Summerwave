@@ -225,9 +225,20 @@ def require_domain(kind):
     return value
 
 
+# 重打包（scripts/prepare_bottle.py）恒出 `.tar.bz2`，上游本来是 xz 还是 zip
+# 都不影响落盘名。客户端与索引生成器都必须按重打后的扩展名算，否则上游是
+# `.tar.xz` 的包（如 7zz 的 mac 产物）会拼出一个镜像里不存在的文件名。
+REPACKED_SUFFIXES = (".tar.gz", ".tar.bz2", ".tar.xz", ".tar.zst", ".tar.z",
+                     ".tgz", ".tbz2", ".txz", ".zip", ".tar", ".conda")
+
+
 def payload_suffix(upstream_filename):
-    # 上游文件名 → 扩展名。裸可执行文件没有扩展名，返回空串（这是合法情况，不是缺陷）。
+    # 上游文件名 → 产物扩展名。归档一律 `.tar.bz2`；裸可执行文件没有扩展名，
+    # 返回空串（这是合法情况，不是缺陷）。
     lowered = upstream_filename.lower()
+    for suffix in REPACKED_SUFFIXES:
+        if lowered.endswith(suffix):
+            return ".tar.bz2"
     for suffix in ARCHIVE_SUFFIXES:
         if lowered.endswith(suffix):
             return upstream_filename[len(upstream_filename) - len(suffix):]
