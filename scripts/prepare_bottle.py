@@ -653,14 +653,17 @@ def batch(infosource, out_dir, source, cache, only, limit, kinds, tsv, skip_exis
     from sync_payloads import records
 
     todo = []
-    for kind, arch, name, version, record in records(infosource):
+    for kind, record_os, arch, name, version, record in records(infosource):
         # sync_payloads 用 bottle/deps 命名（产物侧），索引与记录用 pkg/deps
         kind = "pkg" if kind == "bottle" else "deps"
         if kinds and kind not in kinds:
             continue
         if only and name not in only:
             continue
-        todo.append((kind, arch, name, version, record))
+        # --os 只挑那个平台的记录：记录自身的 os 才是准的，不能按宿主推断
+        if os_name and record_os != os_name:
+            continue
+        todo.append((kind, arch, name, version, record, record_os))
     if limit:
         todo = todo[:limit]
 
@@ -670,8 +673,9 @@ def batch(infosource, out_dir, source, cache, only, limit, kinds, tsv, skip_exis
     if tsv and not Path(tsv).exists():
         Path(tsv).write_text("kind\tname\tversion\tarch\tfile\tsha256\n", encoding="utf-8")
 
-    for index, (kind, arch, name, version, record) in enumerate(todo, 1):
-        expected = out_dir / repacked_name(name, version, arch, os_name=os_name)
+    for index, (kind, arch, name, version, record, record_os) in enumerate(todo, 1):
+        # 用记录自己的 os 拼产物名：宿主是 macOS 时重打 linux 记录，名字里必须是 linux
+        expected = out_dir / repacked_name(name, version, arch, os_name=record_os)
         if skip_existing and expected.is_file():
             skipped += 1
             continue
@@ -679,9 +683,9 @@ def batch(infosource, out_dir, source, cache, only, limit, kinds, tsv, skip_exis
         try:
             result = prepare(infosource, kind, name, version, arch, out_dir,
                              keep=False, source=source, cache=cache,
-                             smoke=smoke, audit=audit, os_name=os_name)
+                             smoke=smoke, audit=audit, os_name=record_os)
         except SystemExit as error:            # prepare() 用 sys.exit 报错
-            failures.append((f"{name}@{version}.{arch}", str(error)))
+            failures.append((f"{name}@{version}.{record_os}-{arch}", str(error)))
             print(f"🌊 FAILED: {error}", flush=True)
             continue
         done += 1

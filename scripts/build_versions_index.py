@@ -53,13 +53,14 @@ def collect(infosource, mirror):
     versions_of = {}
     missing = []
 
-    for kind, arch, name, version, record in records(infosource):
+    for kind, os_name, arch, name, version, record in records(infosource):
         sha, url, upstream_name = read_record(record)
         if not sha or not url or not upstream_name:
             missing.append(f"{record}（记录字段不全）")
             continue
 
-        filename = domains.payload_filename(name, version, arch, upstream_name)
+        filename = domains.payload_filename(name, version, arch, upstream_name,
+                                            os_name=os_name)
         if not (mirror / kind / name / filename).is_file():
             missing.append(f"{record}（镜像里没有 {kind}/{name}/{filename}）")
             continue

@@ -2125,7 +2125,20 @@ else
     mw_say "🌊 Creating the private Python environment..." "🌊 正在创建独立的 Python 环境……"
     mkdir -p "$VENV_DIR" 2>/dev/null || true
 
+    # 复用上一版留下的 venv 会失败：里面每个文件都属 root（收尾时改的），
+    # 而 `venv` 要 chmod 它们 —— 普通用户对别人的文件 chmod 得到的是
+    # EPERM（Operation not permitted），比 Permission denied 更难认。
+    # 清空再来：删除只看目录写权限，安装根是 root:<管理员组> 2775，所以能删。
+    venv_ok=false
     if "$PYTHON_BIN" -m venv "$VENV_DIR" >/dev/null 2>&1; then
+        venv_ok=true
+    else
+        rm -rf "$VENV_DIR" 2>/dev/null || true
+        mkdir -p "$VENV_DIR" 2>/dev/null || true
+        "$PYTHON_BIN" -m venv "$VENV_DIR" >/dev/null 2>&1 && venv_ok=true
+    fi
+
+    if [[ "$venv_ok" == "true" ]]; then
         VENV_PY="$VENV_DIR/bin/python3"
         [[ -x "$VENV_PY" ]] || VENV_PY="$VENV_DIR/bin/python"
         mw_say "🌊 Private Python environment ready: ${VENV_DIR#"$BASE_DIR"/}" "🌊 独立 Python 环境已就绪：${VENV_DIR#"$BASE_DIR"/}"

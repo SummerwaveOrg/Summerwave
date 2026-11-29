@@ -45,7 +45,10 @@ FILE_RE = re.compile(r'^file:\s*"([^"]+)"\s*$', re.M)
 
 # 索引是单一命名空间，直接放在仓库根下（没有 pkg/、deps/ 之分）。
 # 平台与架构编在记录名里：_<名>@<版本>.<os>-<arch>。
-BOTTLE_TAG_RE = re.compile(r'\.(?:macos|linux)-(arm64|amd64)$')
+# 捕获 os 与 arch 两段：产物名必须按**记录里的 os**生成，不能用本机 os ——
+# 在 Linux 镜像站上跑时，macos 记录会被算成 linux 名，与真正的 linux 记录撞成
+# 同一个目的地，两个下载线程互相覆盖，校验必然失败并把好文件 unlink 掉。
+BOTTLE_TAG_RE = re.compile(r'\.(macos|linux)-(arm64|amd64)$')
 NOT_A_PACKAGE = {"docs", "scripts", "LICENSE", "README.md", ".github", ".gitignore"}
 
 
@@ -73,7 +76,7 @@ def _common_kind(common):
 
 
 def records(infosource):
-    # 产出 (kind, arch, name, version, path)。kind ∈ bottle / deps，来自同目录
+    # 产出 (kind, os_name, arch, name, version, path)。kind ∈ bottle / deps，来自同目录
     # `@common` 的 `kind` 字段（pkg → bottle，deps → deps）——
     # 0.1.0 起索引是单一扁平命名空间，目录名不带类型，只有这个字段能判断。
     for directory in sorted(p for p in infosource.iterdir()
@@ -92,9 +95,10 @@ def records(infosource):
             match = BOTTLE_TAG_RE.search(version_tag)
             if not name or not version_tag or not match:
                 continue
-            arch = match.group(1)
+            os_name = match.group(1)
+            arch = match.group(2)
             version = BOTTLE_TAG_RE.sub("", version_tag)
-            yield kind, arch, name, version, record
+            yield kind, os_name, arch, name, version, record
 
 
 def read_record(path):
@@ -139,7 +143,7 @@ def fetch(url, destination, timeout=60, attempts=3):
 
 
 def sync_one(job, out_dir, overwrite, source):
-    kind, arch, name, version, record = job
+    kind, os_name, arch, name, version, record = job
     sha, url, upstream_name = read_record(record)
 
     if not sha:
@@ -149,7 +153,8 @@ def sync_one(job, out_dir, overwrite, source):
     if not upstream_name:
         return ("error", f"{record}: no file field (run backfill_file_field.py first)")
 
-    filename = domains.payload_filename(name, version, arch, upstream_name)
+    filename = domains.payload_filename(name, version, arch, upstream_name,
+                                        os_name=os_name)
     destination = out_dir / kind / name / filename
 
     if source == "payload":
@@ -207,13 +212,13 @@ def main():
     # --skip 是给「索引里本身就坏的记录」用的：它们的 sha256 与上游不符、或者上游已经 404。
     # 这类记录进不了镜像 —— 拿它去比对只会在每次同步时制造同样的失败，而失败信息
     # 又会淹没真正的问题。跳过它们，让同步结果只剩「该成功却失败」的那些。
-    skipped = sorted({job[2] for job in records(args.infosource)
-                      if job[0] in wanted_kinds and job[2] in skip})
+    skipped = sorted({job[3] for job in records(args.infosource)
+                      if job[0] in wanted_kinds and job[3] in skip})
 
     jobs = [job for job in records(args.infosource)
             if job[0] in wanted_kinds
-            and (not only or job[2] in only)
-            and job[2] not in skip]
+            and (not only or job[3] in only)
+            and job[3] not in skip]
 
     if skipped:
         print(f"🌊 Skipping by request: {', '.join(skipped)}")
