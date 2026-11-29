@@ -6,6 +6,12 @@
 # 为什么值得单独一条：0.1.0 起 Selfupdate 仓库没有了，「该装哪一版」完全由 tag 决定。
 # 解析错了不会报错，只会挑错版本 —— 这种错误装到用户机器上才发现。
 
+# 语言：wave 会按 locale / 系统首选语言自动切中文，英文断言因此会随开发者的
+# 系统语言漂（中文 Mac 上整片红）。这里钉成英文；专测语言的 uilang_test.sh
+# 自己显式给值。
+unset MACWAVE_LANG LC_ALL LC_MESSAGES
+export LANG=en_US.UTF-8
+
 set -u
 
 RED_BOLD='\033[1;31m'

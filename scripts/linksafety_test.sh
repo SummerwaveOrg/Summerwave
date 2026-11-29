@@ -18,6 +18,12 @@
 #
 # 全程离线。
 
+# 语言：wave 会按 locale / 系统首选语言自动切中文，英文断言因此会随开发者的
+# 系统语言漂（中文 Mac 上整片红）。这里钉成英文；专测语言的 uilang_test.sh
+# 自己显式给值。
+unset MACWAVE_LANG LC_ALL LC_MESSAGES
+export LANG=en_US.UTF-8
+
 set -u
 # 关掉 -e：本脚本**故意**执行会失败的命令（每个用例都期望 rc=1）。
 # CI 会用 `bash -e` 起脚本，继承到的 -e 会让第一个预期失败的用例直接结束整个脚本 ——

@@ -7,6 +7,12 @@
 #   MACWAVE_TEST 只做一件事：把这个绝对路径映射进测试根。
 #   版本号只从树内 <base>/var/config.sh 读。
 
+# 语言：wave 会按 locale / 系统首选语言自动切中文，英文断言因此会随开发者的
+# 系统语言漂（中文 Mac 上整片红）。这里钉成英文；专测语言的 uilang_test.sh
+# 自己显式给值。
+unset MACWAVE_LANG LC_ALL LC_MESSAGES
+export LANG=en_US.UTF-8
+
 set -e
 
 RED_BOLD='\033[1;31m'
