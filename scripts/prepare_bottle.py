@@ -285,6 +285,20 @@ def extract(path, dest, name_hint=None):
         if not members:
             sys.exit(f"🌊 Error: {path.name} has no .tar.zst member")
         for member in members:
+            # Python 3.14+ 自带 compression.zstd，不必指望 bsdtar 编进了 zstd
+            # （macOS 自带的 libarchive 没有，`tar --zstd` 直接报错）。
+            try:
+                from compression import zstd  # noqa: PLC0415
+            except ImportError:
+                zstd = None
+            if zstd is not None:
+                try:
+                    with zstd.open(member, "rb") as stream, tarfile.open(fileobj=stream) as archive:
+                        archive.extractall(dest)
+                    continue
+                except Exception as error:  # noqa: BLE001 —— 落到下面的 bsdtar 再试
+                    rc = 1
+                    detail = str(error)
             rc = subprocess.run(["tar", "--zstd", "-xf", str(member), "-C", str(dest)]).returncode
             if rc != 0:
                 sys.exit(f"🌊 Error: cannot extract {member.name} (needs bsdtar with zstd)")
