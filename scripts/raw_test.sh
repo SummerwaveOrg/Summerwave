@@ -104,19 +104,19 @@ printf '_%s@1.0.%s\n_%s@common\n' "$NAME" "$BOTTLE_TAG" "$NAME" > "$INDEX/$NAME/
 # 落盘名与线上文件同名：包名前的下划线属于文件名，详见 pkg/pkginstaller.py 的取值。
 printf 'bin_name: "%s"\n' "$NAME" > "$INDEX/$NAME/_${NAME}@common"
 
-# 产物：tar.gz 里放一个与 bin_name 同名的文件。凑到几百 KB，让下载循环跨过
+# 产物：tar.bz2 里放一个与 bin_name 同名的文件。凑到几百 KB，让下载循环跨过
 # 多个 8192 字节的块 —— 否则一次就读完，只打得出 100% 那一行。
 PAYLOAD_DIR="$WORK/payload"
 mkdir -p "$PAYLOAD_DIR"
 printf '#!/bin/sh\necho raw\n' > "$PAYLOAD_DIR/$NAME"
 head -c 300000 /dev/zero | tr '\0' 'x' >> "$PAYLOAD_DIR/$NAME"
-tar -czf "$MIRROR/$NAME/${NAME}@1.0.${BOTTLE_TAG}.tar.gz" -C "$PAYLOAD_DIR" "$NAME"
+tar -cjf "$MIRROR/$NAME/${NAME}@1.0.${BOTTLE_TAG}.tar.bz2" -C "$PAYLOAD_DIR" "$NAME"
 
-SHA=$(shasum -a 256 "$MIRROR/$NAME/${NAME}@1.0.${BOTTLE_TAG}.tar.gz" | awk '{print $1}')
+SHA=$(shasum -a 256 "$MIRROR/$NAME/${NAME}@1.0.${BOTTLE_TAG}.tar.bz2" | awk '{print $1}')
 cat > "$INDEX/$NAME/_${NAME}@1.0.${BOTTLE_TAG}" <<EOF
 sha256: "$SHA"
-file: "${NAME}-1.0-${ARCH}.tar.gz"
-url: "https://example.invalid/${NAME}-1.0-${ARCH}.tar.gz"
+file: "${NAME}-1.0-${ARCH}.tar.bz2"
+url: "https://example.invalid/${NAME}-1.0-${ARCH}.tar.bz2"
 aut: "MacWave Team"
 des: "Fixture package for the --raw regression"
 EOF
@@ -293,7 +293,7 @@ mw_raw() { return 0; }
 CURL_CACERT=""
 eval "$(sed -n "/^mw_download()/,/^}/p" "$1")"
 mw_download "$2" "$3" 30
-' _ "$INSTALL_SH" "http://127.0.0.1:$PORT/$NAME/${NAME}@1.0.${BOTTLE_TAG}.tar.gz" "$WORK/bar.out" 2>&1)
+' _ "$INSTALL_SH" "http://127.0.0.1:$PORT/$NAME/${NAME}@1.0.${BOTTLE_TAG}.tar.bz2" "$WORK/bar.out" 2>&1)
 if printf '%s' "$out" | grep -qE '^#{10}  [0-9]+$'; then
     pass "mw_download 的 --raw 刻度是十个井号加字节数"
 else

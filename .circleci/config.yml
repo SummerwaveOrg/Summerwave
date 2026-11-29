@@ -1,7 +1,11 @@
 # .circleci/config.yml
 #
-# **当前状态：已启用。** 项目走 GitHub App，pipeline 名 `quick-feedback`，
-# 触发条件是 `All pushes`。启用过程中踩过的坑记在文末，改这里之前先读一遍。
+# **当前状态：配置就绪，等接入。** 账号侧还没有给 `SummerwaveOrg` 装 CircleCI 的
+# GitHub App（org 迁移到 SummerwaveOrg 之后没重装，旧的装在 MacWaveOrg 上），所以
+# push 不会触发任何构建。要做的两步和踩过的坑都在文末，改这里之前先读一遍。
+#
+# 本地自检（不需要 token）：`circleci config validate`。配置写坏时 CircleCI 只会
+# 报一句配置错误，所有构建都不跑 —— 别再靠「push 上去看看」发现 YAML 缩进问题。
 #
 # 角色定位：**快速反馈**。
 #
@@ -102,7 +106,7 @@ jobs:
             /bin/bash scripts/migrate_index_layout_test.sh
             /bin/bash scripts/taginfo_test.sh
             /bin/bash scripts/release_candidate_test.sh
-          /bin/bash scripts/versions_index_test.sh
+            /bin/bash scripts/versions_index_test.sh
             /bin/bash scripts/build_installer_test.sh
             /bin/bash scripts/relocate_test.sh
             /bin/bash scripts/apply_rebuilt_test.sh
@@ -185,6 +189,7 @@ workflows:
               # 否则这条线会静默不跑。
               only:
                 - main
+                - "1.0"
                 - "4.5"
                 - "4.4"
                 - "4.3"
@@ -197,8 +202,23 @@ workflows:
 
 # -------------------- 启用记录 --------------------
 #
-# 当前状态：已启用。项目 609cb781（pipeline `quick-feedback`），走 GitHub App，
-# 触发条件是 `All pushes`。分支白名单在上面的 workflows 里，不在 trigger 里。
+# 当前状态：**未接入**。配置本身已用 `circleci config validate` 验过，缺的是账号侧
+# 的授权：`SummerwaveOrg` 没有 CircleCI 的 GitHub App 安装（`gh api
+# /orgs/SummerwaveOrg/installations` 是空的），CircleCI 账号下的组织只有
+# LinuxWaveOrg / MacWaveOrg / Sha0huaZhang，没有 SummerwaveOrg。旧项目在 MacWaveOrg 上，
+# 仓库搬到 SummerwaveOrg 之后就一直没构建过。
+#
+# 要接入，按顺序做两件事（两件都只能在网页上做，CLI 和 API 都替不了）：
+#
+#   1. CircleCI → Org Settings → VCS Connections → GitHub App 卡片 → Install
+#   2. Project Setup → Add Pipeline → 选 GitHub App 类型 → 建 `quick-feedback`
+#      pipeline → 加一个 `All pushes` 的 GitHub trigger
+#
+# 完事用 `circleci run list` 或 `gh api /orgs/SummerwaveOrg/installations` 确认：
+# 装了之后第一个字段是 `circleci-app`；再推一次空提交，pipeline 应当在两分钟内出现。
+#
+# 分支白名单在上面的 workflows 里，不在 trigger 里 —— 加新发布分支时改那边，
+# trigger 保持 `All pushes`，否则白名单会和 trigger 打架。
 #
 # 下面三条是启用时踩过的坑，故障复现时按顺序核对：
 #

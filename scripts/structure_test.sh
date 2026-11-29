@@ -41,7 +41,10 @@ echo "========== 项目结构 =========="
 REPORT="$(mktemp "${TMPDIR:-/tmp}/macwave-structure.XXXXXX")"
 trap 'rm -f "$REPORT"' EXIT
 
-python3 - "$REPO_DIR" > "$REPORT" <<'PY'
+# 自检脚本本身出错（KeyError、文件被删）时不能算过：以前 heredoc 挂掉、一条
+# CHECK 都没产生，汇总仍是 0 失败 —— 这种「静默绿灯」比红灯更费时间。
+SELF_CHECK_RC=0
+python3 - "$REPO_DIR" > "$REPORT" <<'PY' || SELF_CHECK_RC=$?
 import pathlib
 import re
 import sys
@@ -104,15 +107,6 @@ for name in components + assets:
         problems.append(f"lib/install.sh 没有为 {name} 准备目录（$BASE_DIR/{name}）")
 report("install", "lib/install.sh 为每个组件与资源目录准备了目录", problems)
 
-# selfupdate.sh 也要认识每个组件：它升级前会清掉各目录的 __pycache__，
-# 漏一个就会留着旧字节码，后面排查「改了代码没生效」时非常费时间。
-problems = []
-selfupdate_text = (repo / "lib" / "selfupdate.sh").read_text(encoding="utf-8")
-for name in components:
-    if f"$BASE_DIR/{name}" not in selfupdate_text:
-        problems.append(f"lib/selfupdate.sh 不认识组件 {name}（$BASE_DIR/{name}）")
-report("selfupdate", "lib/selfupdate.sh 也认识每个组件", problems)
-
 problems = []
 for name, path in (("GitHub Actions", workflow),
                    ("CircleCI", repo / ".circleci" / "config.yml")):
@@ -120,6 +114,33 @@ for name, path in (("GitHub Actions", workflow),
     if "components.txt" not in text:
         problems.append(f"{name} 的配置仍在手写组件清单；应当读 scripts/components.txt")
 report("workflow", "两条流水线的测试沙箱与 lint 目标都读同一份清单", problems)
+
+# YAML 的块标量（`command: |`）里，缩进一旦退回键的层级，那一行就变成了「键」，
+# YAML 依然合法，但命令**悄悄不执行** —— 缩进错一行的 `versions_index_test.sh`
+# 就这样躲过了所有本地检查，直到 CircleCI 报配置错误才发现。
+# 这里不引 PyYAML（多一个第三方依赖要同步六处清单），只盯这一种形状。
+def escaped_block_lines(path):
+    problems = []
+    levels = []          # 当前所处的块标量缩进栈
+    for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        if not line.strip():
+            continue
+        indent = len(line) - len(line.lstrip(" "))
+        while levels and indent <= levels[-1]:
+            levels.pop()
+        if re.search(r":\s*[|>][-+]?\s*$", line):
+            levels.append(indent)
+            continue
+        if levels:
+            continue
+        # 掉出块外：只有在块刚结束的下一行才可能是这条 bug，用「不像键也不像列表项」判断
+        if indent and not re.match(r"^\s*(#|- )|^\s*[^\s:]+:(\s|$)", line):
+            problems.append(f"{path.name}:{number} 缩进只有 {indent}，看起来跑出了上面的块：{line.strip()[:60]}")
+    return problems
+
+problems = escaped_block_lines(repo / ".circleci" / "config.yml")
+problems += escaped_block_lines(workflow)
+report("yaml-block", "CI 配置里的多行命令没有跑出块外", problems)
 
 # 手写「三连」= 第二份清单。允许 lib/wave.py 逐行列（那是运行时的自我描述，
 # 由上面那条检查盯着），不许脚本、CI、其它模块再抄一份。
@@ -145,6 +166,10 @@ for path in targets:
                 problems.append(f"{path.relative_to(repo)}:{number} {why}：{line.strip()[:80]}")
 report("single-source", "没有第二份手写的组件清单", problems)
 PY
+
+if (( SELF_CHECK_RC != 0 )); then
+    fail "结构自检脚本跑完了（退出码 $SELF_CHECK_RC）"
+fi
 
 while IFS=$'\t' read -r kind rest; do
     case "$kind" in

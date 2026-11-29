@@ -94,12 +94,11 @@ case "$(uname -s)" in
 esac
 
 # 0.1.0 起索引不再按架构分目录，平台与架构编在记录名里。
-mkdir -p "$MIRROR/pkg/pkginfo/tree" "$MIRROR/pkg/pkginfo/jq" \
-         "$MIRROR/pkg/pkginfo/nolist"
+mkdir -p "$MIRROR/tree" "$MIRROR/jq" "$MIRROR/nolist"
 # nolist：名字在清单里、但没有它的 <包名>/versions —— 用来区分「拼错」与「镜像缺数据」
-printf 'bat\njq\nnolist\ntree\nwget\n' > "$MIRROR/pkg/pkginfo/versions"
-printf '_tree@2.2.1.%s\n_tree@2.1.0.%s\n' "$BOTTLE_TAG" "$BOTTLE_TAG" > "$MIRROR/pkg/pkginfo/tree/versions"
-printf '_jq@1.8.2.%s\n' "$BOTTLE_TAG" > "$MIRROR/pkg/pkginfo/jq/versions"
+printf 'bat\njq\nnolist\ntree\nwget\n' > "$MIRROR/versions"
+printf '_tree@2.2.1.%s\n_tree@2.1.0.%s\n' "$BOTTLE_TAG" "$BOTTLE_TAG" > "$MIRROR/tree/versions"
+printf '_jq@1.8.2.%s\n' "$BOTTLE_TAG" > "$MIRROR/jq/versions"
 
 PORT=$(python3 - <<'PY'
 import socket
@@ -113,7 +112,7 @@ PY
 HTTP_PID=$!
 
 for _ in $(seq 1 40); do
-    if curl -sf -o /dev/null "http://127.0.0.1:$PORT/pkg/pkginfo/versions"; then break; fi
+    if curl -sf -o /dev/null "http://127.0.0.1:$PORT/versions"; then break; fi
     sleep 0.1
 done
 
@@ -289,7 +288,7 @@ echo "========== 4. 正常用法不受影响 =========="
 
 out=$(wave -V 2>&1)
 not_ok "-V 不触发纠错" "$out" "Did you mean"
-ok     "-V 打印版本"   "$out" "MacWave"
+ok     "-V 打印版本"   "$out" "Summerwave"
 
 out=$(wave upgrade --help 2>&1)
 ok "upgrade --help 仍是用法说明" "$out" "wave upgrade <package>"

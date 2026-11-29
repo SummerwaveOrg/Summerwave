@@ -674,35 +674,37 @@ CircleCI 是绿的，而 GitHub 的 `random-test (3.15)` 因为一处预测错�
 
 #### 本机怎么查 CircleCI
 
-装一次（1.13 起 `setup` 改成必须显式传参、且会校验 token，不再支持交互式）：
+`circleci` 自己就在索引里，装它不用 brew：
 
 ```bash
-brew install circleci
-circleci auth login          # 浏览器授权，不产生长期 token
+wave install circleci
+circleci auth login          # 浏览器设备码授权，不产生长期 token
+circleci auth me             # 确认当前账号与可见的组织
 ```
 
-查最近几次运行 —— **必须在仓库目录里跑**，否则它读不到 git remote 推不出项目：
+**先确认这个组织真的有项目。** `circleci org list` 列出的是「VCS 集成连上的账号」：
+`SummerwaveOrg` 不在里面，就说明 GitHub App 没装在这个 org 上，push 永远不会触发 ——
+此时 `circleci run list` 只会给你一句 `No run found for gh/SummerwaveOrg/Summerwave`。
 
 ```bash
-cd MacWave
-circleci run list --project gh/MacWaveOrg/MacWave --branch 4.1 --limit 5
+circleci org list                                    # 有没有 SummerwaveOrg
+gh api /orgs/SummerwaveOrg/installations --jq '.total_count'   # 应当是 1，app_slug 是 circleci-app
 ```
 
-输出里 `Status` 一列就是结论（`succeeded` / `failed` / `running`）。单个运行看细节：
+查运行 —— **必须在仓库目录里跑**，它靠 git remote 推项目（也支持 `--project`）：
 
 ```bash
-circleci run get <ID>            # ID 是上面表格里那一列
-circleci workflow list           # 该运行里有哪些 job
+circleci run list                # 最近几次运行；Status 列就是结论
+circleci run get <ID>            # 单个运行的细节
+circleci run watch <ID>          # 跟到结束
+circleci run open                # 直接在浏览器里打开本项目
 ```
 
-若改用 Personal API Token 而不是浏览器授权，**不要用 `circleci setup`**（token 会
-留在 shell 历史里），直接写配置文件（`read -rs` 不回显）：
+本地先过一遍配置，不要靠「push 上去看」发现 YAML 问题（缩进错一行，CircleCI 只会
+报一句配置错误，两条流水线都不跑）：
 
 ```bash
-mkdir -p ~/.circleci && umask 077
-read -rsp "token: " T; echo
-printf 'host: https://circleci.com\ntoken: %s\n' "$T" > ~/.circleci/cli.yml
-unset T && chmod 600 ~/.circleci/cli.yml
+circleci config validate
 ```
 
 #### 少推送：CircleCI 额度有限
@@ -717,7 +719,7 @@ unset T && chmod 600 ~/.circleci/cli.yml
   就少过两个文件，见第 7 步）。
 - **纯文档推送用 `[skip ci]`**：提交信息里带这个标记，整次推送两条流水线都不跑，
   不花 CircleCI 额度。但 `sync-release-branch.yml` 同样会被跳过，`main` 不会自动
-  跟上，需要手动补跑：`gh workflow run sync-release-branch.yml --repo MacWaveOrg/MacWave`。
+  跟上，需要手动补跑：`gh workflow run sync-release-branch.yml --repo SummerwaveOrg/Summerwave`。
   代码改动与发版前的提交不要带这个标记。
 - 该规则只针对 MacWave 仓库，详见 [AGENTS.md](../AGENTS.md) 的「推送」一节。
 
