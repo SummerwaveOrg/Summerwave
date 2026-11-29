@@ -34,7 +34,13 @@ if [[ -n "${MACWAVE_TEST:-}" ]]; then
     echo "🌊 Test root: $SYS_ROOT"
 fi
 
-BASE_DIR="$SYS_ROOT/opt/macwave"
+# 安装根写死，按内核分两处（与 install.sh、config/platforminfo.py 同一套规则）。
+# 判的是内核不是 SYS_ROOT：MACWAVE_TEST 把测试根当 /，两边都要跟着变。
+if [[ "$(uname -s)" == "Darwin" ]]; then
+    BASE_DIR="$SYS_ROOT/opt/macwave"
+else
+    BASE_DIR="$SYS_ROOT/home/linuxwave/.linuxwave"
+fi
 
 # ==========================================
 # 命令行参数（批量 / 脚本化卸载）
