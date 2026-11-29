@@ -7,7 +7,7 @@
 #   bash scripts/make-usb-installer.sh              # 自动找可写的外部卷
 #   bash scripts/make-usb-installer.sh --list       # 只列出候选卷，不写
 #   bash scripts/make-usb-installer.sh --to /Volumes/U盘名
-#   bash scripts/make-usb-installer.sh --ref 1.0 --version 0.1.0@2026-11-28T05:00Z
+#   bash scripts/make-usb-installer.sh --ref 1.0 --version 0.1.0@2026-11-28T0500Z
 #
 # 为什么要在 Mac（有 git + python3 的那台）上构建：
 #   build_installer.py 用 `git ls-tree` 读清单，并且要 python3。目标机若是刚装的

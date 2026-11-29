@@ -82,7 +82,7 @@ SU_WORK="$(mktemp -d)"
 trap 'kill "$SU_SERVER_PID" 2>/dev/null; wait "$SU_SERVER_PID" 2>/dev/null; rm -rf "$SU_WORK" "$SU_ROOT"' EXIT
 
 SU_RELEASE_ROOT="$SU_WORK/release"
-SU_TAG="v4.0.1@2026-01-01T00:00Z"
+SU_TAG="v4.0.1@2026-01-01T0000Z"
 SU_VERSION="4.0.1"
 mkdir -p "$SU_RELEASE_ROOT/tags" "$SU_RELEASE_ROOT/download" "$SU_RELEASE_ROOT/assets"
 
