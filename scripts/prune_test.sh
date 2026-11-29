@@ -61,6 +61,9 @@ run_prune() {
         BASE_DIR="$BASE_DIR"; MANIFEST_TMP="$MANIFEST_TMP"
         mw_say() { printf "%s\n" "$1"; }
         mw_plan() { printf "%s\n" "$1"; }
+        # 逐条清单在 install.sh 里归 --verbose（mw_detail）；这里当成 --verbose 处理，
+        # 否则「dry-run 说清会删什么」这条断言会被输出分层吞掉。
+        mw_detail() { printf "%s\n" "$1"; }
         mw_dry_run() { [[ "$DRY" == "1" ]]; }
         install_failure_notice() { printf "FAILURE-NOTICE\n"; }
         '"$ROOTS_LINE"'

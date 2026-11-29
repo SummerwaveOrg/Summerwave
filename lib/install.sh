@@ -61,6 +61,32 @@ mw_raw_filter() {
     done
 }
 
+# ==========================================
+# --verbose：细节全打、装饰全不打
+# ==========================================
+#
+# 与 --raw 的差别是**用途**，不是成分：
+#
+#   --raw       给机器读：去 🌊、去颜色、进度条用井号。交互不变。
+#   --verbose   给人排查：🌊 与颜色都留着，但补上每一步的细节 —— 实际执行的命令、
+#               每个文件是下载还是跳过、下载地址、curl 自己的进度条、以及那些
+#               「其他用户要怎么做」的补充说明。
+#
+# 默认输出是「一行一步」：做了什么就说什么，不解释为什么。所以下面多了第三种
+# 打印函数 mw_detail —— 解释性的话归它，只在 --verbose 下打。
+#
+# 反过来，装饰（WAVE 艺术字、诗句、分隔线）在 --verbose 下**去掉**：那时终端上
+# 要装的是证据，不是标语。判断统一走 mw_deco。
+CLI_VERBOSE=false
+
+mw_verbose() { [[ "${CLI_VERBOSE:-false}" == "true" ]]; }
+
+mw_deco() {
+    # 该不该打装饰。--raw 与 --verbose 都不打。
+    mw_raw && return 1
+    mw_verbose && return 1
+    return 0
+}
 
 # ==========================================
 # 颜色定义
@@ -163,6 +189,20 @@ mw_say_err() {
     else
         printf '%b\n' "$1" >&2
     fi
+}
+
+mw_detail() {
+    # 只在 --verbose 下打。给「为什么会这样 / 其他用户怎么办 / 下一步做什么」这类
+    # 解释用：默认模式下它们是噪音，--verbose 下是排查依据。参数与 mw_say 相同。
+    mw_verbose || return 0
+    mw_say "$@"
+}
+
+mw_detail_err() {
+    # 同 mw_detail，但走 stderr。有些函数（ensure_portable_python）的 stdout 是
+    # **返回值**（解释器路径，被调用方 $( ) 捕获），进度与细节只能走 stderr。
+    mw_verbose || return 0
+    mw_say_err "$@"
 }
 
 # 中途失败的收尾三句：什么都没删、半成品在哪、重跑是安全的。
@@ -474,14 +514,19 @@ mw_download() {
     # --raw 时多打一行井号刻度：**总长已知就每 10% 一个 #**（与 Python 侧
     # _RawProgress 同一条规则），未知就每 MiB 一个。不换行重绘、不带颜色，
     # 所以落进日志是一行完整的进度，而不是一串控制字符。
-    local url="$1" out="$2" cap="$3" total pid rc=0 size shown=0 step
+    local url="$1" out="$2" cap="$3" total pid rc=0 size shown=0 step silent_flags
     shift 3
     # 多出来的参数按「每个都是 header 值」处理 —— api.github.com 的 Release 资产接口
     # 要 Accept: application/octet-stream 才会 302 到 CDN。
     local header_args=()
     while [[ $# -gt 0 ]]; do header_args+=(-H "$1"); shift; done
     if ! mw_raw; then
-        curl -fsSL --max-time "$cap" --user-agent "$CURL_AGENT" ${CURL_CACERT:+--cacert "$CURL_CACERT"} \
+        # --verbose 走 curl 自己的进度条：那两次下载（整包、便携 Python）都可能
+        # 几十 MB，没有进度条就分不清「在下」和「卡住」。默认模式不打 —— 默认是
+        # 「一行一步」，进度条属于细节。
+        silent_flags="-fsSL"
+        mw_verbose && silent_flags="-fSL --progress-bar"
+        curl $silent_flags --max-time "$cap" --user-agent "$CURL_AGENT" ${CURL_CACERT:+--cacert "$CURL_CACERT"} \
             ${header_args[@]+"${header_args[@]}"} -o "$out" "$url"
         return $?
     fi
@@ -570,6 +615,17 @@ usage() {
                           unchanged; combine with --ci for unattended runs." \
            "      --raw               给日志和脚本用的输出：不带 🌊、不带颜色、进度条用\n\
                           井号刻度。交互不变；无人值守请再配 --ci。"
+    mw_say "      --verbose           One line per step is the default; this adds the\n\
+                          detail: every command actually run, whether each file\n\
+                          was downloaded or already current, the addresses used,\n\
+                          curl's own progress bar, and the notes aimed at other\n\
+                          users of the machine. Banners and the closing verse\n\
+                          are dropped -- this is output for diagnosis, not a\n\
+                          greeting." \
+           "      --verbose           默认是「一行一步」，这个旗标补上细节：实际执行的每条\n\
+                          命令、每个文件是下载还是已是最新、用到的地址、curl 自己\n\
+                          的进度条，以及那些讲给本机其他用户听的说明。横幅与结尾\n\
+                          那句诗会去掉 —— 这是排查用的输出，不是打招呼。"
     mw_say "      --skip-probe        Do not create the temporary probe file used to decide\n\
                           whether privilege is needed; rely on the permission\n\
                           bits alone. Use it when the target must stay\n\
@@ -627,6 +683,9 @@ while [[ $# -gt 0 ]]; do
         --raw|--RAW)
             CLI_RAW=true
             ;;
+        --verbose|--VERBOSE)
+            CLI_VERBOSE=true
+            ;;
         --skip-probe|--SKIP-PROBE)
             CLI_SKIP_PROBE=true
             ;;
@@ -668,6 +727,7 @@ mw_apply_presentation() {
     for arg in ${CLI_ARGV[@]+"${CLI_ARGV[@]}"}; do
         case "$arg" in
             --raw|--RAW) CLI_RAW=true ;;
+            --verbose|--VERBOSE) CLI_VERBOSE=true ;;
             --zh|--ZH) MW_LANG="zh" ;;
             --en|--EN) MW_LANG="en" ;;
         esac
@@ -698,14 +758,15 @@ fi
 #
 # 与其它安装参数连用一律报错：`--help --ci` 读起来像是「按这些参数装」，
 # 实际却只打帮助 —— 把它拦下来，比让用户以为装过了强。
-# --zh / --raw 例外：它们只改呈现（语言、输出格式），不是安装参数。
+# --zh / --raw / --verbose 例外：它们只改呈现（语言、输出格式、细节多少），
+# 不是安装参数。
 #
 # --print-usage 才是「打用法然后继续安装」的那个开关。
 if [[ "$CLI_HELP" == "true" ]]; then
     _bad=""
     for _arg in ${CLI_ARGV[@]+"${CLI_ARGV[@]}"}; do
         case "$_arg" in
-            -h|--help|--dry-run|--DRY-RUN|--zh|--ZH|--en|--EN|--raw|--RAW) ;;
+            -h|--help|--dry-run|--DRY-RUN|--zh|--ZH|--en|--EN|--raw|--RAW|--verbose|--VERBOSE) ;;
             *) _bad="$_arg"; break ;;
         esac
     done
@@ -972,23 +1033,23 @@ DISPLAY_DIR=$(home_to_tilde "$BASE_DIR")
 if [[ "$SELFUPDATE_MODE" == "true" ]]; then
     :
 elif [[ "$CLI_CI" == "true" ]]; then
-    mw_say "🌊 --ci: the user agreement is accepted automatically (${AGREEMENT_URL})." \
-           "🌊 --ci：自动接受用户协议（${AGREEMENT_URL}）。"
+    mw_detail "🌊 --ci: the user agreement is accepted automatically (${AGREEMENT_URL})." \
+        "🌊 --ci：自动接受用户协议（${AGREEMENT_URL}）。"
 elif mw_dry_run; then
     mw_plan "🌊 Dry run: the install target and the agreement are not asked about." \
         "🌊 试运行：不会询问安装位置，也不会询问用户协议。"
 elif [[ -z "${MACWAVE_TEST:-}" ]] && [[ -r /dev/tty ]]; then
     # 安装位置与用户协议**合成一次**确认：两件事都必须在动手之前说清，
     # 分成两次提问只会让人以为「后面还有一轮」。
+    #
+    # 默认模式压成两行（位置 + 协议地址一行，问句一行）：这两件事必须被看见，
+    # 但不值得占六行。「需要一次管理员密码」归 --verbose —— 它只在真的提权时
+    # 才成立，而那时用户会看到 sudo 自己的提示。
     echo ""
-    mw_say "🌊 Summerwave will be installed to ${DISPLAY_DIR}" \
-           "🌊 Summerwave 将会安装到 ${DISPLAY_DIR}"
-    mw_say "🌊   This asks for an administrator password once." \
-           "🌊   过程中需要一次管理员密码。"
-    echo ""
-    mw_say "🌊 Using Summerwave means you accept the user agreement:" \
-           "🌊 使用 Summerwave 即表示你接受用户协议："
-    mw_say "🌊   ${AGREEMENT_URL}" "🌊   ${AGREEMENT_URL}"
+    mw_say "🌊 Install to ${DISPLAY_DIR} · agreement ${AGREEMENT_URL}" \
+           "🌊 安装到 ${DISPLAY_DIR} · 用户协议 ${AGREEMENT_URL}"
+    mw_detail "🌊 This asks for an administrator password once, and writes only to ${DISPLAY_DIR}." \
+        "🌊 过程中需要一次管理员密码，且只写 ${DISPLAY_DIR}。"
     echo ""
     mw_say "🌊 Continue? [Y/n]" "🌊 继续吗？[Y/n]"
     _answer=""
@@ -1081,9 +1142,10 @@ fi
 # ==========================================
 # WAVE 艺术字。与语言无关，两种语言都打 —— 它只是装饰，不值得为它写两份。
 #
-# --raw 时整段跳过：那是给日志和 grep 看的输出，六行全是块字符，只会把真正的
-# 内容顶出屏幕、把日志撑满。装饰不参与「装得成不成」这件事，去掉它不影响任何断言。
-if ! mw_raw; then
+# --raw 与 --verbose 都整段跳过：前者是给日志和 grep 看的输出，后者要的是证据；
+# 六行块字符只会把真正的内容顶出屏幕。装饰不参与「装得成不成」这件事，
+# 去掉它不影响任何断言。
+if mw_deco; then
     echo ""
     echo -e "${SKY_BLUE}██╗    ██╗ █████╗ ██╗   ██╗███████╗${RESET}"
     echo -e "${SKY_BLUE}██║    ██║██╔══██╗██║   ██║██╔════╝${RESET}"
@@ -1440,14 +1502,24 @@ as_privileged() {
 }
 
 run_cmd() {
-    # 试运行只把命令打出来：建目录、写配置、删旧文件都经由这里。
+    # 试运行只把命令打出来 —— 但默认模式打的是「一行一步」，命令清单归 --verbose。
     if mw_dry_run; then
+        mw_verbose || return 0
         if [[ "$NEED_SUDO" == "true" ]]; then
             echo -e "${YELLOW}    sudo $*${RESET}"
         else
             echo -e "${YELLOW}    $*${RESET}"
         fi
         return 0
+    fi
+    # --verbose：把真正执行的命令打出来（+ 前缀与 mw_run 的写法一致，一眼能认出
+    # 这行是命令而不是说明）。默认模式不打 —— 用户要看的是「装好了」。
+    if mw_verbose; then
+        if [[ "$NEED_SUDO" == "true" ]]; then
+            echo -e "${YELLOW}    + sudo $*${RESET}"
+        else
+            echo -e "${YELLOW}    + $*${RESET}"
+        fi
     fi
     if [[ "$NEED_SUDO" == "true" ]]; then
         sudo "$@"
@@ -1497,6 +1569,7 @@ read_toml_string() {
 }
 
 MANIFEST_TMP=""
+MANIFEST_COUNT=0
 
 cleanup_manifest() {
     if [[ -n "$MANIFEST_TMP" ]]; then
@@ -1524,6 +1597,8 @@ prepare_manifest() {
 
     MANIFEST_TMP="$(mktemp)"
     printf '%s\n' "$MANIFEST" > "$MANIFEST_TMP"
+    MANIFEST_COUNT="$(grep -c . "$MANIFEST_TMP" || true)"
+    mw_detail "🌊 Manifest: $MANIFEST_COUNT file(s)" "🌊 清单：${MANIFEST_COUNT} 个文件"
 }
 
 # -------------------- 新轨（4.7 起）--------------------
@@ -1554,8 +1629,9 @@ stage_core_tree() {
     local work archive
     work="$(mktemp -d)"
     archive="$work/core.tar.gz"
-    mw_say "🌊 Fetching the $MACWAVE_VERSION tree (one archive, not 90 requests)..." \
-           "🌊 正在取 ${MACWAVE_VERSION} 的整棵代码树（一个压缩包，不是 90 次请求）……"
+    mw_say "🌊 Fetching the $MACWAVE_VERSION tree" "🌊 正在取 ${MACWAVE_VERSION} 的代码树"
+    mw_detail "🌊   one archive, not 90 requests: $(mw_redact "$CORE_ARCHIVE_URL")" \
+              "🌊   一个压缩包，不是 90 次请求：$(mw_redact "$CORE_ARCHIVE_URL")"
     if mw_download "$CORE_ARCHIVE_URL" "$archive" 300 \
        && mkdir -p "$work/tree" \
        && tar -xzf "$archive" -C "$work/tree" --strip-components=1 2>/dev/null; then
@@ -1576,7 +1652,7 @@ sync_tree() {
     # 每一条都必须是「下到了、校验过了、权限对了」才继续；任何一条失败就 exit，
     # 因为清单不齐的树会让 wave 起不来，而版本凭据还没写（写在那之后）。
     local path exec_flag expect_sha destination url digest
-    local downloaded=0 kept=0 total=0
+    local downloaded=0 kept=0 total=0 planned=0
     # CORE_TREE 非空 = 整包已经解开，逐个文件从本地拷，不再发 90 次 HTTP。
 
     stage_core_tree
@@ -1595,6 +1671,7 @@ sync_tree() {
             digest="$(mw_sha256 "$destination")"
             if [[ "$digest" == "$expect_sha" ]]; then
                 kept=$((kept + 1))
+                mw_detail "🌊   = $path (already current)" "🌊   = ${path}（已是最新）"
                 # 已存在的文件也要确认权限：上一版可能把它当成数据文件发下来的
                 if [[ "$exec_flag" == "1" && ! -x "$destination" ]]; then
                     run_cmd chmod +x "$destination"
@@ -1604,7 +1681,8 @@ sync_tree() {
         fi
 
         if mw_dry_run; then
-            mw_plan "🌊   would download $path" "🌊   将下载 $path"
+            planned=$((planned + 1))
+            mw_detail "🌊   would download $path" "🌊   将下载 ${path}"
             continue
         fi
 
@@ -1625,7 +1703,8 @@ sync_tree() {
                 exit 1
             fi
         else
-            mw_say "🌊 Downloading $path..." "🌊 正在下载 ${path}……"
+            mw_detail "🌊 Downloading $path..." "🌊 正在下载 ${path}……"
+            mw_detail "🌊     $(mw_redact "$url")" "🌊     $(mw_redact "$url")"
             local tmp_dl=""
             tmp_dl="$(mw_mktemp summerwave-dl)" || tmp_dl=""
             if [[ -z "$tmp_dl" ]] || ! mw_download "$url" "$tmp_dl" 60; then
@@ -1664,7 +1743,10 @@ sync_tree() {
         downloaded=$((downloaded + 1))
     done < "$MANIFEST_TMP"
 
-    if [[ "$kept" -gt 0 || "$downloaded" -gt 0 ]]; then
+    if mw_dry_run; then
+        mw_say "🌊 Dry run: $planned of $total file(s) would be downloaded, $kept already up to date." \
+               "🌊 试运行：共 ${total} 个文件，将下载 ${planned} 个，${kept} 个已是最新。"
+    elif [[ "$kept" -gt 0 || "$downloaded" -gt 0 ]]; then
         mw_say "🌊 $downloaded file(s) downloaded, $kept already up to date (of $total)." \
                "🌊 已下载 ${downloaded} 个文件，${kept} 个已是最新（共 ${total} 个）。"
     fi
@@ -1716,8 +1798,8 @@ prune_tree() {
                 continue
             fi
             if mw_dry_run; then
-                mw_plan "🌊   would remove $relative (no longer shipped)" \
-                        "🌊   将删除 ${relative}（新版本已不再提供）"
+                mw_detail "🌊   would remove $relative (no longer shipped)" \
+                          "🌊   将删除 ${relative}（新版本已不再提供）"
                 removed=$((removed + 1))
                 continue
             fi
@@ -1735,8 +1817,13 @@ prune_tree() {
     rm -f "$keep"
 
     if [[ "$removed" -gt 0 ]]; then
-        mw_say "🌊 Removed $removed file(s) this version no longer ships (renamed or dropped)." \
-               "🌊 已删除 ${removed} 个新版本不再提供的文件（改名或已移除）。"
+        if mw_dry_run; then
+            mw_say "🌊 Dry run: would remove $removed file(s) this version no longer ships." \
+                   "🌊 试运行：将删除 ${removed} 个新版本不再提供的文件。"
+        else
+            mw_say "🌊 Removed $removed file(s) this version no longer ships (renamed or dropped)." \
+                   "🌊 已删除 ${removed} 个新版本不再提供的文件（改名或已移除）。"
+        fi
     fi
     return 0
 }
@@ -1745,8 +1832,8 @@ prune_tree() {
 if ! mw_dry_run; then
     prepare_manifest
 else
-    mw_plan "🌊 Dry run: would download only the files that differ from the embedded list." \
-        "🌊 试运行：将只下载与内嵌清单不一致的文件。"
+    mw_plan "🌊 Dry run: would download only the files that differ from the embedded list, and prune what this version no longer ships (--verbose lists each)." \
+        "🌊 试运行：只下载与内嵌清单不一致的文件，并清掉新版本不再提供的文件（--verbose 会逐条列出）。"
 fi
 
 # ==========================================
@@ -1816,21 +1903,14 @@ trap install_failed ERR
 # 反过来的话 mkdir -p 会以 root 建出一个属主不对的家目录。
 prepare_linux_shared_account
 
-run_cmd mkdir -p "$INSTALL_DIR"
-run_cmd mkdir -p "$LINKS_DIR"
-run_cmd mkdir -p "$SHORE_DIR"
-run_cmd mkdir -p "$REPO_DIR"
-run_cmd mkdir -p "$SURFBOARD_DIR"
-run_cmd mkdir -p "$LIB_DIR"
-run_cmd mkdir -p "$NET_DIR"
-run_cmd mkdir -p "$CLI_DIR"
-run_cmd mkdir -p "$CONFIG_CODE_DIR"
-run_cmd mkdir -p "$MAN_DIR/man1"
-run_cmd mkdir -p "$INFO_DIR"
-run_cmd mkdir -p "$KEYS_DIR"
-run_cmd mkdir -p "$DEPS_DIR"
-run_cmd mkdir -p "$DOWNLOAD_DIR"
-run_cmd mkdir -p "$STATE_DIR"
+# 一次建齐。mkdir -p 是幂等的，拆成十五条命令只会让 --verbose 的命令清单变长；
+# 而 $LINKS_DIR 与 $INSTALL_DIR、$DEPS_DIR 与 $SHORE_DIR 本来就是同一个目录
+# （1.0 把 links/、deps/ 并掉了），原先那两条重复的 mkdir 只是历史的残留。
+mw_plan "🌊 Dry run: would create the installation tree under $DISPLAY_DIR (--verbose lists every directory)." \
+    "🌊 试运行：将在 ${DISPLAY_DIR} 下建出安装树（--verbose 会列出每个目录）。"
+run_cmd mkdir -p "$INSTALL_DIR" "$SHORE_DIR" "$REPO_DIR" "$SURFBOARD_DIR" "$LIB_DIR" \
+    "$NET_DIR" "$CLI_DIR" "$CONFIG_CODE_DIR" "$MAN_DIR/man1" "$INFO_DIR" "$KEYS_DIR" \
+    "$DOWNLOAD_DIR" "$STATE_DIR"
 
 # 状态文件（<base>/var/config.sh）不在这里写：它是「装好了」的凭据，必须等
 # 文件真的下完才落盘 —— 见下面「写入版本凭据」一节。
@@ -1844,10 +1924,7 @@ run_cmd mkdir -p "$STATE_DIR"
 # 两张差异表（full / delta），现在靠比对。逻辑全在本文件里，没有「下载一段代码去
 # 执行」这回事。
 
-if mw_dry_run; then
-    mw_plan "🌊 Dry run: would download the files that differ from the list." \
-        "🌊 试运行：将下载与清单不一致的文件。"
-else
+if ! mw_dry_run; then
     sync_tree
 fi
 
@@ -2017,6 +2094,7 @@ ensure_portable_python() {
 
     mw_say_err "🌊 Downloading the bundled Python $version (about 26 MB)..." \
         "🌊 正在下载自带 Python ${version}（约 26 MB）……"
+    mw_detail_err "🌊   into $(basename "$target")" "🌊   落点：$(basename "$target")"
 
     # 两种寻址，不能合并：GitHub 的资产接口只认 asset id（还要 octet-stream
     # 那个 header），而静态镜像只认文件名。设了 SUMMERWAVE_PYTHON_DOMAIN 就走
@@ -2161,10 +2239,13 @@ elif [[ "$SKIP_VENV" == "true" ]]; then
     mw_say "🌊 Python dependencies already available; nothing to install." \
         "🌊 Python 依赖已就绪，无需安装。"
 elif [[ -n "$VENV_PY" && -x "$VENV_PY" ]]; then
-    mw_say "🌊 Installing Python dependencies into the private environment..." "🌊 正在向独立环境安装 Python 依赖……"
     # pip 默认会无限等下去，网络不好时看上去就是卡死。给它超时与重试，
-    # 并说明这一步可能要一会儿，免得用户以为程序挂了。
-    mw_say "🌊 Installing Python dependencies into the private environment (this can take a minute)..." "🌊 正在向独立环境安装 Python 依赖（可能需要一分钟）……"
+    # 并在这一句里说明可能要一会儿，免得用户以为程序挂了。
+    # （以前这里连着两句几乎一样的「正在安装依赖」，第二句才带「可能要一分钟」。）
+    mw_say "🌊 Installing Python dependencies into the private environment (this can take a minute)..." \
+           "🌊 正在向独立环境安装 Python 依赖（可能需要一分钟）……"
+    mw_detail "🌊   $(basename "$VENV_PY") -m pip install --upgrade pip && ... ${PIP_DEPS[*]}" \
+              "🌊   $(basename "$VENV_PY") -m pip install --upgrade pip && ... ${PIP_DEPS[*]}"
     "$VENV_PY" -m pip install "${PIP_FLAGS[@]}" --upgrade pip >/dev/null 2>&1 || true
     if ! "$VENV_PY" -m pip install "${PIP_FLAGS[@]}" "${PIP_DEPS[@]}"; then
         echo -e "${RED_BOLD}🌊 Error: failed to install the Python dependencies.${RESET}"
@@ -2296,6 +2377,9 @@ LAUNCHER
 }
 
 write_launcher "$BASE_DIR" "$PYTHON_BIN"
+if ! mw_dry_run; then
+    mw_say "🌊 Launcher written: lib/wave" "🌊 启动器已写入：lib/wave"
+fi
 
 # ==========================================
 # 把所有权交还给用户（下载后再次确保）
@@ -2429,8 +2513,8 @@ if mw_dry_run; then
     mw_say "${GREEN}🌊 Dry run finished. Nothing was installed or changed.${RESET}" \
         "${GREEN}🌊 试运行结束。没有安装或修改任何内容。${RESET}"
     mw_say "🌊 Summerwave would be installed to: $DISPLAY_DIR" "🌊 Summerwave 将被安装到：$DISPLAY_DIR"
-    # 装饰与艺术字同一条规矩：--raw 是给日志和 grep 看的，逐字去掉。
-    if ! mw_raw; then
+    # 装饰与艺术字同一条规矩：--raw 与 --verbose 都逐字去掉。
+    if mw_deco; then
         echo ""
         echo -e "${SKY_BLUE}~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~${RESET}"
         echo ""
@@ -2441,14 +2525,14 @@ if mw_dry_run; then
 elif [[ "$SELFUPDATE_MODE" == "true" ]]; then
     # 升级：不重复「安装完成」那套说明（PATH、其他用户、管理员权限都没变），
     # 只报一句结果。这些提示是第一次装的人要看的，升级时纯属噪音。
-    mw_say "🌊 Summerwave updated to $MACWAVE_VERSION." "🌊 Summerwave 已更新到 ${MACWAVE_VERSION}。"
-    mw_say "🌊 Installation directory: $DISPLAY_DIR" "🌊 安装目录：${DISPLAY_DIR}"
+    mw_say "🌊 Updated Summerwave to $MACWAVE_VERSION in $DISPLAY_DIR" \
+           "🌊 已把 Summerwave 更新到 ${MACWAVE_VERSION}，位置 ${DISPLAY_DIR}"
     exit 0
 else
-    mw_say "🌊 Installation complete!" "🌊 安装完成！"
-    mw_say "🌊 Summerwave installed to: $DISPLAY_DIR" "🌊 Summerwave 已安装到：$DISPLAY_DIR"
-    # 打印诗句（--raw 时同样跳过）
-    if ! mw_raw; then
+    mw_say "🌊 Installed Summerwave $MACWAVE_VERSION to $DISPLAY_DIR" \
+           "🌊 已装好 Summerwave ${MACWAVE_VERSION}，位置 ${DISPLAY_DIR}"
+    # 打印诗句（--raw / --verbose 时同样跳过）
+    if mw_deco; then
         echo -e "${SKY_BLUE}~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~${RESET}"
         echo ""
         echo -e "${SKY_BLUE}                       The tide rises, the tide falls...                        ${RESET}"
@@ -2457,9 +2541,6 @@ else
     fi
 fi
 
-echo
-mw_say "🌊 Architecture: $ARCH" "🌊 架构：$ARCH"
-echo ""
 RC_DISPLAY=$(home_to_tilde_arg "$RC_FILE")
 APPEND_CMD="echo '$SHELLENV_DISPLAY' >> $RC_DISPLAY"
 
@@ -2498,31 +2579,35 @@ else
 fi
 echo ""
 
-mw_say "🌊 If prompted 'Command not found', run the following command or open a new terminal window." \
-    "🌊 如果提示「找不到命令」，执行下列命令或打开新的终端窗口。"
-echo ""
 # 必须 source **刚追加进去的那个文件**（${RC_FILE}），不是「碰巧存在的」那个：
 # zsh 的行加在 ~/.zprofile，此时 source ~/.zshrc 并不会把它加载进来。
+mw_say "🌊 Then run this (or just open a new terminal window):" \
+    "🌊 然后执行下面这一行（或者直接开个新终端窗口）："
+echo ""
 echo -e "${YELLOW}    source $RC_DISPLAY${RESET}"
 echo ""
 
 # /opt/macwave 是一棵共享的树：管理员（admin 组）直接管理，其他用户只能运行。
 # PATH 那行现在由用户自己加 —— 别人不加就找不到 wave，只能靠绝对路径执行。
-# 这里说清楚，否则「其他人可运行」只对了一半。
-mw_say "🌊 Other users on this machine can run the installed packages," \
-    "🌊 本机的其他用户可运行已装的软件包，"
-mw_say "🌊 but each of them needs to run this once:" \
-    "🌊 但每个用户需要执行："
-echo -e "${YELLOW}    $SHELLENV_DISPLAY${RESET}"
-mw_say "🌊 Administrators can install and remove packages without sudo:" \
-    "🌊 管理员装包、卸包都不需要 sudo："
-echo -e "${YELLOW}    wave install <package>${RESET}"
-mw_say "🌊 A user who is not in the '$(admin_group)' group can still run the packages," \
-    "🌊 不在 '$(admin_group)' 组里的用户仍然能运行已装的包，"
-mw_say "🌊 but changing them needs the full path (sudo has its own PATH):" \
-    "🌊 但改动它们要用全路径（sudo 用的是它自己的 PATH）："
-echo -e "${YELLOW}    sudo $BASE_DIR/lib/wave install <package>${RESET}"
-echo ""
+#
+# 这三段是给「装完之后还要在这台机器上协作」的人看的，第一次装的人此刻只想知道
+# 怎么让 wave 能跑。所以它们归 --verbose：默认输出到 `source` 那一行为止。
+if mw_verbose; then
+    mw_detail "🌊 Other users on this machine can run the installed packages," \
+        "🌊 本机的其他用户可运行已装的软件包，"
+    mw_detail "🌊 but each of them needs to run this once:" \
+        "🌊 但每个用户需要执行："
+    echo -e "${YELLOW}    $SHELLENV_DISPLAY${RESET}"
+    mw_detail "🌊 Administrators can install and remove packages without sudo:" \
+        "🌊 管理员装包、卸包都不需要 sudo："
+    echo -e "${YELLOW}    wave install <package>${RESET}"
+    mw_detail "🌊 A user who is not in the '$(admin_group)' group can still run the packages," \
+        "🌊 不在 '$(admin_group)' 组里的用户仍然能运行已装的包，"
+    mw_detail "🌊 but changing them needs the full path (sudo has its own PATH):" \
+        "🌊 但改动它们要用全路径（sudo 用的是它自己的 PATH）："
+    echo -e "${YELLOW}    sudo $BASE_DIR/lib/wave install <package>${RESET}"
+    echo ""
+fi
 
 if mw_dry_run; then
     mw_say "🌊 Drop --dry-run and run the installer again to install for real." \
@@ -2545,7 +2630,7 @@ if ! mw_dry_run; then
         *)
             if [[ -f "$_self_path" ]]; then
                 rm -f -- "$_self_path" 2>/dev/null || true
-                mw_say "🌊 Removed the installer script: $_self_path" \
+                mw_detail "🌊 Removed the installer script: $_self_path" \
                     "🌊 已删除安装脚本：$_self_path"
             fi
             ;;

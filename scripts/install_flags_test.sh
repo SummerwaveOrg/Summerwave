@@ -453,6 +453,33 @@ if [[ "$(uname -s)" == "Darwin" ]]; then
     fi
 fi
 
+# -------------------- 8. --verbose：细节补上、装饰去掉 --------------------
+#
+# 默认输出是「一行一步」，细节（实际执行的命令、逐文件结论、讲给其他用户的说明）
+# 归 --verbose。两侧都要钉：只钉「--verbose 有细节」的话，默认模式悄悄变吵
+# 没人会发现；只钉「默认安静」的话，--verbose 可能悄悄什么都没多打。
+
+run_install v-default --dry-run
+if hasnt "$OUT" "mkdir -p" && has "$OUT" "██╗"; then
+    pass "默认：不打命令清单，保留横幅"
+else
+    fail "默认输出不再是「一行一步」（rc=${RC}）"
+fi
+
+run_install v-verbose --dry-run --verbose
+if has "$OUT" "mkdir -p" && hasnt "$OUT" "██╗" && hasnt "$OUT" "The tide rises"; then
+    pass "--verbose：补上命令清单，去掉横幅与诗句"
+else
+    fail "--verbose 的分层不对（rc=${RC}）"
+fi
+
+run_install v-verbose-raw --dry-run --verbose --raw
+if [[ "$(printf '%s\n' "$OUT" | grep -c '^🌊')" -eq 0 ]] && has "$OUT" "mkdir -p"; then
+    pass "--verbose --raw：与 --raw 同规矩（行首无 🌊），但细节仍在"
+else
+    fail "--verbose --raw 的组合不对（rc=${RC}）"
+fi
+
 echo
 echo "=========================================="
 echo -e "🌊 Passed: $PASSED"
