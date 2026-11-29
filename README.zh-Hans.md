@@ -79,16 +79,44 @@ curl -fsSL https://github.com/SummerwaveOrg/Summerwave/releases/latest/download/
 不写入任何内容。
 其余选项见 `install.sh --help`。
 
-**想先验再装？** 安装器是带分离签名的发布资产，可以先验再用：
+**想先验再装？** 安装器带分离签名。先把公钥存成 `pub.pem` —— **直接复制下面这段**，
+不要从网上下载公钥：能换掉脚本的人同样能换掉公钥，那等于自证。
 
 ```bash
-curl -fsSLO https://github.com/SummerwaveOrg/Summerwave/releases/latest/download/install.sh
-curl -fsSLO https://github.com/SummerwaveOrg/Summerwave/releases/latest/download/install.sh.sig
-curl -fsSL https://raw.githubusercontent.com/SummerwaveOrg/Summerwave/<tag>/Keys/macwave-rsa.pub.pem -o pub.pem
-openssl dgst -sha256 -verify pub.pem -signature install.sh.sig install.sh && /bin/bash install.sh
+cat > pub.pem <<'EOF'
+-----BEGIN PUBLIC KEY-----
+MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAjU1mGJPPTAhFrjXYtE65
+xfDZtAaK8OM+uWJSTnXkLJuFWXMZsFtqVU78Hab/qYWGFbb4csY/9nDe3gChVWNe
+z6gz+pevUmMBI53IaUlj/ifqHbMzINyTcVrass2D60+dzyFxwd0n58IFWsKEBq2m
+tTO9o2aQWmJPHjK4mOmItXDpbjM8qcDnf6tOHBoPBJni07zE/v1b3eRuJt3m++J0
+F1zKJN4PWdgyuwSQWxXHP3/zeT0oTFC25zR/4jdCI10MY9fYZk7R1u6bf65nW0dd
+W/Bixk2Gn5rI1ddGn+FpLgilggVPRyF+PoLtsEDqGT2pWieEU+TrpHNWzPbYNTfj
+CThk8UNi6xGfnYsok3MkS1QRG4F1JZ0hkoI2ChgefKam9xYIRcdnJ3i65/2ZUpAx
+nIybx6s0ysMUITaqQOUCNBo009W9ivRuwD8Iae9t0Hwpv7Ou87fkBWvysYYRwF9l
+yrQUrEHrNKHvFDhzyAHAFrSBjLATEQrNLZhwnkSjV447AgMBAAE=
+-----END PUBLIC KEY-----
+EOF
 ```
 
-（版本号与逐文件校验值都内嵌在 `install.sh` 里，所以钉住这个脚本就等于钉住它要下载的一切。）
+公钥指纹（SHA-256）：`8a32ff7475a1908365b8da7d50b5290a462fa639037850020e08a6fb576ebfc0`
+
+然后一条命令走完「下载 → 验签 → 执行」：
+
+```bash
+curl -fsSL https://github.com/SummerwaveOrg/Summerwave/releases/latest/download/install.sh -o install.sh \
+  && curl -fsSL https://github.com/SummerwaveOrg/Summerwave/releases/latest/download/install.sh.sig -o install.sh.sig \
+  && openssl dgst -sha256 -verify pub.pem -signature install.sh.sig install.sh \
+  && /bin/bash install.sh
+```
+
+> **验签挡住的是什么。** 它防的是「install.sh 本身被换掉」——镜像站被入侵、
+> Release 资产被替换。至于它会下载的每个组件（本体文件、依赖、自带解释器），
+> `install.sh` 里都内嵌了 sha256 清单，逐条核对通过才写入 —— 所以只换产物、
+> 不换 `install.sh` 的攻击根本装不进去。
+>
+> 换句话说：**不验签时，你的信任边界是「HTTPS + GitHub 域名」**；验签把它收紧成
+> 「这把密钥」。第一次安装是唯一需要手动做这件事的时刻 —— 装完之后，
+> `wave selfupdate` 每次都会自动验签，不需要你再管。
 
 （如果你使用的是 bash 而非 zsh，请运行 ```source ~/.bashrc```）
 

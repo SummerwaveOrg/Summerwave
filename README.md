@@ -83,17 +83,46 @@ whole install and prints every step without downloading, asking for a password,
 or writing anything. `install.sh --help` lists the rest.
 
 **Prefer to check before running?** The installer is a release asset with a detached
-signature, so you can verify it first:
+signature. Save the public key as `pub.pem` first — **copy the block below**, don't
+download the key: anyone able to replace the script can replace the key too, which
+would make the check prove nothing.
 
 ```bash
-curl -fsSLO https://github.com/SummerwaveOrg/Summerwave/releases/latest/download/install.sh
-curl -fsSLO https://github.com/SummerwaveOrg/Summerwave/releases/latest/download/install.sh.sig
-curl -fsSL https://raw.githubusercontent.com/SummerwaveOrg/Summerwave/<tag>/Keys/macwave-rsa.pub.pem -o pub.pem
-openssl dgst -sha256 -verify pub.pem -signature install.sh.sig install.sh && /bin/bash install.sh
+cat > pub.pem <<'EOF'
+-----BEGIN PUBLIC KEY-----
+MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAjU1mGJPPTAhFrjXYtE65
+xfDZtAaK8OM+uWJSTnXkLJuFWXMZsFtqVU78Hab/qYWGFbb4csY/9nDe3gChVWNe
+z6gz+pevUmMBI53IaUlj/ifqHbMzINyTcVrass2D60+dzyFxwd0n58IFWsKEBq2m
+tTO9o2aQWmJPHjK4mOmItXDpbjM8qcDnf6tOHBoPBJni07zE/v1b3eRuJt3m++J0
+F1zKJN4PWdgyuwSQWxXHP3/zeT0oTFC25zR/4jdCI10MY9fYZk7R1u6bf65nW0dd
+W/Bixk2Gn5rI1ddGn+FpLgilggVPRyF+PoLtsEDqGT2pWieEU+TrpHNWzPbYNTfj
+CThk8UNi6xGfnYsok3MkS1QRG4F1JZ0hkoI2ChgefKam9xYIRcdnJ3i65/2ZUpAx
+nIybx6s0ysMUITaqQOUCNBo009W9ivRuwD8Iae9t0Hwpv7Ou87fkBWvysYYRwF9l
+yrQUrEHrNKHvFDhzyAHAFrSBjLATEQrNLZhwnkSjV447AgMBAAE=
+-----END PUBLIC KEY-----
+EOF
 ```
 
-(The version and the per-file checksums are embedded in `install.sh` itself, so
-pinning the script is the same as pinning everything it will download.)
+Key fingerprint (SHA-256): `8a32ff7475a1908365b8da7d50b5290a462fa639037850020e08a6fb576ebfc0`
+
+Then one command does download → verify → run:
+
+```bash
+curl -fsSL https://github.com/SummerwaveOrg/Summerwave/releases/latest/download/install.sh -o install.sh \
+  && curl -fsSL https://github.com/SummerwaveOrg/Summerwave/releases/latest/download/install.sh.sig -o install.sh.sig \
+  && openssl dgst -sha256 -verify pub.pem -signature install.sh.sig install.sh \
+  && /bin/bash install.sh
+```
+
+> **What the signature actually stops.** It protects against `install.sh` itself being
+> swapped — a compromised mirror, a replaced release asset. Everything the script
+> downloads (program files, dependencies, the bundled interpreter) is checked against
+> a sha256 manifest embedded inside `install.sh` before anything is written, so an
+> attacker who only replaces payloads, not the installer, gets nowhere.
+>
+> Put differently: **without verifying, your trust boundary is "HTTPS + the GitHub
+> domain"; verifying tightens it to "this key".** The first install is the only moment
+> this is manual — after that `wave selfupdate` verifies every time on its own.
 
 (If you are using bash instead of zsh, run ```source ~/.bashrc```)
 
