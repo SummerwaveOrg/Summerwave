@@ -329,6 +329,20 @@ gh release create v<版本> --repo MacWaveOrg/MacWave --title "MacWave <版本>"
 先建 tag 再建 Release。`--target-commitish` 只在 tag 不存在时有效，
 tag 已存在却仍传 `--target` 会报 `Release.target_commitish is invalid`。
 
+#### 正文第一行必须是 tag
+
+同一个版本号会重发多次（只换 tag 里的时刻），标题完全一样 —— 只有 tag 能区分
+「我装的是哪一次发出去的」。所以 Release 正文的第一行固定写成行内代码的完整 tag，
+后面空一行再接正文：
+
+```
+`v0.1.0@2026-11-29T0410Z`
+
+<正文>
+```
+
+漏了就补：`gh release edit <tag> --notes "<tag>\n\n<原正文>"`。
+
 #### 安全版本：标题带前缀，正文带证据
 
 **凡属安全修复的版本，标题必须加前缀。** 理由很实际：Release 列表里一眼扫过去，
