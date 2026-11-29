@@ -73,9 +73,11 @@ check "每条都是 <路径> <0|1> <sha256>" \
 "$PYTHON" "$LEGACY" --version 9.9.9 --ref HEAD --out "$WORK/legacy/update_commands.sh" \
     >/dev/null 2>&1
 check "条目数与 files.txt 相同" "$LINES" "$(wc -l < "$WORK/legacy/files.txt" | tr -d ' ')"
+# 用 shasum 而不是 md5：md5 只有 macOS 自带，Linux 上是 md5sum；
+# 两边都不在时命令返回空串，两侧都是空 —— 这条断言会「静默变绿」。
 check "路径集合与 files.txt 相同" \
-    "$(cut -d' ' -f1 "$WORK/manifest.txt" | sort | md5)" \
-    "$(cut -d' ' -f1 "$WORK/legacy/files.txt" | sort | md5)"
+    "$(cut -d' ' -f1 "$WORK/manifest.txt" | sort | shasum -a 256 | cut -d' ' -f1)" \
+    "$(cut -d' ' -f1 "$WORK/legacy/files.txt" | sort | shasum -a 256 | cut -d' ' -f1)"
 
 for skipped in lib/wave lib/install.sh lib/uninstall.sh; do
     check "$skipped 不在清单里" "$(grep -c "^$skipped " "$WORK/manifest.txt")" "0"

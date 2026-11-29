@@ -304,6 +304,7 @@ jobs:
       # 这个测试同时验证「不一致时真的会红」。
       - name: Check shared code blocks are in sync
         run: |
+          python3 scripts/check_shared_blocks.py
 
       # 静态检查：配置在 pyproject.toml 与 .shellcheckrc 里。
       # 只装工具、不自动修 —— CI 的职责是「报告」，改动应当由人提交。
@@ -387,5 +388,140 @@ jobs:
         with:
           name: random-test-${{ matrix.python-version }}-log
           path: ${{ runner.temp }}/random-test-${{ matrix.python-version }}.log
+          if-no-files-found: warn
+          retention-days: 14
+
+  # Linux 侧的回归。产品从 0.1.0 起同时支持 macOS 与 Linux，但上面两个 job 都跑在
+  # macos-latest 上 —— 也就是说 Linux 的唯一保护是 install_flags_test 里假造 uname
+  # 的那几条，真机路径（/home/linuxwave/.linuxwave、linuxwave 账户、组权限、
+  # apply_migrations）没有任何端到端覆盖。
+  #
+  # 这里跑同一个测试套件，只跳过真正绑死 macOS 的那一条（sandbox_test 依赖
+  # sandbox-exec）。一条脚本一个子进程、失败不中断：一轮 CI 就能看到「哪些在 Linux
+  # 上过、哪些不过」，而不是修好第一条才能看到第二条。
+  linux-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      PYTHONUNBUFFERED: "1"
+      # 断言写死英文。Linux runner 的默认 locale 因镜像而异，不钉会让「中文 Mac 上
+      # 全绿、CI 全红」那类问题反过来发生。
+      LANG: C.UTF-8
+      LC_ALL: C.UTF-8
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Checkout infosource data
+        uses: actions/checkout@v7
+        with:
+          repository: SummerwaveOrg/SeaLane
+          ref: main
+          path: SeaLane-data
+
+      # 3.14 是环境下限（.conda 里的 compression.zstd），与 macOS 那两个 job 对齐。
+      - name: Setup Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.14'
+
+      - name: Verify the interpreter version
+        run: |
+          python3 -VV
+          python3 -c 'import sys; assert sys.version_info[:2] >= (3, 14), sys.version'
+
+      - name: Install Python dependencies
+        run: python3 -m pip install requests packaging urllib3 rich
+
+      # 测试脚本用 shasum 算哈希：macOS 自带（Perl 实现），Ubuntu 没有。
+      # 不装的话那些断言会拿到空串，两侧都空 —— 又是一处「静默变绿」。
+      - name: Install test tooling
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libdigest-sha-perl
+
+      # 与 macOS 那两个 job 一致：测试各自用 MACWAVE_TEST 造自己的根，这里只准备
+      # 一份共享的组件树，供「部署过的安装树」那几条用例使用。
+      - name: Setup component tree
+        run: |
+          mkdir -p /tmp/macwave-test/bin /tmp/macwave-test/downloads/tmp
+          for dir in $(sed -e 's/#.*//' scripts/components.txt); do
+            mkdir -p "/tmp/macwave-test/$dir"
+          done
+
+      - name: Deploy scripts
+        run: |
+          for dir in $(sed -e 's/#.*//' scripts/components.txt); do
+            mkdir -p "/tmp/macwave-test/$dir"
+            if compgen -G "$dir/*.py" > /dev/null; then
+              cp "$dir"/*.py "/tmp/macwave-test/$dir/"
+            fi
+            if compgen -G "$dir/*.sh" > /dev/null; then
+              cp "$dir"/*.sh "/tmp/macwave-test/$dir/"
+              chmod +x "/tmp/macwave-test/$dir"/*.sh
+            fi
+          done
+          cp lib/wave.py /tmp/macwave-test/lib/wave
+          chmod +x /tmp/macwave-test/lib/wave
+
+      # 每条脚本单独超时：测试里有起本地假镜像、等子进程的段落，卡住时不能让
+      # 整个 job 陪着一起等。失败不中断，末尾统一判。
+      - name: Run the cross-platform test suite
+        run: |
+          set -u
+          # sandbox_test 用 macOS 的 sandbox-exec 做隔离，Linux 上没有对应物。
+          skip="sandbox_test.sh"
+          failed=""
+          logs="$RUNNER_TEMP/linux-logs"
+          mkdir -p "$logs"
+          for script in scripts/*_test.sh; do
+            name="$(basename "$script")"
+            if [ "$name" = "$skip" ]; then
+              printf 'SKIP  %s（依赖 macOS 的 sandbox-exec）\n' "$name"
+              continue
+            fi
+            if timeout 420 /bin/bash "$script" > "$logs/$name.log" 2>&1; then
+              printf 'PASS  %s\n' "$name"
+            else
+              printf 'FAIL  %s\n' "$name"
+              failed="$failed $name"
+              tail -n 40 "$logs/$name.log"
+            fi
+          done
+          echo
+          if [ -n "$failed" ]; then
+            echo "在 Linux 上没通过的脚本:$failed"
+            echo "完整日志见 artifact linux-smoke-logs"
+            exit 1
+          fi
+          echo "全部通过（除 $skip）"
+
+      - name: Audit dependency data
+        run: python3 scripts/audit_deps.py data --data-dir SeaLane-data
+
+      - name: Check shared code blocks are in sync
+        run: python3 scripts/check_shared_blocks.py
+
+      # 平台相关的静态检查：Linux 与 macOS 的 shell 工具链不完全一样
+      # （bash 3.2 vs 5.x、BSD vs GNU 工具），两边都跑才谈得上「脚本能移植」。
+      - name: Lint shell
+        run: |
+          python3 -m pip install --quiet shellcheck-py
+          dirs="$(sed -e 's/#.*//' scripts/components.txt)"
+          shellcheck -S warning $(find $dirs -maxdepth 1 -name '*.sh') scripts/*.sh
+
+      - name: Lint Python
+        run: |
+          python3 -m pip install --quiet ruff
+          dirs="$(sed -e 's/#.*//' scripts/components.txt)"
+          ruff check $dirs scripts
+
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: linux-smoke-logs
+          path: ${{ runner.temp }}/linux-logs
           if-no-files-found: warn
           retention-days: 14
