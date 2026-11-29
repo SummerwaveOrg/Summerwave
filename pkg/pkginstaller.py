@@ -4,7 +4,6 @@
 
 import os
 import sys
-import json
 import shutil
 import time
 import platform
@@ -41,7 +40,6 @@ import flags as flags_module
 import timeouts
 import silent
 import steplog
-import versioncompare
 from suggest import closest_name, name_examples
 
 

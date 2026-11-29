@@ -300,9 +300,8 @@ def extract(path, dest, name_hint=None):
                     with zstd.open(member, "rb") as stream, tarfile.open(fileobj=stream) as archive:
                         archive.extractall(dest)
                     continue
-                except Exception as error:  # noqa: BLE001 —— 落到下面的 bsdtar 再试
-                    rc = 1
-                    detail = str(error)
+                except Exception:  # noqa: BLE001 —— 落到下面的 bsdtar 再试
+                    pass
             rc = subprocess.run(["tar", "--zstd", "-xf", str(member), "-C", str(dest)]).returncode
             if rc != 0:
                 sys.exit(f"🌊 Error: cannot extract {member.name} (needs bsdtar with zstd)")

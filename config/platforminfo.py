@@ -87,7 +87,6 @@ def bottle_tag(machine=None, os_name=None):
     来源时可以传进来）。`os_name` 只给「为另一个平台造索引」的工具用
     （scripts/migrate_index_layout.py），取值必须在 BOTTLE_OSES 里。
     """
-    import platform as _platform
 
     if os_name is not None and os_name not in BOTTLE_OSES:
         raise ValueError(f"unknown os {os_name!r}, expected one of {BOTTLE_OSES}")

@@ -34,8 +34,6 @@ import pathlib
 import re
 import subprocess
 import sys
-import urllib.error
-import urllib.request
 
 INDEX = pathlib.Path.home() / "Projects/SummerwaveOrg/SeaLane"
 # 走 api.github.com 的 assets/<id>，不走 github.com/.../releases/download/：

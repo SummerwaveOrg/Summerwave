@@ -222,7 +222,6 @@ def _handle_upgrade_locked(input_string, assume_yes=False):
     import common
     from depsinstaller import get_field
     from pkginstaller import (
-        detect_arch,
         fetch_common_fields,
         fetch_max_version,
         handle_install,
@@ -276,7 +275,6 @@ def _handle_upgrade_locked(input_string, assume_yes=False):
     budget = common.parse(probe).timeouts
     budget.start()
 
-    arch = detect_arch()
     silent.say(f"🌊 Checking the latest version of {package_name}...")
     latest = fetch_max_version(package_name, budget)
 

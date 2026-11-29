@@ -21,7 +21,6 @@
 
 import argparse
 import hashlib
-import os
 import re
 import sys
 import tarfile

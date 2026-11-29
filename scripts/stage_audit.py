@@ -238,7 +238,6 @@ def _check_build_paths(report, entries, read_bytes):
         fatal = [n for n in FATAL_NEEDLES if n in data]
         for needle in fatal:
             report.error("conda 占位符没替换", rel, needle.decode("utf-8", "replace"))
-        macho = _is_macho(data[:4])
         hits = [n for n in BUILD_PATH_NEEDLES if n in data and n not in FATAL_NEEDLES]
         if not hits:
             continue

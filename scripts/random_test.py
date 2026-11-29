@@ -38,7 +38,6 @@
 # --dry-run 只做选择与参数生成并把计划打出来，不碰网络、不执行 wave（本地自测用）。
 
 import argparse
-import json
 import os
 import pty
 import random

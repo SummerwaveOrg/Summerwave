@@ -97,7 +97,7 @@ install_fake_tree() {
 }
 
 cleanup() {
-    rm -rf "$PAYLOAD_DIR/$PKG/$VER" "$BIN_DIR/$PKG@2.0"
+    rm -rf "${PAYLOAD_DIR:?}/${PKG:?}/${VER:?}" "$BIN_DIR/$PKG@2.0"
     rm -f "$BIN_DIR/$PKG@$VER" "$BIN_DIR/$PKG@2.0" "$UNV" "$BIN_DIR/$PKG-extra" \
         "$BIN_DIR/$PKG-extra@$VER" "$BIN_DIR/$PKG-extra@2.0"
     # 整个沙箱一起删：这个测试现在跑在自己的安装树里，不再碰真实安装。
@@ -215,7 +215,7 @@ mkdir -p "$PAYLOAD_DIR/$PKG/$VER"
 ln -sfn "../Shore/$PKG/$VER/$PKG" "$BIN_DIR/$PKG@$VER"
 python3 "$WAVE_BIN" link "$PKG" >/dev/null
 check "8.1 链接先正常建立" "$(python3 "$WAVE_BIN" linkquery "$PKG")" "🌊 $PKG => $VER"
-rm -rf "$PAYLOAD_DIR/$PKG/$VER"
+rm -rf "${PAYLOAD_DIR:?}/${PKG:?}/${VER:?}"
 set +e
 DANGLE_OUT=$(python3 "$WAVE_BIN" linkquery "$PKG" 2>&1)
 DANGLE_EXIT=$?

@@ -572,6 +572,8 @@ SBEOF
 # （早就装过了），不遮掉的话，安装器会把宿主机的安装当成「已有安装」去读它的
 # var/config.sh，卸载器会拿宿主机的树去 sudo 删——测试断言的是沙箱里那台
 # 「干净的机器」，不是开发者这台机器。
+# shellcheck disable=SC2043  # 目前只有一个根；将来若再加（比如 Linux 的安装根），
+# 这个循环不必改写 —— 单元素循环是有意的写法，不是漏了数组。
 for _host_path in /opt/macwave; do
     echo "(deny file-read* (subpath \"$_host_path\"))" >> "$SANDBOX_DIR/profile.sb"
     echo "(deny file-write* (subpath \"$_host_path\"))" >> "$SANDBOX_DIR/profile.sb"

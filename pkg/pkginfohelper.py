@@ -198,8 +198,7 @@ def handle_search(query, budget=None):
 
     # 远程搜索索引里的所有包名，匹配查询词。
     # 默认走 GitHub API 读 infosource，设了索引镜像时读镜像自己的清单。
-
-    arch = get_arch()
+    # 清单只有一份（平台标签在记录名里），所以这里不需要知道架构。
 
     api_url = domains.index_list_url()
 
