@@ -34,8 +34,8 @@ trap 'rm -rf "$SANDBOX_ROOT"' EXIT
 sandbox_install_tree "$SANDBOX_ROOT"
 BASE_DIR="$SANDBOX_BASE"
 PAYLOAD_DIR="$BASE_DIR/Shore"
+# 链接就落在 bin/（links/ 已并入），装好的树在 Shore/<包名>/<版本>/
 BIN_DIR="$BASE_DIR/bin"
-BIN_DIR="$BASE_DIR/links"
 
 PKGS=(
     "test_bin_no_ext|no-extension"
@@ -89,35 +89,29 @@ for entry in "${PKGS[@]}"; do
         continue
     fi
 
-    if [[ ! -x "$BIN_DIR/${pkg}@1.0/${pkg}" ]]; then
-        echo -e "${RED_BOLD}🌊 FAIL: ${pkg}@1.0/${pkg} not executable${RESET}"
-        FAILED=$((FAILED + 1))
-        python3 "$WAVE_BIN" uninstall "${pkg}@1.0" || true
-        continue
-    fi
-
-    if [[ ! -L "$BIN_DIR/${pkg}@1.0" ]]; then
-        echo -e "${RED_BOLD}🌊 FAIL: ${pkg}@1.0 link not found${RESET}"
-        FAILED=$((FAILED + 1))
-        python3 "$WAVE_BIN" uninstall "${pkg}@1.0" || true
-        continue
-    fi
-
-    if [[ ! -x "$BIN_DIR/${pkg}@1.0" ]]; then
-        echo -e "${RED_BOLD}🌊 FAIL: ${pkg}@1.0 link not executable${RESET}"
+    PKG_DIR="$PAYLOAD_DIR/${pkg}/1.0"
+    if [[ ! -x "$PKG_DIR/${pkg}" ]]; then
+        echo -e "${RED_BOLD}🌊 FAIL: Shore/${pkg}/1.0/${pkg} not executable${RESET}"
         FAILED=$((FAILED + 1))
         python3 "$WAVE_BIN" uninstall "${pkg}@1.0" || true
         continue
     fi
 
     if [[ ! -L "$BIN_DIR/${pkg}" ]]; then
-        echo -e "${RED_BOLD}🌊 FAIL: install did not create the unversioned link ${pkg}${RESET}"
+        echo -e "${RED_BOLD}🌊 FAIL: install did not create the unversioned link bin/${pkg}${RESET}"
         FAILED=$((FAILED + 1))
         python3 "$WAVE_BIN" uninstall "${pkg}@1.0" || true
         continue
     fi
 
-    OUTPUT=$("$BIN_DIR/${pkg}@1.0/${pkg}")
+    if [[ ! -x "$BIN_DIR/${pkg}" ]]; then
+        echo -e "${RED_BOLD}🌊 FAIL: bin/${pkg} not executable${RESET}"
+        FAILED=$((FAILED + 1))
+        python3 "$WAVE_BIN" uninstall "${pkg}@1.0" || true
+        continue
+    fi
+
+    OUTPUT=$("$BIN_DIR/${pkg}")
     if [[ "$OUTPUT" != *"Test Successful! ($fmt)"* ]]; then
         echo -e "${RED_BOLD}🌊 FAIL: unexpected output: $OUTPUT${RESET}"
         FAILED=$((FAILED + 1))
@@ -133,7 +127,7 @@ echo ""
 echo "========== install --no-link =========="
 if python3 "$WAVE_BIN" install "test_bin_zip@1.0" --no-link </dev/null >/dev/null 2>&1; then
     if [[ -L "$BIN_DIR/test_bin_zip" ]]; then
-        echo -e "${RED_BOLD}🌊 FAIL: install --no-link created links/test_bin_zip${RESET}"
+        echo -e "${RED_BOLD}🌊 FAIL: install --no-link created bin/test_bin_zip${RESET}"
         FAILED=$((FAILED + 1))
     else
         echo -e "${GREEN}🌊 PASS: install --no-link skipped the unversioned link${RESET}"
