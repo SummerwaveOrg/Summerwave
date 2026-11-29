@@ -149,10 +149,10 @@ echo "========== 6. --list-checks / 未知旗标 =========="
 
 doctor --list-checks
 [[ "$RC" -eq 0 ]] && pass "--list-checks 退出码 0" || fail "--list-checks 返回 ${RC}"
-for name in base-dir tree installed links dependencies downloads; do
+for name in base-dir tree installed links dependencies arch downloads; do
     [[ "$OUT" == *"$name"* ]] || fail "--list-checks 少了 ${name}"
 done
-pass "--list-checks 列出了全部六项"
+pass "--list-checks 列出了全部七项"
 
 doctor --bogus
 [[ "$RC" -ne 0 ]] && pass "未知旗标被拒绝" || fail "未知旗标被放过了"
@@ -181,6 +181,34 @@ doctor
 [[ "$OUT" == *"wave selfupdate"* ]] && pass "并给出修复手段（重跑自更新）" \
     || fail "组件缺失没给修复命令"
 ln -sfn "$REPO_DIR/surfboard" "$BASE/surfboard"
+
+echo
+echo "========== 9. 搬过来的树：架构与本机不同要报出来 =========="
+
+# 场景：Mac 从 Intel 搬到 Apple Silicon，整棵 /opt/macwave 一起搬了过来。
+# 路径与架构无关，所以 wave 还在原地、list 也照常 —— 但包全是另一架构的，
+# 跑起来是 Bad CPU type。这条检查就是把「离原因很远的症状」当场点出来。
+HOST_ARCH=$(python3 -c 'import platform; m = platform.machine().lower(); print("arm64" if m in ("arm64", "aarch64") else "amd64")')
+if [[ "$HOST_ARCH" == "arm64" ]]; then FOREIGN_ARCH="amd64"; else FOREIGN_ARCH="arm64"; fi
+
+build_tree healthy
+printf '{"schema": 1, "name": "yq", "version": "2.0", "requested": true, "arch": "%s"}\n' \
+    "$FOREIGN_ARCH" > "$BASE/Shore/yq/2.0/Note"
+doctor
+[[ "$RC" -gt 0 ]] && pass "架构不同时退出码非 0（当前 ${RC}）" || fail "架构不同却返回 0"
+[[ "$OUT" == *"different CPU"* ]] && pass "报出「装的是别的 CPU 的产物」" \
+    || fail "漏了架构不匹配：$(printf '%.400s' "$OUT")"
+[[ "$OUT" == *"yq@2.0"* ]] && pass "点名是哪个包" || fail "没点名具体包"
+[[ "$OUT" == *"wave reinstall -a"* ]] && pass "并给出 wave reinstall -a" \
+    || fail "没给修复命令"
+
+# 本机架构的收据不该被报（否则每台机器都常红）
+build_tree healthy
+printf '{"schema": 1, "name": "yq", "version": "2.0", "requested": true, "arch": "%s"}\n' \
+    "$HOST_ARCH" > "$BASE/Shore/yq/2.0/Note"
+doctor
+[[ "$OUT" != *"different CPU"* ]] && pass "本机架构的包不误报" \
+    || fail "本机架构的包被误报：$(printf '%.300s' "$OUT")"
 
 echo
 echo "=========================================="

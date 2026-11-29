@@ -179,6 +179,44 @@ def check_dependencies():
     return findings
 
 
+def check_arch():
+    """Shore/ 里的东西是不是本机架构的产物。
+
+    唯一会大面积触发的情形：**把 Mac 从 Intel 搬到 Apple Silicon（或反过来）之后，
+    整棵 /opt/macwave 被一起搬了过来**。路径与架构无关，所以 `wave` 还在原地、
+    `wave list` 也照常列出来 —— 但包全是 amd64 的，在 arm64 上要么靠 Rosetta 跑，
+    要么直接 `Bad CPU type in executable`。症状离原因很远，所以在这里点出来。
+
+    收据（Note）里记着装的时候的架构（pkg/receipt.py 的 write_note），比看 Mach-O
+    头省事，也不需要 otool。没有收据的老条目跳过：那是 1.0 之前留下的树，不归这条管。
+    """
+    from platforminfo import arch_of
+
+    host = arch_of()
+    if host not in ("arm64", "amd64"):
+        return []          # 认不出本机架构就不猜（见文件头第 3 条）
+
+    stale = []
+    for name, version in _installed_dirs():
+        note = read_note(PAYLOAD / name / version)
+        if note is None:
+            continue
+        built = note.get("arch")
+        if built and built != host:
+            stale.append(f"{name}@{version} ({built})")
+    if not stale:
+        return []
+
+    preview = ", ".join(stale[:3])
+    if len(stale) > 3:
+        preview += f", … ({len(stale)} total)"
+    return [Finding("arch",
+                    f"{len(stale)} package(s) were installed for a different CPU "
+                    f"({preview}); this machine is {host}",
+                    "wave reinstall -a",
+                    )]
+
+
 def check_downloads():
     """下载暂存目录里的残渣。只是提醒：install/uninstall 会自己清理。"""
     if not DOWNLOAD_TMP.is_dir():
@@ -198,6 +236,7 @@ CHECKS = (
     ("installed", check_installed, "every version directory has its executable"),
     ("links", check_links, "unversioned links exist and point at something"),
     ("dependencies", check_dependencies, "no dependency tree is orphaned"),
+    ("arch", check_arch, "installed packages match this machine's CPU"),
     ("downloads", check_downloads, "downloads/tmp is not full of abandoned partials"),
 )
 
