@@ -2,7 +2,7 @@
 # 镜像站同步：在服务器上把 Summerwave/ 对齐到上游
 #
 # 五类东西来源不同，不能一把梭：
-#   SeaLane / core/<分支> / selfupdate / python  ← git 分支
+#   SeaLane / core/<发布 tag> / selfupdate / python  ← git 分支或 tag
 #   bottle / deps                                   ← 我们自己的 Release（不碰上游）
 # 同步完还要重建 versions 清单 —— 客户端「列出版本」全靠它，漏了会表现为「没有版本可装」。
 #
@@ -15,7 +15,7 @@
 #   ROOT            站点根目录（DEST=$ROOT/Summerwave）
 #   MIRROR_ROOT     bottle/、deps/ 所在的那一层；不设就按标准布局自动判定
 #   SRC             工作区（浅克隆与锁都在这里）
-#   KEEP_BRANCHES   除当前发布线外额外保留的 core 分支
+#   KEEP_RELEASES   保留最近几个发布 tag 的 core 目录（默认 3）
 #   JOBS            产物并发下载数
 #   OWNER           站点属主，默认 www:www
 #   GH / ORG        上游地址（本地演练时改成 file:// 假仓库）
@@ -52,11 +52,10 @@ fi
 SRC=${SRC:-/root/mirror-src}
 GH=${GH:-https://github.com}
 ORG=${ORG:-SummerwaveOrg}
-# 发布线由 configdata/versiondata/latest_version 的 branch 字段决定（见第 1 步）。
-# 这里额外保留 N-1 与 N-2 两条退路：第 3 步会删掉「不在 当前发布线+KEEP_BRANCHES
-# 里」的 core 分支，而老客户端的 update_command 还指着自己那一版的分支 ——
-# 只留 4.0 的话，4.6 一发布就会把 core/4.5 删掉，停在 4.5.x 的用户再也升不上来。
-KEEP_BRANCHES=${KEEP_BRANCHES-"4.5 4.0"}
+# 保留最近几个发布 tag（见第 1 步）。第 3 步会删掉不在这个集合里的 core 目录，
+# 而老客户端用 selfupdate 装上来的版本指着自己那一版的 tag ——
+# 只留 1 个的话，新版一发就会把上一版的 core 目录删掉，停在旧版的用户再也升不上来。
+KEEP_RELEASES=${KEEP_RELEASES:-3}
 JOBS=${JOBS:-4}
 OWNER=${OWNER:-www:www}
 
@@ -233,29 +232,36 @@ else
 fi
 
 CUR=""
+# 发布线现在是**发布 tag**，不是 configdata 里的 branch 字段（那个仓库已归档）。
+# 客户端拼的是 <CORE>/<tag>/…（scripts/build_installer.py --ref 注入 MACWAVE_CORE_REF），
+# 所以镜像必须按 tag 铺目录 —— 按分支铺的话路径永远对不上，取核心本体必 404。
+#
+# tag 列表从 GitHub 的发布接口取（api.github.com，校园网实测成功率最高）。
+# 不读 configdata：它 2026-11-28 已归档，读出来的是 4.x 时期的 branch: 4.1。
 if (( DRY_RUN )); then
-    tmp=$(mktemp -d)
-    git clone --quiet --depth 1 "$GH/$ORG/configdata" "$tmp/c" >/dev/null 2>&1
-    CUR=$(awk -F'"' '/^branch:/{print $2; exit}' "$tmp/c/versiondata/latest_version" 2>/dev/null)
-    rm -rf "$tmp"
+    note "演练模式：仍会向 GitHub 查询发布 tag 列表"
+fi
+RELEASE_API="https://api.github.com/repos/$ORG/Summerwave/releases?per_page=100"
+_token=""
+[[ -n "${GH_TOKEN:-}" ]] && _token="Authorization: Bearer $GH_TOKEN"
+RELEASES=$(curl -fsSL --max-time 60 --retry 3 --retry-delay 2 \
+               ${_token:+-H "$_token"} -H "Accept: application/vnd.github+json" \
+               "$RELEASE_API" 2>/dev/null \
+           | grep -o '"tag_name":[[:space:]]*"[^"]*"' \
+           | sed 's/.*"\([^"]*\)"$/\1/')
+if [[ -z "$RELEASES" ]]; then
+    # 还没发布过任何版本时 tag 列表就是空的 —— 那不是错误，而是「core 无可同步」。
+    # 索引与产物照样可以先铺（它们不依赖 tag），等发了版再跑一次就有 core 了。
+    note "还没有任何发布 tag（仓库尚未发布）—— 本次跳过 core，其余照常同步"
+    TAGS=""
+    CUR=""
 else
-    if git_update configdata configdata main; then
-        CUR=$(awk -F'"' '/^branch:/{print $2; exit}' \
-              "$SRC/configdata/versiondata/latest_version" 2>/dev/null)
-    fi
+    # 保留最近的 N 个发布（含当前最新那个）。老 tag 目录会一直留着 —— 那是
+    # 「镜像仍在服务一个已下线的版本」。N 取 3：够 N-1 / N-2 两条退路。
+    CUR=$(printf '%s\n' "$RELEASES" | head -1)
+    TAGS=$(printf '%s\n' "$RELEASES" | head -"$KEEP_RELEASES")
+    note "当前发布 ${CUR}，共保留 $(printf '%s\n' "$TAGS" | wc -l | tr -d ' ') 个发布 tag"
 fi
-
-if [[ -z "$CUR" ]]; then
-    no "当前发布线" "读不到 configdata 的 versiondata/latest_version 里的 branch"
-    hr; mw_say "❌ 中止：不知道要同步哪个 core 分支"; exit 1
-fi
-# 当前发布线若是 KEEP_BRANCHES 里的一员（刚发版时的常态），别同步两遍
-BRANCHES="$CUR"
-for b in $KEEP_BRANCHES; do
-    [[ "$b" == "$CUR" ]] && continue
-    BRANCHES="$BRANCHES $b"
-done
-note "当前发布线 ${CUR}，额外保留 ${KEEP_BRANCHES:-（无）}"
 
 hr
 mw_say "第 2/6 步 · 同步索引、解释器与发布接口"
@@ -355,10 +361,14 @@ release_publish || note "release 同步失败：自更新会回落到 api.github
 tree python     Python     main "$DEST/python" '*.tar.gz'
 
 hr
-mw_say "第 3/6 步 · 同步 core 分支（客户端拼的是 <CORE>/<分支>/…）"
+if [[ -z "$TAGS" ]]; then
+    mw_say "第 3/6 步 · 同步 core 发布 tag —— 跳过（仓库还没发过版）"
+else
+    mw_say "第 3/6 步 · 同步 core 发布 tag（客户端拼的是 <CORE>/<tag>/…）"
+fi
 CORE_OK=1
-for b in $BRANCHES; do
-    tree "core-$b" Summerwave "$b" "$DEST/core/$b" || CORE_OK=0
+for t in $TAGS; do
+    tree "core-$t" Summerwave "$t" "$DEST/core/$t" || CORE_OK=0
 done
 
 # 每个 core 目录旁边再放一个整包，客户端取 <CORE>/<ref>/archive.tar.gz。
@@ -367,40 +377,40 @@ done
 # 6 秒 —— 镜像本来是为了更快，结果比直连还慢。整包里的内容仍然逐条对 sha256，
 # 打包不会降低安全性。
 #
-# 顶层目录必须是 <分支>/，客户端解包用的是 tar --strip-components=1。
+# 顶层目录必须是 <tag>/，客户端解包用的是 tar --strip-components=1。
 if (( ! DRY_RUN )); then
-    for b in $BRANCHES; do
-        [[ -d "$DEST/core/$b" ]] || continue
-        tmp="$DEST/core/$b/archive.tar.gz.tmp"
-        if tar -czf "$tmp" -C "$DEST/core" --exclude='archive.tar.gz*' "$b" 2>/dev/null \
-           && mv -f "$tmp" "$DEST/core/$b/archive.tar.gz"; then
-            note "core/$b 整包：$(du -h "$DEST/core/$b/archive.tar.gz" | cut -f1)"
-            [[ -n "${OWNER:-}" ]] && chown "$OWNER" "$DEST/core/$b/archive.tar.gz" 2>/dev/null
+    for t in $TAGS; do
+        [[ -d "$DEST/core/$t" ]] || continue
+        tmp="$DEST/core/$t/archive.tar.gz.tmp"
+        if tar -czf "$tmp" -C "$DEST/core" --exclude='archive.tar.gz*' "$t" 2>/dev/null \
+           && mv -f "$tmp" "$DEST/core/$t/archive.tar.gz"; then
+            note "core/$t 整包：$(du -h "$DEST/core/$t/archive.tar.gz" | cut -f1)"
+            [[ -n "${OWNER:-}" ]] && chown "$OWNER" "$DEST/core/$t/archive.tar.gz" 2>/dev/null
         else
             rm -f "$tmp"
-            note "core/$b 整包生成失败 —— 客户端会退回逐文件，功能不受影响"
+            note "core/$t 整包生成失败 —— 客户端会退回逐文件，功能不受影响"
         fi
     done
 fi
 
-# 发布线会换，旧分支目录会一直留着 —— 那是「镜像仍在服务一个已下线的版本」。
-# 只保留当前发布线 + KEEP_BRANCHES。
+# 发布多了，旧 tag 目录会一直留着 —— 那是「镜像仍在服务一个已下线的版本」。
+# 只保留最近 KEEP_RELEASES 个 tag。
 #
-# 但只要有一个分支没同步成功就不清理：发布线刚切到 4.5、而 4.5 还没建分支时，
-# 清理会把仍在服务的 4.1 删掉 —— 一次上游打嗝变成镜像全站不可用。
-if (( ! DRY_RUN && CORE_OK )) && [[ -d "$DEST/core" ]]; then
+# 但只要有一个 tag 没同步成功就不清理：刚发新版的瞬间新 tag 目录还没建好，
+# 清理会把仍在服务的老 tag 删掉 —— 一次上游打嗝变成镜像全站不可用。
+if (( ! DRY_RUN && CORE_OK )) && [[ -n "$TAGS" ]] && [[ -d "$DEST/core" ]]; then
     for d in "$DEST/core"/*; do
         [[ -d "$d" ]] || continue
         name=$(basename "$d")
         keep=0
-        for b in $BRANCHES; do [[ "$b" == "$name" ]] && keep=1; done
+        for t in $TAGS; do [[ "$t" == "$name" ]] && keep=1; done
         if (( keep == 0 )); then
             rm -rf "$d"
-            note "删除下线的分支目录 core/$name"
+            note "删除下线的 core 目录 core/$name"
         fi
     done
 elif (( ! DRY_RUN )) && (( ! CORE_OK )); then
-    note "有 core 分支没同步成功，跳过清理（避免删掉仍在服务的分支）"
+    note "有 core tag 没同步成功，跳过清理（避免删掉仍在服务的版本）"
 fi
 
 hr
