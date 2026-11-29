@@ -45,7 +45,7 @@ trap 'rm -rf "$WORK"' EXIT
 # 组件拷进 <root>/opt/macwave，并放一份状态文件 —— 没有它，configerror 会把
 # 「在 git 仓库里直接跑」当成装了一半。
 ROOT="$WORK/root"
-BASE="$ROOT/opt/macwave"
+BASE="$(sandbox_base_dir "$ROOT")"
 mkdir -p "$BASE/var"
 copy_components "$BASE/"
 printf "MACWAVE_VERSION='9.9.9'\n" > "$BASE/var/config.sh"

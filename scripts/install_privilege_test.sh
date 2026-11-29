@@ -84,8 +84,10 @@ if needs_admin "$out"; then
 else
     pass "可写的目标树不提权"
 fi
-if [[ "$out" == *"$ROOT/opt/macwave"* ]]; then
-    pass "安装根是写死的 /opt/macwave（测试根映射后）"
+# 安装根按平台写死：macOS 是 /opt/macwave，Linux 是 /home/linuxwave/.linuxwave。
+# 断言不能写死其中一个 —— 那等于把「Linux 上这个测试必然红」钉进去。
+if [[ "$out" == *"$(sandbox_base_dir "$ROOT")"* ]]; then
+    pass "安装根是写死的那个位置（测试根映射后）"
 else
     fail "安装根不是 /opt/macwave：$out"
 fi

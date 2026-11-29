@@ -72,12 +72,27 @@ export MACWAVE_COMPONENT_PATHS MACWAVE_COMPONENT_NAMES
 #   # 之后用 $SANDBOX_BASE / $SANDBOX_STATE_FILE
 #
 # 组件是**拷**进去的，不是软链：这些测试会往树里写文件，软链会把改动写回仓库。
+# 测试根下的安装根。**规则只有一份**：configpaths.load_base_dir() 按平台决定
+# （macOS /opt/macwave，Linux /home/linuxwave/.linuxwave）。测试以前在整个文件树里
+# 写死 <root>/opt/macwave —— Linux 上状态文件就落到 configpaths 不认的地方，于是
+# 每个走 wave CLI 的测试都撞上「shallow clone」闸门（一次红 13 个脚本）。
+sandbox_base_dir() {
+    # 必须从仓库根执行 python：`config/` 没有 __init__.py（是命名空间包），
+    # 出现在 PYTHONPATH 里也不够可靠 —— 测试沙箱的 cwd 一旦不在仓库里，
+    # `import config` 就直接 ModuleNotFoundError。cwd 钉在仓库根就没这个问题。
+    (
+        cd "$COMPONENT_REPO" || exit 1
+        MACWAVE_TEST="$1" PYTHONPATH="$(component_paths)" \
+            python3 -c 'from config.configpaths import load_base_dir; print(load_base_dir())'
+    )
+}
+
 sandbox_install_tree() {
     # 沙箱里的客户端版本不再参与安装门槛判定（min_client_version 已删）。
     # 以前写 1.0 会被包记录里的 4.5.0 拦住，deps_test 因此红过两条线
     # （2026-11-25：gwget 写了 4.5.0）。
     local root="$1" version="${2:-4.99.0}" component
-    SANDBOX_BASE="$root/opt/macwave"
+    SANDBOX_BASE="$(sandbox_base_dir "$root")"
     SANDBOX_STATE_DIR="$SANDBOX_BASE/var"
     # 与 install.sh 建的那几个目录对齐：link / uninstall 之类的测试会直接往
     # bin/、Shore/、downloads/tmp 里放东西，缺一个就 "No such file or directory"。

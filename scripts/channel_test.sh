@@ -43,7 +43,7 @@ SITE="$WORK/srv"
 HOME_DIR="$WORK/home"
 # 安装根写死成 /opt/macwave：MACWAVE_TEST 把它映射进测试根，组件也拷进那棵树。
 TEST_ROOT="$WORK/root"
-TREE="$TEST_ROOT/opt/macwave"
+TREE="$(sandbox_base_dir "$TEST_ROOT")"
 mkdir -p "$SITE/prerelease" "$SITE/macwavedata" "$HOME_DIR" "$TREE/var"
 copy_components "$TREE"
 printf "MACWAVE_VERSION='2026.11.26-15:52:43'\nMACWAVE_CHANNEL='preview'\n" > "$TREE/var/config.sh"

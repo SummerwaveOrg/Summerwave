@@ -24,6 +24,8 @@ RESET='\033[0m'
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(dirname "$SCRIPT_DIR")"
+# sandbox_base_dir（安装根按平台算）来自这里
+source "$SCRIPT_DIR/components.sh"
 PYTHON=${PYTHON:-python3}
 
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/doctor_test.XXXXXX")
@@ -36,7 +38,7 @@ pass() { echo -e "${GREEN}🌊 PASS: $1${RESET}"; PASSED=$((PASSED + 1)); }
 fail() { echo -e "${RED_BOLD}🌊 FAIL: $1${RESET}"; FAILED=$((FAILED + 1)); }
 
 SANDBOX="$WORK/sandbox"
-BASE="$SANDBOX/opt/macwave"
+BASE="$(sandbox_base_dir "$SANDBOX")"
 mkdir -p "$BASE"/{bin,Shore,downloads/tmp,var}
 printf "MACWAVE_VERSION='4.99.0'\n" > "$BASE/var/config.sh"
 for component in cli config lib net pkg surfboard; do

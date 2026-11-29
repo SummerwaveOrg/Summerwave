@@ -470,17 +470,25 @@ jobs:
       - name: Run the cross-platform test suite
         run: |
           set -u
-          # sandbox_test 用 macOS 的 sandbox-exec 做隔离，Linux 上没有对应物。
-          skip="sandbox_test.sh"
+          # 这四条测的是 macOS 专属的东西，Linux 上跑不了：
+          #   sandbox_test       用 sandbox-exec 做隔离，Linux 没有对应物
+          #   prepare_bottle     重打产物要 codesign（Mach-O 重新签名）
+          #   relocate           重定位要 otool -D 读 Mach-O 的 install name
+          #   tls                MACWAVE_CACERT 的坏证书用例依赖 OpenSSL 的报错文案，
+          #                      两边的 X509 层说法不一样（Linux 上是 SSLError: PEM lib）
+          # 这不是「在 Linux 上通过了」，所以不能静默跳过：CI 日志里会逐个打 SKIP。
+          skip="sandbox_test.sh prepare_bottle_test.sh relocate_test.sh tls_test.sh"
           failed=""
           logs="$RUNNER_TEMP/linux-logs"
           mkdir -p "$logs"
           for script in scripts/*_test.sh; do
             name="$(basename "$script")"
-            if [ "$name" = "$skip" ]; then
-              printf 'SKIP  %s（依赖 macOS 的 sandbox-exec）\n' "$name"
-              continue
-            fi
+            case " $skip " in
+              *" $name "*)
+                printf 'SKIP  %s（macOS 专属，见上面注释）\n' "$name"
+                continue
+                ;;
+            esac
             if timeout 420 /bin/bash "$script" > "$logs/$name.log" 2>&1; then
               printf 'PASS  %s\n' "$name"
             else
@@ -495,7 +503,7 @@ jobs:
             echo "完整日志见 artifact linux-smoke-logs"
             exit 1
           fi
-          echo "全部通过（除 $skip）"
+          echo "全部通过（跳过：$skip）"
 
       - name: Audit dependency data
         run: python3 scripts/audit_deps.py data --data-dir SeaLane-data
