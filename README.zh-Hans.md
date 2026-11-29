@@ -57,7 +57,7 @@ Summerwave 是一个**面向 macOS 的包管理器**，用于分发 macOS 软件
 在终端中运行：
 
 ```bash
-curl -fsSL https://github.com/SummerwaveOrg/Summerwave/releases/latest/download/install.sh -o install.sh && /bin/bash install.sh && source ~/.zshrc
+curl -fsSL https://github.com/SummerwaveOrg/Summerwave/releases/latest/download/install.sh -o install.sh && /bin/bash install.sh
 ```
 
 安装选项直接跟在脚本后面（不再需要 `--` 分隔符）：
@@ -118,7 +118,8 @@ curl -fsSL https://github.com/SummerwaveOrg/Summerwave/releases/latest/download/
 > 「这把密钥」。第一次安装是唯一需要手动做这件事的时刻 —— 装完之后，
 > `wave selfupdate` 每次都会自动验签，不需要你再管。
 
-（如果你使用的是 bash 而非 zsh，请运行 ```source ~/.bashrc```）
+安装器结束时会打印一行命令（`wave shellenv`）—— 执行它，或者新开一个终端，`wave` 就能用了。
+无论你用哪种 shell，那行命令都会按你的 shell 给出对应写法。
 
 **安装后建议阅读手册。点击阅读（这个词以后做成链接）**。
 
@@ -223,7 +224,8 @@ export MACWAVE_PIP_INDEX=https://pypi.tuna.tsinghua.edu.cn/simple
 
 ### 一次写入，长期生效
 
-`export` 只在当前终端有效，关掉就没了。把这个块追加进 `~/.zshrc`，此后每个终端自动继承：
+`export` 只在当前终端有效，关掉就没了。把这个块追加进你的 shell 启动文件，此后每个终端自动继承
+（下面是 zsh；bash 用 `~/.bashrc`，fish 用 `~/.config/fish/config.fish` 的 `set -gx` 写法）：
 
 ```bash
 cat >> ~/.zshrc <<'MWMIRROR'

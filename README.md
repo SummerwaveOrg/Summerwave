@@ -56,7 +56,7 @@ Summerwave is a **package manager for macOS**, built to distribute the command-l
 In the terminal, run:
 
 ```bash
-curl -fsSL https://github.com/SummerwaveOrg/Summerwave/releases/latest/download/install.sh -o install.sh && /bin/bash install.sh && source ~/.zshrc
+curl -fsSL https://github.com/SummerwaveOrg/Summerwave/releases/latest/download/install.sh -o install.sh && /bin/bash install.sh
 ```
 
 Installer options go straight after the script path (no `--` separator needed):
@@ -124,7 +124,8 @@ curl -fsSL https://github.com/SummerwaveOrg/Summerwave/releases/latest/download/
 > domain"; verifying tightens it to "this key".** The first install is the only moment
 > this is manual — after that `wave selfupdate` verifies every time on its own.
 
-(If you are using bash instead of zsh, run ```source ~/.bashrc```)
+The installer prints one command at the end (`wave shellenv`) — run it, or just open a
+new terminal, and `wave` is available. That line is generated for whichever shell you use.
 
 **Requirements: macOS 15 on Apple Silicon, macOS 13 on Intel, plus Xcode Command Line Tools.**
 
@@ -232,7 +233,9 @@ version list", and so do `wave search` and `wave latest`), not just one. The oth
 
 ### Write it once, keep it
 
-`export` lasts only until you close the terminal. Append the block to `~/.zshrc` once and every later shell inherits it:
+`export` lasts only until you close the terminal. Append the block to your shell's
+startup file once and every later shell inherits it (zsh shown below; use `~/.bashrc`
+for bash, or `set -gx` in `~/.config/fish/config.fish` for fish):
 
 ```bash
 cat >> ~/.zshrc <<'MWMIRROR'
