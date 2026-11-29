@@ -110,31 +110,44 @@ def handle_pre_release(value):
     return text.replace(" 0", "0")
 
 
-# -------------------- 客户端版本：发布标志 --------------------
+# -------------------- 客户端版本：版本号 + 构建时刻 --------------------
 #
-# `2026.11.26-15:52:43`。为什么用发布时刻而不是递增版本号：
+# 两种写法都要认：
 #
-#   * 顺序天然正确，不需要「预发布排在正式版之前」那套语义；
-#   * 不用维护「这一版该叫 1.0.7 还是 1.0.8」，发多少版都不会让版本号失去意义；
-#   * 两个人同时发版也不会撞号（秒级；真撞了说明同一秒发了两版，本就不该发生）。
+#   0.1.0@2026-11-29T0247Z      0.1.0 起：明确的版本号 + 构建时刻
+#   2026.11.26-15:52:43         早期设计：版本号本身就是发布时刻
+#
+# 为什么必须有构建时刻：同一个版本号会重发（修打包错误、换 SDK 重编），只靠版本号
+# 分不出新旧。时刻在 tag 里，排序即时间排序。
 #
 # 排序实现：映射成带 **epoch 99** 的 PEP 440 版本。epoch 让任何发布标志都大于任何
 # 老式版本号（`4.7.0` 的 epoch 是 0），于是「从老版本升上来」天然单向；同时仍然
 # 复用 packaging 的比较，不自造第二套排序。
+#
+# `<版本>@<时刻>` 的归一是 `<epoch>!<版本段>.<时刻数字>`：
+#   0.1.0@2026-11-29T0247Z → 99!0.1.0.202611290247
+# 于是「先比版本、同版本比时刻」是 PEP 440 的自然结果（第 3 段 0 < 1；
+# 第 4 段是发行时刻的数字），不需要单独的复合键。
 _STAMP_RE = re.compile(
     r"^(?P<y>\d{4})\.(?P<mo>\d{1,2})\.(?P<d>\d{1,2})"
     r"-(?P<h>\d{1,2}):(?P<mi>\d{2}):(?P<s>\d{2})$"
+)
+_VERSION_STAMP_RE = re.compile(
+    r"^(?P<ver>[0-9][0-9A-Za-z.+_\-]*)@(?P<stamp>\d{4}-\d{2}-\d{2}T\d{4}Z)$"
 )
 _STAMP_EPOCH = 99
 
 
 def is_release_stamp(value):
-    """是不是发布标志（`2026.11.26-15:52:43`）。"""
-    return bool(_STAMP_RE.match(str(value or "").strip()))
+    """是不是发布标志（`2026.11.26-15:52:43` 或 `0.1.0@2026-11-29T0247Z`）。"""
+    text = str(value or "").strip()
+    return bool(_STAMP_RE.match(text) or _VERSION_STAMP_RE.match(text))
 
 
 def _stamp_version(text):
     # 合法时间 → 带 epoch 的 Version；日期时间越界（13 月、25 点）当没认出来。
+    # 版本段固定为 `0.0.1`：这种写法没有版本号，只能视为最早期那一档，
+    # 于是 `<版本>@<时刻>`（版本段真实存在）永远排在它之后。
     match = _STAMP_RE.match(text)
     if not match:
         return None
@@ -142,18 +155,39 @@ def _stamp_version(text):
     if not (1 <= parts["mo"] <= 12 and 1 <= parts["d"] <= 31
             and 0 <= parts["h"] <= 23 and 0 <= parts["mi"] <= 59 and 0 <= parts["s"] <= 59):
         return None
-    release = (f"{parts['y']:04d}{parts['mo']:02d}{parts['d']:02d}"
-               f".{parts['h']:02d}{parts['mi']:02d}{parts['s']:02d}")
+    release = (f"0.0.1.{parts['y']:04d}{parts['mo']:02d}{parts['d']:02d}"
+               f"{parts['h']:02d}{parts['mi']:02d}{parts['s']:02d}")
     return Version(f"{_STAMP_EPOCH}!{release}")
+
+
+def _version_stamp_key(text):
+    """`<版本>@<时刻>` → 带 epoch 的 Version；不是这个形状返回 None。
+
+    归一是 `<epoch>!<版本段>.<时刻数字>`，见本区块开头的说明。版本段取 `_parse`
+    解析出的 release 段（社区后缀之类已归一化），时刻取 `YYYYMMDDHHMM`。
+    """
+    match = _VERSION_STAMP_RE.match(text)
+    if not match:
+        return None
+    base = _parse(match.group("ver"))
+    pieces = ".".join(str(part) for part in base.release) or "0"
+    digits = re.sub(r"\D", "", match.group("stamp"))
+    try:
+        return Version(f"{_STAMP_EPOCH}!{pieces}.{digits}")
+    except InvalidVersion:
+        return None
 
 
 def client_key(value):
     """客户端版本的可比较键。
 
-    发布标志 → epoch 99；其它（老的 `4.7.0`、空的）→ 普通 PEP 440（epoch 0），
-    所以任何发布标志都排在任何老版本号之后。
+    发布标志（两种写法）→ epoch 99；其它（老的 `4.7.0`、空的）→ 普通 PEP 440
+    （epoch 0），所以任何发布标志都排在任何老版本号之后。
     """
     text = str(value or "").strip()
+    versioned = _version_stamp_key(text)
+    if versioned is not None:
+        return versioned
     stamped = _stamp_version(text)
     if stamped is not None:
         return stamped
