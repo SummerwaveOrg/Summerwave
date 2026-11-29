@@ -323,7 +323,7 @@ mw_link_tree_binaries() {
 # -------------------- 软链接 --------------------
 
 mw_create_link() {
-    # bin/{链接名}@{版本号} -> ../{相对目录}/{目标名}
+    # bin/{链接名} -> ../{相对目录}/{目标名}（无版本号：0.1.0 起 links/ 并入 bin/）
     # 软件包：链接名 = 可执行文件名；依赖：每个 bin/ 下的可执行文件各一条
     local base_dir="$1"
     local relative_dir="$2"
@@ -331,8 +331,8 @@ mw_create_link() {
     local link_name="$4"
     local version="$5"
 
-    local links_dir="$base_dir/links"
-    local link_path="$links_dir/$link_name@$version"
+    local links_dir="$base_dir/bin"
+    local link_path="$links_dir/$link_name"
     mw_assert_inside "$link_path"
 
     mkdir -p "$links_dir"
