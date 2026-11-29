@@ -87,6 +87,9 @@ printf '#!/bin/sh\necho hi\n' > "$WORK/pay/src/bin/cf"
 ( cd "$WORK/pay/src" && tar czf "$WORK/pay/inner.tgz" bin )
 ( cd "$WORK/pay/src" && "$PYTHON" -c "import zipfile;z=zipfile.ZipFile('$WORK/pay/inner.zip','w');z.write('bin/cf');z.close()" )
 printf 'raw\n' | gzip > "$WORK/pay/inner.gz"
+# 不压缩的 .tar 也要解：夹具 test_bin.tar 就是这个形状，漏掉时产物里躺着一个 tar，
+# 客户端把它当二进制装上，运行时 cannot execute binary file
+( cd "$WORK/pay/src" && tar cf "$WORK/pay/inner.tar" bin )
 
 OUT2="$("$PYTHON" - "$SCRIPT_DIR" "$WORK/pay" <<'PYEOF'
 import sys, importlib.util, pathlib
@@ -94,7 +97,7 @@ script_dir, base = sys.argv[1], pathlib.Path(sys.argv[2])
 spec = importlib.util.spec_from_file_location("pb", f"{script_dir}/prepare_bottle.py")
 pb = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(pb)
-for name in ("inner.tgz", "inner.zip", "inner.gz"):
+for name in ("inner.tgz", "inner.zip", "inner.gz", "inner.tar"):
     dest = base / ("out-" + name.replace(".", "-"))
     dest.mkdir()
     pb.extract(base / name, dest)
@@ -105,6 +108,7 @@ PYEOF
 check "tgz 解包出 bin/cf" "$(printf '%s\n' "$OUT2" | grep '^inner.tgz' | grep -c 'bin/cf')" "1"
 check "zip 解包出 bin/cf" "$(printf '%s\n' "$OUT2" | grep '^inner.zip' | grep -c 'bin/cf')" "1"
 check "单文件 gz 解出原文件名" "$(printf '%s\n' "$OUT2" | grep '^inner.gz' | grep -c 'inner')" "1"
+check "未压缩 tar 也解包出 bin/cf" "$(printf '%s\n' "$OUT2" | grep '^inner.tar' | grep -c 'bin/cf')" "1"
 
 # ---- 源码 tarball 闸门：URL 指向上游源码时必须停手，不能把源码树当产物 ----
 OUT3="$("$PYTHON" - "$SCRIPT_DIR" "$WORK" <<'PYEOF'

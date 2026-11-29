@@ -91,18 +91,29 @@ def fetch_text(url, budget, raws=()):
     global LAST_ERROR
 
     LAST_ERROR = ""
+    # api.github.com 未认证只有 60 次/小时，CI 的 runner 共用出口 IP 很快就被限流
+    # （表现为 `curl: (56) ... 403`，`wave selfupdate` 直接红）。有 token 就带上，
+    # 与 pkg/pkginfohelper.py 的 github_api_headers 同一套规则：只给 api.github.com。
+    token = ""
+    if "api.github.com" in url:
+        token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN") or ""
+    auth = {"Authorization": f"Bearer {token}"} if token else {}
     if not raws and not domains._has_userinfo(url):
         try:
             request = urllib.request.Request(
-                url, headers={"User-Agent": tls.user_agent()})
+                url, headers={"User-Agent": tls.user_agent(), **auth})
             with urllib.request.urlopen(request, timeout=budget.total,
                                         **tls.urlopen_kwargs()) as response:
                 return response.read().decode()
         except (urllib.error.URLError, UnicodeDecodeError, OSError) as error:
             LAST_ERROR = str(error)
 
+    header_args = []
+    for key, value in auth.items():
+        header_args += ["-H", f"{key}: {value}"]
     argv = ['curl', '-fsSL', '--retry', '2', '--retry-delay', '2',
-            '--retry-connrefused', *curl_limit_args(budget), *tls.curl_flags(), url]
+            '--retry-connrefused', *curl_limit_args(budget), *tls.curl_flags(),
+            *header_args, url]
     result = subprocess.run(argv, capture_output=True, text=True)
     if result.returncode != 0:
         # curl 的 stderr 里带着真正的证书原因（"certificate has expired" 之类），

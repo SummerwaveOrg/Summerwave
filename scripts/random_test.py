@@ -903,16 +903,21 @@ def describe(result):
     return " | ".join(line.strip() for line in text.splitlines() if line.strip())[:300]
 
 
-def expect(checks, result, rc, label, must_contain=(), must_not_contain=()):
-    """统一断言：退出码 + 关键输出 + 不许抛栈。"""
+def expect(checks, result, rc, label, must_contain=(), must_not_contain=(), detail=None):
+    """统一断言：退出码 + 关键输出 + 不许抛栈。
+
+    detail 只在「调用方已经另外取到了更有用的证据」时传（例如 -s 静默失败后
+    重跑一遍不带 -s 的输出），否则用这条命令自己的输出。
+    """
     out = (result.stdout or "") + (result.stderr or "")
+    detail = detail or describe(result)
     checks.check(f"{label}: exit={rc}", result.returncode == rc,
-                 f"实际 {result.returncode} :: {describe(result)}")
-    checks.check(f"{label}: 无 Python 栈回溯", no_traceback(out), describe(result))
+                 f"实际 {result.returncode} :: {detail}")
+    checks.check(f"{label}: 无 Python 栈回溯", no_traceback(out), detail)
     for needle in must_contain:
-        checks.check(f"{label}: 输出含 {needle!r}", needle in out, describe(result))
+        checks.check(f"{label}: 输出含 {needle!r}", needle in out, detail)
     for needle in must_not_contain:
-        checks.check(f"{label}: 输出不含 {needle!r}", needle not in out, describe(result))
+        checks.check(f"{label}: 输出不含 {needle!r}", needle not in out, detail)
 
 
 # -------------------- 阶段 0：旗标假设自检 --------------------
@@ -1092,9 +1097,15 @@ def run_plain_install(wave, plan, checks, extra_args=(), silent=False):
     if silent:
         # -s 的语义就是「成败只看退出码」，所以这里不要求任何输出，
         # 反而要求一个字节都没有 —— 那是它区别于 -v 的地方。
-        expect(checks, result, 0, label)
+        detail = describe(result)
+        if result.returncode != 0:
+            # -s 把失败原因也一起吞了，光记「rc=1、输出为空」根本没法查。
+            # 失败时重跑一次不带 -s 的，把真正的原因写进报告。
+            again = wave.run(install_args(plan.token, *extra_args[:0]))
+            detail = f"{detail}（重跑不带 -s 的原因）{describe(again)}"
+        expect(checks, result, 0, label, detail=detail)
         checks.check(f"{label}: 静默时没有任何输出",
-                     not ((result.stdout or "") + (result.stderr or "")), describe(result))
+                     not ((result.stdout or "") + (result.stderr or "")), detail)
     else:
         expect(checks, result, 0, label,
                must_contain=("Successfully installed",),

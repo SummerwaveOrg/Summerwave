@@ -263,7 +263,11 @@ def extract(path, dest, name_hint=None):
     # 所以这里必须把后缀也列全：漏掉 `.tgz` 的后果是**整个压缩包被原样拷进 stage**，
     # 重打出来的产物里躺着一个压缩包（cloudflared 就是这样），而 relocate 看不见它、
     # 闸门也不报错 —— 装到用户机上才发现是个空壳。
-    if name.endswith((".tar.xz", ".tar.bz2", ".tar.gz", ".tar.zst",
+    # `.tar`（不压缩）也在内：漏掉它的后果同样是「整个压缩包被原样拷进 stage」，
+    # 而且更隐蔽 —— 上游发的是 .tar，我们的产物里就躺着一个 tar，客户端把那个 tar
+    # 当二进制装上去，运行时报 `cannot execute binary file`（格式测试的十个夹具
+    # 就是这么坏的：test_bin.tar 里解出来是个 tar，不是脚本）。
+    if name.endswith((".tar", ".tar.xz", ".tar.bz2", ".tar.gz", ".tar.zst",
                       ".tgz", ".tbz2", ".txz")):
         with tarfile.open(path) as archive:
             archive.extractall(dest)
