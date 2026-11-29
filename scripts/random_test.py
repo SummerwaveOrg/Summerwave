@@ -1304,6 +1304,12 @@ def run_skip_ssl_case(wave, plan, checks):
                must_contain=("You selected --skip-ssl", "confirmation was declined"))
         # 中止必须是「什么都没发生」，不能只是换个退出码
         checks.check(f"{label}: 中止后没装任何东西", not bin_dir.exists(), str(bin_dir))
+
+    # 后面几段（卸载电池、全局不变量）都假定这些包是装着的：这里把刚才故意
+    # 中止掉的那几轮补回来，否则它们会以「Package 'x' is not installed」连环红。
+    restore = wave.run(install_args(plan.token, "--skip-ssl"), stdin="y\n")
+    expect(checks, restore, 0, f"{plan.token}: --skip-ssl 用例结束后重新装上",
+           must_contain=("Successfully installed",))
     return ok
 
 

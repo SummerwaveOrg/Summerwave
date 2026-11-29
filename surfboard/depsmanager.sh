@@ -198,11 +198,25 @@ mw_extract_binary() {
                 return 0
             fi
 
-            if [[ "$file_count" -gt 1 ]]; then
-                echo -e "${YELLOW}🌊 Warning: No file named '$bin_name' found, using the first one.${RESET}" >&2
+            # 退而求其次也得挑个真二进制：重打包留下的 _RELOCATED（内容就是
+            # `@loader_path` 一行）、macOS 的 ._xxx、.DS_Store 都不是可执行文件。
+            # 以前直接取 find 的第一个，于是把 _RELOCATED 当程序装了上去，
+            # 跑的时候报 `line 1: @loader_path: command not found`。
+            local fallback
+            fallback=$(find "$extract_dir" -type f \
+                ! -name '_RELOCATED' ! -name '._*' ! -name '.DS_Store' | head -n 1)
+
+            if [[ -z "$fallback" ]]; then
+                echo -e "${RED_BOLD}🌊 Error: No usable binary found after extraction.${RESET}" >&2
+                rm -rf "$extract_dir"
+                exit 1
             fi
 
-            find "$extract_dir" -type f | head -n 1
+            if [[ "$file_count" -gt 1 ]]; then
+                echo -e "${YELLOW}🌊 Warning: No file named '$bin_name' found, using $(basename "$fallback").${RESET}" >&2
+            fi
+
+            echo "$fallback"
             ;;
         *)
             # 裸二进制，直接使用下载到的原文件

@@ -176,6 +176,11 @@ def unversioned_links():
 
     names = []
     for entry in BIN_DIR.iterdir():
+        # 点开头的不是我们建的链接：macOS 打出来的 ._xxx（AppleDouble）会跟着
+        # 整树包一起落进 bin/，而 `unlink --all` 拿去交给 require_safe_token 会被
+        # 判成非法包名，于是整条命令报错退出。
+        if entry.name.startswith("."):
+            continue
         if entry.is_symlink() and "@" not in entry.name:
             names.append(entry.name)
     return sorted(names)
