@@ -82,7 +82,15 @@ def main():
     words = sys.argv[1:]
 
     # `--zh` 只影响帮助文本，不参与分发。放在最前面算一次，下面两个帮助分支共用。
-    lang = "zh" if "--zh" in words else "en"
+    # --zh / --en 强制；否则按 MACWAVE_LANG → locale → 系统首选语言自动判断，
+    # 与安装器同一套规则（config/uilang.py）。
+    if "--zh" in words:
+        lang = "zh"
+    elif "--en" in words:
+        lang = "en"
+    else:
+        from uilang import detect_lang
+        lang = detect_lang()
 
     # 1. 无任何输入
     if not words:
