@@ -43,7 +43,7 @@ probe() {
     if [[ "$got" == "$want" ]]; then
         pass "$label → $got"
     else
-        fail "$label：期望 $want，得到 ${got:-<空>}"
+        fail "${label}：期望 ${want}，得到 ${got:-<空>}"
     fi
 }
 

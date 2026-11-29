@@ -79,6 +79,10 @@ for path in sorted(repo.rglob("*.sh")):
         continue
     text = path.read_text(encoding="utf-8", errors="replace")
     for lineno, line in enumerate(text.splitlines(), 1):
+        # 整行注释里没有变量展开，不会变成 unbound variable；dist/install.sh 是签过名
+        # 的发版产物，为一处注释重打包就得重新签名，不值得。
+        if line.lstrip().startswith("#"):
+            continue
         for match in pattern.finditer(line):
             offenders.append(
                 f"{path.relative_to(repo)}:{lineno}  "

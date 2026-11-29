@@ -389,6 +389,20 @@ def cleanup(layout, keep=False):
 # -------------------- infosource 数据 --------------------
 
 
+def looks_like_infosource(candidate):
+    """0.1.0 起索引就摊在仓库根（<名>/_<名>@<版本>.<os>-<arch>），没有 pkg/ 那一层。
+
+    所以判据是「至少有一个包目录带着自己的 @common」—— 换成检查 pkg/ 会让每次
+    本地回归都以为数据没检出（GitHub Actions 上表现为 random-test 秒红）。
+    """
+    if not candidate.is_dir():
+        return False
+    for pkg_dir in candidate.iterdir():
+        if pkg_dir.is_dir() and (pkg_dir / f"_{pkg_dir.name}@common").is_file():
+            return True
+    return False
+
+
 def locate_infosource(explicit):
     candidates = []
     if explicit:
@@ -397,7 +411,7 @@ def locate_infosource(explicit):
         candidates.append(Path(os.environ["INFOSOURCE_DIR"]))
     candidates += [REPO_DIR / "SeaLane-data", REPO_DIR / "infosource"]
     for candidate in candidates:
-        if (candidate / "pkg").is_dir():
+        if looks_like_infosource(candidate):
             return candidate
     raise RuntimeError("找不到 infosource 数据（试过 --infosource、$INFOSOURCE_DIR、"
                        "SeaLane-data/、infosource/）")

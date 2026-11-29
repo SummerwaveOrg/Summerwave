@@ -168,7 +168,7 @@ report("single-source", "没有第二份手写的组件清单", problems)
 PY
 
 if (( SELF_CHECK_RC != 0 )); then
-    fail "结构自检脚本跑完了（退出码 $SELF_CHECK_RC）"
+    fail "结构自检脚本跑完了（退出码 ${SELF_CHECK_RC}）"
 fi
 
 while IFS=$'\t' read -r kind rest; do

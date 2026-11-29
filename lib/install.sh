@@ -1535,7 +1535,7 @@ stage_core_tree() {
     # 从它拷贝；失败就留空，退回逐文件下载。
     #
     # 两个条件都要满足才试整包：
-    #   * BASE_URL 就是「$CORE_URL/$ref」—— 有人把它换成别处（sandbox_test 用
+    #   * BASE_URL 就是「$CORE_URL/${ref}」—— 有人把它换成别处（sandbox_test 用
     #     file:// 指向一棵现成的树）时，那里没有 archive.tar.gz，去试只会多打一行
     #     「整包取不到」的警告、让测试输出变脏；
     #   * 而且是 http(s) —— file:// 没有意义。

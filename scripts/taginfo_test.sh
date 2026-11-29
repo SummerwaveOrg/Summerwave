@@ -105,7 +105,7 @@ GIT_TMP=$(mktemp -d)
 if git -C "$GIT_TMP" init -q 2>/dev/null \
    && git -C "$GIT_TMP" -c user.email=t@t -c user.name=t commit -q --allow-empty -m x 2>/dev/null \
    && git -C "$GIT_TMP" tag "$TAG_SAMPLE" 2>/dev/null; then
-    pass "产出的 tag 能被 git 接受（$TAG_SAMPLE）"
+    pass "产出的 tag 能被 git 接受（${TAG_SAMPLE}）"
 else
     fail "产出的 tag 被 git 拒绝：$TAG_SAMPLE —— 是不是又用了 ref 非法字符（冒号 / 空格 / ~ ^ : ? * [ \\）"
 fi
