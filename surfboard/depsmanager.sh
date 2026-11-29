@@ -298,6 +298,23 @@ mw_install_tree() {
         return 0
     fi
 
+    # 上游的整树产物常常套一层包装目录（nvim 的 nvim-macos-arm64/、ollama 的
+    # ollama-dist/）。约定是「产物根就是安装树」，不认包装目录的话
+    # bin/<名> 就落在 nvim-macos-arm64/bin/ 下，随即被判成「tree 包却没有 bin/」。
+    # 下沉规则与 mw_extract_all 一致：只看目录，且唯一那个不能是 lib/bin/... 这类
+    # 内容目录（libcxx 这种只有 lib/ 的包不能下沉）。
+    local dirs=()
+    local entry
+    for entry in "$source_dir"/*; do
+        [[ -d "$entry" ]] && dirs+=("$entry")
+    done
+    if [[ ${#dirs[@]} -eq 1 ]]; then
+        case "$(basename "${dirs[0]}")" in
+            lib|bin|sbin|include|share|man|etc|libexec) ;;
+            *) source_dir="${dirs[0]}" ;;
+        esac
+    fi
+
     shopt -s dotglob
     mv "$source_dir"/* "$target_dir"/
     shopt -u dotglob

@@ -76,6 +76,9 @@ import sys
 root = pathlib.Path(sys.argv[1])
 machine = platform.machine().lower()
 arch = "arm64" if machine in ("arm64", "aarch64") else "amd64"
+# 记录名是 _<名>@<版本>.<os>-<arch>，客户端会自己接上本机标签 —— 拿整串当版本号
+# 会被接成 pkg@1.4.7.macos-arm64.macos-arm64，然后 404。
+wanted = f".{('macos' if sys.platform == 'darwin' else 'linux')}-{arch}"
 pkg_root = root
 if not pkg_root.is_dir():
     sys.exit(0)
@@ -100,8 +103,10 @@ for pkg_dir in sorted(pkg_root.iterdir()):
             continue
         if "@" not in entry.name:
             continue
+        if not entry.name.endswith(wanted):
+            continue
         if re.search(r"^deps:", entry.read_text(errors="ignore"), re.M):
-            versions.append(entry.name.split("@", 1)[1])
+            versions.append(entry.name.split("@", 1)[1][: -len(wanted)])
 
     if versions:
         print(f"{pkg_dir.name}@{max(versions, key=version_key)} {bin_name}")

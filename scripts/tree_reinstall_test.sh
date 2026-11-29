@@ -116,6 +116,30 @@ else
 fi
 
 echo
+echo "========== 4. 上游套了一层包装目录：下沉一层再装 =========="
+# nvim 的产物根是 nvim-macos-arm64/{bin,lib}，不认包装目录就会判成
+# 「tree 包却没有 bin/nvim」—— CI 上 random-test 一直在这一条上红。
+WRAPPED="$WORK/src4"; make_source "$WRAPPED/nvim-macos-arm64"
+printf '@loader_path\n' > "$WRAPPED/_RELOCATED"
+TARGET4="$BASE/bin/tool@2.0"
+if install_tree "$WRAPPED" "$TARGET4" tool; then
+    pass "包装目录的 tree 包装上了"
+else
+    fail "包装目录的 tree 包装不上"
+fi
+[ -f "$TARGET4/bin/tool" ] && pass "下沉后 bin/tool 就位" || fail "下沉后 bin/tool 缺失"
+[ -d "$TARGET4/nvim-macos-arm64" ] && fail "包装目录本身被搬进了安装树" \
+    || pass "包装目录没有留在安装树里"
+
+echo
+echo "========== 5. 只有 lib/ 的包不许被当成包装目录 =========="
+LIBSRC="$WORK/src5"; mkdir -p "$LIBSRC/lib"; printf 'x\n' > "$LIBSRC/lib/libfoo.dylib"
+TARGET5="$BASE/bin/lib@1.0"
+install_tree "$LIBSRC" "$TARGET5" lib >/dev/null 2>&1
+[ -f "$TARGET5/lib/libfoo.dylib" ] && pass "lib/ 保持原样（没被摊平）" \
+    || fail "lib/ 被当成包装目录摊平了"
+
+echo
 echo "=========================================="
 echo "🌊 Passed: $PASSED"
 echo "🌊 Failed: $FAILED"
