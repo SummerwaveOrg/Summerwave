@@ -132,11 +132,18 @@ which otherwise needs a terminal (so use `--force` in CI):
 ```
 
 ## 🌊 Install Directory
-There is exactly one: `/opt/macwave`. It is not configurable — the location is a
-product decision, not a preference, and having one of them is what keeps every
-path in logs, errors and docs unambiguous.
+There is exactly one per platform, and neither is configurable:
 
-Everything the installation knows about itself lives inside that tree:
+```
+macOS: /opt/macwave
+Linux: /home/linuxwave/.linuxwave
+```
+
+The location is a product decision, not a preference, and having exactly one of them
+per platform is what keeps every path in logs, errors and docs unambiguous.
+
+Everything the installation knows about itself lives inside that tree (paths below are
+shown for macOS; on Linux the root is `/home/linuxwave/.linuxwave`):
 ```bash
 /opt/macwave/var/config.sh              installed version and channel (the only state)
 /opt/macwave/Shore/<name>/<version>/    the unpacked thing itself, plus a Note receipt
@@ -145,7 +152,7 @@ Everything the installation knows about itself lives inside that tree:
 Packages and dependencies share one shape, so `Shore/` is uniform: nothing in it is a
 second copy of something else, and `bin/` holds no real files — which is why deleting an
 entry there can never damage an installed package.
-## 🌊 Using a Mirror (4.0 and later)
+## 🌊 Using a Mirror
 Every address Summerwave contacts is configurable, so switching mirrors is a set of environment variables rather than a command. To check which address is in effect, run `wave mirror` — it prints every source, whether it came from the environment or the built-in default, with passwords masked.
 
 **This matters most in mainland China**, where `github.com` is often unreachable rather than merely slow. Measured from one such connection: two out of three attempts failed to open a TCP connection within 20 seconds, while domestic mirrors answered in 37–78 ms.

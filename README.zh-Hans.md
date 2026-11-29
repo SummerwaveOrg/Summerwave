@@ -126,10 +126,18 @@ openssl dgst -sha256 -verify pub.pem -signature install.sh.sig install.sh && /bi
 ```
 
 ## 🌊 安装目录
-只有一处：`/opt/macwave`。它不可更改 —— 装在哪里是产品决定，不是偏好，
-而「只有一个位置」正是日志、报错与文档里的路径不会互相矛盾的原因。
+每个平台只有一处，且都不可更改：
 
-安装树对自己知道的一切都在树里：
+```
+macOS: /opt/macwave
+Linux: /home/linuxwave/.linuxwave
+```
+
+装在哪里是产品决定，不是偏好；每个平台只有一个位置，正是日志、报错与文档里的
+路径不会互相矛盾的原因。
+
+安装树对自己知道的一切都在树里（下面的路径以 macOS 为例；Linux 上根目录是
+`/home/linuxwave/.linuxwave`）：
 ```bash
 /opt/macwave/var/config.sh              已安装的版本与渠道（唯一的状态）
 /opt/macwave/Shore/<名>/<版本>/          解开的本体，外加一份 Note 收据
