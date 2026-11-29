@@ -79,7 +79,10 @@ FAILED=0
 # 验签、执行）。这样既离线，又不依赖线上已发布的版本号。
 
 SU_WORK="$(mktemp -d)"
-trap 'kill "$SU_SERVER_PID" 2>/dev/null; wait "$SU_SERVER_PID" 2>/dev/null; rm -rf "$SU_WORK" "$SU_ROOT"' EXIT
+# `wait` 必须吞掉返回值：本脚本开了 set -e，而被 TERM 掉的子进程会让 wait 返回
+# 143，set -e 于是把「所有断言都通过」的脚本判成失败（退出码 143，日志里最后一句
+# 却是 All selfupdate tests passed）。
+trap 'kill "$SU_SERVER_PID" 2>/dev/null; wait "$SU_SERVER_PID" 2>/dev/null || true; rm -rf "$SU_WORK" "$SU_ROOT"' EXIT
 
 SU_RELEASE_ROOT="$SU_WORK/release"
 SU_TAG="v4.0.1@2026-01-01T0000Z"
