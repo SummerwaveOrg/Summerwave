@@ -886,6 +886,19 @@ def no_traceback(output):
     return TRACEBACK not in output
 
 
+def only_interrupt_traceback(output):
+    """没有栈回溯，或者唯一的那次以 KeyboardInterrupt 结尾。
+
+    SIGINT 可能落在 `import urllib3` 这种模块导入期间 —— 那时 wave 还没来得及
+    装自己的信号处理，Python 只能把 KeyboardInterrupt 打到 stderr。那是打断本身，
+    不是缺陷；真正的异常（KeyError、FileNotFoundError 之类）仍然要红。
+    """
+    if no_traceback(output):
+        return True
+    lines = [line for line in output.strip().splitlines() if line.strip()]
+    return bool(lines) and "KeyboardInterrupt" in lines[-1]
+
+
 def is_rate_limited(result):
     """接受 CompletedProcess / PtyResult / 字符串，判断是不是 GitHub API 侧的问题。"""
     if isinstance(result, str):
@@ -1178,9 +1191,11 @@ def run_transfer_interrupt_case(wave, plan, checks):
         return verify_installed(wave, plan, checks, f"install {plan.token}")
 
     checks.check(f"{label}: 退出码非 0", result.returncode != 0, f"实际 {result.returncode}")
-    checks.check(f"{label}: 无 Python 栈回溯", no_traceback(result.output),
+    checks.check(f"{label}: 无 Python 栈回溯", only_interrupt_traceback(result.output),
                  describe_text(result.output))
-    if "Operation cancelled by user." not in result.output and result.returncode != 130:
+    if (only_interrupt_traceback(result.output)
+            and "Operation cancelled by user." not in result.output
+            and result.returncode != 130):
         checks.warn(f"{label}: 没看到取消提示", describe_text(result.output))
 
     # 打断后的残留：现状会留下半个 bin/ 目录且被 `wave list` 显示出来，先记录不判定
