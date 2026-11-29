@@ -32,13 +32,31 @@ jobs:
   sync:
     runs-on: ubuntu-latest
     steps:
+      # 仓库搬到 SummerwaveOrg 之后没有重新配置 RELEASE_SYNC_TOKEN，checkout 会在
+      # 「Input required and not supplied: token」上直接红 —— 每次 push 都挂一个红叉，
+      # 把真正要看的那两条流水线淹掉。所以先探一下，没有 token 就明确跳过并留一条
+      # notice；配上 token 之后本工作流自动恢复工作，不用改代码。
+      - name: Check for the sync token
+        id: token
+        env:
+          TOKEN: ${{ secrets.RELEASE_SYNC_TOKEN }}
+        run: |
+          if [[ -z "$TOKEN" ]]; then
+            echo "::notice::RELEASE_SYNC_TOKEN 未配置，跳过 main 与发布分支的镜像同步"
+            echo "ready=no" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=yes" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Checkout
+        if: steps.token.outputs.ready == 'yes'
         uses: actions/checkout@v7
         with:
           fetch-depth: 0
           token: ${{ secrets.RELEASE_SYNC_TOKEN }}
 
       - name: Fast-forward whichever side lagged
+        if: steps.token.outputs.ready == 'yes'
         run: |
           set -euo pipefail
 
