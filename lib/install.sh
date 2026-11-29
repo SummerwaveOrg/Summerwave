@@ -1232,20 +1232,38 @@ prepare_linux_shared_account() {
         return 0
     fi
 
+    # 组先建（幂等）。两件事都依赖它：
+    #   * 老安装留下的同账户主组未必叫 linuxwave（可能是 users），
+    #     而后面 chown -R linuxwave:linuxwave 在组不存在时会直接失败；
+    #   * 组已存在、账户不存在时，`useradd -m` 会报
+    #     "group 'linuxwave' exists - if you want to add this user to that group, use -g" 并退出 9。
+    as_privileged groupadd -f "$user" || true
+
     if id "$user" >/dev/null 2>&1; then
         mw_say "🌊 Account '$user' already exists." "🌊 账户 '$user' 已存在。"
     else
         mw_say "🌊 Creating the '$user' account..." "🌊 正在创建账户 '$user'……"
         if command -v useradd >/dev/null 2>&1; then
-            as_privileged useradd -m -d "$home" -s /bin/bash "$user" || return 1
+            as_privileged useradd -m -d "$home" -s /bin/bash -g "$user" "$user" || return 1
         else
             # Alpine 这类只有 BusyBox 的 adduser，没有 useradd
-            as_privileged adduser -D -h "$home" -s /bin/sh "$user" || return 1
+            as_privileged adduser -D -h "$home" -s /bin/sh -G "$user" "$user" || return 1
         fi
     fi
 
-    # useradd -m 建出的家目录默认 750，别的用户连进都进不去
-    as_privileged chmod 755 "$home" || return 1
+    # useradd -m 建出的家目录默认 750，别的用户连进都进不去。
+    #
+    # 这一步**不能**当成致命错误：账户可能是老安装留下的，家目录归 root:linuxwave
+    # 而当前用户不是它的属主 —— 非属主 chmod 得到的是 EPERM（Operation not
+    # permitted，注意不是 Permission denied），而安装本身并不需要 root（树已经可写）。
+    # 于是降级成警告：装得成，只是「本机其他用户」暂时进不去，给一条能自己补的命令。
+    if ! as_privileged chmod 755 "$home" 2>/dev/null; then
+        mw_say "${YELLOW}🌊 Could not open $home to other users: you do not own it.${RESET}" \
+               "${YELLOW}🌊 没能把 ${home} 开放给其他用户：它不是你的属主。${RESET}"
+        mw_say "🌊 Run this once if other users should be able to run the packages:" \
+               "🌊 如果本机其他用户也要能运行已装的包，手工执行一次："
+        echo -e "${YELLOW}    sudo chmod 755 $home${RESET}"
+    fi
     return 0
 }
 
@@ -1261,6 +1279,11 @@ hand_over_linux_install() {
     fi
     [[ -d "$dir" ]] || return 0
 
+    # 组先补齐再 chown：`chown -R linuxwave:linuxwave` 在组缺失时报的是
+    # "invalid user" / "invalid group"，而那正是「账户在、组不在」这种老安装的状态。
+    as_privileged groupadd -f "$user" || true
+    gid="$(getent group "$user" 2>/dev/null | cut -d: -f3 || true)"
+
     as_privileged chown -R "$user:$user" "$dir" || return 1
     as_privileged chmod -R u+rwX,g+rwX,o+rX,o-w "$dir" || return 1
     # setgid 只给目录：文件上的 setgid 是强制锁，含义完全不同。
@@ -1274,9 +1297,6 @@ hand_over_linux_install() {
     #   * `id -G <用户名>` 查的是 /etc 数据库（要不要 usermod），不带参数的 `id -G`
     #     读的是**当前会话**的进程组（要不要重新登录）—— 两者混用会把「已写进
     #     /etc/group、但这个 shell 还没有该组」谎报成已生效。
-    as_privileged groupadd -f "$user" || true
-    gid="$(getent group "$user" 2>/dev/null | cut -d: -f3 || true)"
-
     if [[ "$CURRENT_USER" != "$user" ]]; then
         if [[ -n "$gid" ]] && id -G "$CURRENT_USER" 2>/dev/null | tr ' ' '\n' | grep -qx "$gid"; then
             : # 已经在组里，什么都不用做
@@ -1476,6 +1496,17 @@ if [[ "$base_state" -eq 0 ]]; then
     NEED_SUDO=false
 else
     NEED_SUDO=true
+fi
+
+# Linux 上还有一处只有 root 能改：共享账户的家目录 /home/linuxwave（useradd 建的
+# 是 750，属主 root）。树本身可能已经可写（组成员、目录 setgid），于是上面的探针
+# 说「不用提权」，可紧接着 prepare_linux_shared_account 的 chmod 就会拿到
+# EPERM —— 安装在前几步莫名其妙地停下。这一类必须并进判定：需要根就一次问清密码。
+if [[ "$NEED_SUDO" == "false" ]] && [[ "$(mw_platform)" == "linux" ]] && [[ "$(id -u)" != "0" ]]; then
+    _shared_home="/home/$(linux_shared_user)"
+    if [[ -d "$_shared_home" ]] && [[ ! -w "$_shared_home" ]]; then
+        NEED_SUDO=true
+    fi
 fi
 fi
 
