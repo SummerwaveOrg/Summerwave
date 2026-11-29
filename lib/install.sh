@@ -2494,3 +2494,26 @@ if mw_dry_run; then
     mw_say "🌊 Drop --dry-run and run the installer again to install for real." \
         "🌊 去掉 --dry-run 再运行一次，才会真正安装。"
 fi
+
+# -------------------- 收尾：删掉自己 --------------------
+#
+# 安装器是一次性的：下载到某个路径跑完就留在那儿，下次用到的还是旧版本。
+#
+# 只删**真实文件**：`bash -c "$(curl …)"` 的 $0 是 `--` / `--ci`，`<( )` 的是
+# /dev/fd/63，二者都不是文件；仓库里的 lib/install.sh 是源码，也不能删。
+# 试运行不删 —— 用户还要去掉 --dry-run 再跑一次；失败路径也到不了这里（ERR trap
+# 先退出），把文件留给排查。
+if ! mw_dry_run; then
+    _self_path="$0"
+    case "$_self_path" in
+        /dev/fd/*|/proc/self/fd/*) ;;
+        */lib/install.sh) ;;
+        *)
+            if [[ -f "$_self_path" ]]; then
+                rm -f -- "$_self_path" 2>/dev/null || true
+                mw_say "🌊 Removed the installer script: $_self_path" \
+                    "🌊 已删除安装脚本：$_self_path"
+            fi
+            ;;
+    esac
+fi

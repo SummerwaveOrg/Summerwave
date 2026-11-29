@@ -56,14 +56,21 @@ Summerwave is a **package manager for macOS**, built to distribute the command-l
 In the terminal, run:
 
 ```bash
-/bin/bash -c "$(curl -fsSL https://github.com/SummerwaveOrg/Summerwave/releases/latest/download/install.sh)" && source ~/.zshrc
+curl -fsSL https://github.com/SummerwaveOrg/Summerwave/releases/latest/download/install.sh -o install.sh && /bin/bash install.sh && source ~/.zshrc
 ```
 
-Installer options go after `--`, which ends bash's own options:
+Installer options go straight after the script path (no `--` separator needed):
 
 ```bash
-/bin/bash -c "$(curl -fsSL https://github.com/SummerwaveOrg/Summerwave/releases/latest/download/install.sh)" -- --zh
+curl -fsSL https://github.com/SummerwaveOrg/Summerwave/releases/latest/download/install.sh -o install.sh && /bin/bash install.sh --zh
 ```
+
+> **Why download first instead of `bash -c "$(curl …)"`:** the latter passes the whole
+> script as a **single command-line argument**, and Linux caps a single argument at
+> 128 KiB (`MAX_ARG_STRLEN` — measured: 131071 bytes is the last size that works).
+> The installer is already close to that, and one more paragraph would make it fail
+> with `Argument list too long` — **on Linux only**, macOS is unaffected. Downloading
+> first also means a failed `curl` stops at `&&` instead of running half a script.
 
 The installer always goes to `/opt/macwave` — that location is fixed, there is no
 option to change it. It says so before it touches anything: it asks once, and
@@ -105,24 +112,25 @@ system `python3` and tells you so.
 ### Unattended install
 
 For CI and batch use, the installer takes flags so it never waits for input.
-Options go after `--`, which ends bash's own options:
+Options go straight after the script path:
 
 ```bash
 # script already on disk
 /bin/bash install.sh --ci
 
-# straight from the repository
-/bin/bash -c "$(curl -fsSL https://github.com/SummerwaveOrg/Summerwave/releases/latest/download/install.sh)" -- --ci
+# download first, then run (recommended; `curl | bash` breaks interactive prompts)
+curl -fsSL https://github.com/SummerwaveOrg/Summerwave/releases/latest/download/install.sh -o install.sh
+/bin/bash install.sh --ci
 ```
 
 `--ci` (same as `--CI`) answers the agreement automatically and installs into
 `/opt/macwave`, so it needs passwordless sudo or root. Run `install.sh --help` for
 the full list of options.
 
-> **Mind where the options go.** Writing
-> `/bin/bash -c "$(curl ...)" --ci` makes `--ci` the script name (`$0`), so
-> it is silently dropped; the installer warns when it detects this. The working
-> form puts the options after `--`.
+> **Mind how the options are written.** In the `bash -c "$(curl …)"` form, the first
+> argument after `-c` becomes the script name (`$0`), so options have to go after
+> `--` (`-- --ci`). Downloading first removes that trap: options follow the script
+> path, so `--ci` is simply `$1`.
 
 `uninstall.sh` is scriptable in the same way: `--force` skips the confirmation,
 which otherwise needs a terminal (so use `--force` in CI):

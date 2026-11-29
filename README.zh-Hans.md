@@ -57,14 +57,20 @@ Summerwave 是一个**面向 macOS 的包管理器**，用于分发 macOS 软件
 在终端中运行：
 
 ```bash
-/bin/bash -c "$(curl -fsSL https://github.com/SummerwaveOrg/Summerwave/releases/latest/download/install.sh)" && source ~/.zshrc
+curl -fsSL https://github.com/SummerwaveOrg/Summerwave/releases/latest/download/install.sh -o install.sh && /bin/bash install.sh && source ~/.zshrc
 ```
 
-安装选项写在 `--` 之后（那个 `--` 用来结束 bash 自己的选项）：
+安装选项直接跟在脚本后面（不再需要 `--` 分隔符）：
 
 ```bash
-/bin/bash -c "$(curl -fsSL https://github.com/SummerwaveOrg/Summerwave/releases/latest/download/install.sh)" -- --zh
+curl -fsSL https://github.com/SummerwaveOrg/Summerwave/releases/latest/download/install.sh -o install.sh && /bin/bash install.sh --zh
 ```
+
+> **为什么先下载再执行，而不是 `bash -c "$(curl …)"`：** 后者把整份脚本当成**一个
+> 命令行参数**传进去，而 Linux 对单个参数有 128 KiB 上限（`MAX_ARG_STRLEN`，
+> 实测 131071 字节封顶）。安装器已经接近这个量级，再长一点就会以
+> `Argument list too long` 失败 —— 而且**只在 Linux 上失败**，macOS 不受影响。
+> 先下载还有个好处：`curl` 失败时 `&&` 会立刻停住，不会执行半份脚本。
 
 安装器一律装到 `/opt/macwave` —— 这个位置是写死的，没有别的选项。它会先告诉你、只问一次 —— 答 `n` 就干净退出，磁盘上什么都没改。
 
@@ -101,22 +107,23 @@ openssl dgst -sha256 -verify pub.pem -signature install.sh.sig install.sh && /bi
 ### 无人值守安装
 
 面向脚本与批量场景，安装器提供若干参数，全程不会停下来等待输入。
-参数放在 `--` 之后 —— `--` 会结束 bash 自身的选项：
+参数直接跟在脚本路径后面：
 
 ```bash
 # 脚本已在本地
 /bin/bash install.sh --ci
 
-# 直接从仓库执行
-/bin/bash -c "$(curl -fsSL https://github.com/SummerwaveOrg/Summerwave/releases/latest/download/install.sh)" -- --ci
+# 先下载再执行（推荐；直接 curl | bash 会让交互提问读不到终端）
+curl -fsSL https://github.com/SummerwaveOrg/Summerwave/releases/latest/download/install.sh -o install.sh
+/bin/bash install.sh --ci
 ```
 
 `--ci`（也可写 `--CI`）不确认也不提问，直接装到 `/opt/macwave`，所以需要免密 sudo
 或以 root 运行。完整参数列表可运行 `install.sh --help` 查看。
 
-> **注意参数的位置。** 写成
-> `/bin/bash -c "$(curl ...)" --ci` 会让 `--ci` 变成脚本名（`$0`），从而被静默丢弃；
-> 安装器检测到这种用法时会给出警告。正确写法是把参数放在 `--` 之后。
+> **注意参数的写法。** `bash -c "$(curl …)"` 那种形式里，`-c` 之后的第一个参数会变成
+> 脚本名（`$0`），所以参数必须写在 `--` 之后（`-- --ci`）。先下载再执行就没有这个坑：
+> 参数跟着脚本名走，`--ci` 就是 `$1`。
 
 `uninstall.sh` 同样支持脚本化调用：`--force` 跳过确认，而确认本身需要一个终端
 （因此在 CI 里请使用 `--force`）：
