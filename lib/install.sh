@@ -219,6 +219,30 @@ install_failure_notice() {
     mw_say_err "🌊 a repeated install overwrites what it downloaded and is safe to rerun." "🌊 重复安装会覆盖已下载的内容，可以安全重跑。"
 }
 
+# sudo 凭据保活
+#
+# 为什么需要：安装过程里每一条提权命令都是独立的 `sudo …`，它们共用同一份凭据缓存
+# （macOS 与多数发行版默认 5 分钟）。慢网络下一次大文件下载就能超过这个窗口，于是
+# 后续第一次提权会重新索要密码 —— 而那时脚本已经不在前台读终端，得到的是
+# `sudo: timed out`，整次安装以 exit 1 收场。用户看到的是「装到一半就失败」，
+# 真正的原因却是几分钟前那次超时下载。
+SUDO_KEEPALIVE=""
+
+start_sudo_keepalive() {
+    [[ -n "$SUDO_KEEPALIVE" ]] && return 0
+    # 每 50 秒刷一次（远小于任何默认 5 分钟窗口）。失败就自己退出：那是
+    # 「凭据本来就没了」的信号，与其硬撑不如让真正需要提权的那一步去报错。
+    ( while sleep 50; do sudo -n true 2>/dev/null || exit 0; done ) &
+    SUDO_KEEPALIVE=$!
+}
+
+stop_sudo_keepalive() {
+    if [[ -n "$SUDO_KEEPALIVE" ]]; then
+        kill "$SUDO_KEEPALIVE" 2>/dev/null || true
+        SUDO_KEEPALIVE=""
+    fi
+}
+
 # ==========================================
 # 试运行（--dry-run）
 # ==========================================
@@ -526,6 +550,9 @@ mw_download() {
         # 「一行一步」，进度条属于细节。
         silent_flags="-fsSL"
         mw_verbose && silent_flags="-fSL --progress-bar"
+        # 单个大文件（便携 Python）允许强制要进度条：慢镜像下它要跑十几分钟，
+        # 默认那层「一行一步」在这里会变成「一行都没有」。
+        [[ "${MW_PROGRESS:-0}" == "1" ]] && silent_flags="-fSL --progress-bar"
         curl $silent_flags --max-time "$cap" --user-agent "$CURL_AGENT" ${CURL_CACERT:+--cacert "$CURL_CACERT"} \
             ${header_args[@]+"${header_args[@]}"} -o "$out" "$url"
         return $?
@@ -1573,6 +1600,12 @@ if [[ "$NEED_SUDO" == "true" ]]; then
     else
         mw_say "${YELLOW}🌊 Granting temporary administrator access for installation...${RESET}" "${YELLOW}🌊 正在申请临时管理员权限以完成安装……${RESET}"
         sudo -v
+        # 保活。整个安装过程会调用几十次 sudo（写文件、chown、chmod、建目录），
+        # 而 sudo 的凭据缓存默认只有 5 分钟 —— 一旦下载某一步（比如 36 MB 的便携
+        # Python）超过这个时间，下一次 sudo 会重新要密码，而那时它拿不到终端，
+        # 结果就是 `sudo: timed out`，整次安装以 exit 1 结束，看起来像别的地方坏了。
+        # 真机踩到过：15 分钟的 Python 下载之后，写启动器那一步卡死在这里。
+        start_sudo_keepalive
     fi
 fi
 
@@ -1607,7 +1640,11 @@ cleanup_manifest() {
         rm -f "$MANIFEST_TMP"
     fi
 }
-trap cleanup_manifest EXIT
+cleanup_on_exit() {
+    stop_sudo_keepalive
+    cleanup_manifest
+}
+trap cleanup_on_exit EXIT
 
 prepare_manifest() {
     # 把内嵌清单写进临时文件。校验只有一件事：格式对不对（路径 + 0/1 + 64 位哈希）。
@@ -2140,14 +2177,16 @@ ensure_portable_python() {
 
     if [[ -n "$python_domain" ]]; then
         url="$python_domain/$filename"
-        if ! mw_download "$url" "$archive" 900; then
+        # 36 MB 的包在慢镜像上要十几分钟：给 30 分钟，并且打进度条 ——
+        # 这一步是整个安装里唯一「静默十几分钟」的地方，没有进度条就会被当成卡死。
+        if ! MW_PROGRESS=1 mw_download "$url" "$archive" 1800; then
             echo -e "${YELLOW}🌊 Could not download the bundled Python from $(mw_redact "$url")${RESET}" >&2
             return 1
         fi
     else
         url="https://api.github.com/repos/${MACWAVE_PYTHON_REPO:-SummerwaveOrg/Python}/releases/assets/$id"
         # Accept: application/octet-stream 是必须的：少了它 api 会返回 JSON 元数据
-        if ! mw_download "$url" "$archive" 900 "Accept: application/octet-stream"; then
+        if ! MW_PROGRESS=1 mw_download "$url" "$archive" 1800 "Accept: application/octet-stream"; then
             echo -e "${YELLOW}🌊 Could not download the bundled Python from $(mw_redact "$url")${RESET}" >&2
             return 1
         fi
