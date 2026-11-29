@@ -345,6 +345,13 @@ mw_create_link() {
     local link_name="$4"
     local version="$5"
 
+    # `wave install --no-link` 由 pkg/pkginstaller.py 通过这个变量传下来。
+    # 以前只 Python 那一步认得旗标，而链接其实是这里建的 —— 于是旗标形同虚设，
+    # `install --no-link` 照样会建出 bin/<名>（scripts/format_test.sh 一直在报）。
+    if [[ -n "${MW_NO_LINK:-}" ]]; then
+        return 0
+    fi
+
     local links_dir="$base_dir/bin"
     local link_path="$links_dir/$link_name"
     mw_assert_inside "$link_path"

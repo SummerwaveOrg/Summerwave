@@ -44,5 +44,8 @@ echo -e "${GREEN}🌊 Successfully installed ${MW_NAME}@${MW_VERSION}${RESET}"
 DISPLAY_DIR="${MW_TARGET_DIR/$HOME/~}"
 DISPLAY_LINK="${MW_LINK_PATH/$HOME/~}"
 echo "🌊 Binary installed to: $DISPLAY_DIR/$MW_BIN_NAME"
-echo "🌊 Link created at: $DISPLAY_LINK"
+# --no-link 时 MW_LINK_PATH 是空的（mw_create_link 直接返回），别宣称建了链接
+if [[ -n "$MW_LINK_PATH" ]]; then
+    echo "🌊 Link created at: $DISPLAY_LINK"
+fi
 exit 0

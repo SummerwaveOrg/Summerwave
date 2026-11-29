@@ -203,6 +203,30 @@ else
 fi
 
 echo
+echo "========== 5. --no-link 真的不建链接 =========="
+# 链接是 pkginstaller.sh 建的，以前只有 Python 那一步认这个旗标 —— 于是
+# `wave install --no-link` 照样在 bin/ 下留一条链接（format-test 一直在报）。
+run_wave uninstall test_y >/dev/null 2>&1
+if [ -L "$BASE/bin/test_y" ]; then
+    rm -f "$BASE/bin/test_y"
+fi
+OUT=$(run_wave install test_y --no-link 2>&1); RC=$?
+if [ "$RC" -eq 0 ]; then
+    pass "--no-link 安装成功"
+else
+    fail "--no-link 安装失败（rc=${RC}）：$(printf '%s' "$OUT" | tail -3)"
+fi
+if [ -L "$BASE/bin/test_y" ]; then
+    fail "--no-link 仍然建出了 bin/test_y"
+else
+    pass "--no-link 没有建 bin/test_y"
+fi
+case "$OUT" in
+    *"Link created at"*) fail "--no-link 还在宣称建了链接" ;;
+    *) pass "--no-link 不宣称建了链接" ;;
+esac
+
+echo
 echo "=========================================="
 echo "🌊 Passed: $PASSED"
 echo "🌊 Failed: $FAILED"

@@ -1024,6 +1024,8 @@ def _install_single_locked(input_string):
     # 先解析旗标、打开追踪，再报第一步 —— 否则 -v 自己的这一步会被漏掉
     config = handle_download_args(input_string)
     steplog.set_verbose(config["verbose"])
+    # --no-link 要跨到 shell 那一步（链接是 pkginstaller.sh 建的），两处共用这一个值
+    no_link = bool(set(flags_module.NO_LINK) & set(input_string.split()))
 
     # 系统级安装（装到 /opt、/usr/local）时安装树归 root:<管理员组>、775：
     # 管理员组成员直接写得进去，**不需要 sudo**。剩下的写不进去的人只有两类 ——
@@ -1277,9 +1279,14 @@ def _install_single_locked(input_string):
 
     try:
         script_path = os.path.join(os.path.dirname(__file__), 'pkginstaller.sh')
+        # 链接是 pkginstaller.sh 建的（第 12 步只是兜底重指），所以 --no-link 必须
+        # 一路传到 shell —— 只在这里判断的话，旗标看起来生效了，bin/<名> 却还在。
+        shell_env = dict(os.environ)
+        if no_link:
+            shell_env["MW_NO_LINK"] = "1"
         result = subprocess.run(
             ['bash', script_path, pkg_info_string, deps_string],
-            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=shell_env
         )
         silent.show(result)
         if result.returncode != 0:
@@ -1310,7 +1317,7 @@ def _install_single_locked(input_string):
 
     # 12. 把不带版本号的软链接指到刚装好的版本（--no-link 可跳过）
     linked = False
-    if not (set(flags_module.NO_LINK) & set(input_string.split())):
+    if not no_link:
         try:
             from linker import link_package
             if link_package(bin_name, ParsePkgVersion):
