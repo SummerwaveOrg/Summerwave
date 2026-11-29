@@ -480,6 +480,65 @@ else
     fail "--verbose --raw 的组合不对（rc=${RC}）"
 fi
 
+# -------------------- 9. 共享账户的属性（Linux） --------------------
+#
+# linuxwave 账户不是给人登录的：它只负责「拥有一棵共享的树」。
+# 老版安装器用 `useradd -m -s /bin/bash` 建它，于是它成了一个合法的登录身份，
+# 而且号段落在 1001（人的号段）。这两条现在都要在安装时被修正 —— 已存在的账户
+# 也一样，试运行里要能看见会改什么。
+#
+# 用替身 getent/id 摆出一个「老安装」的账户（uid=1001、shell=/bin/bash），
+# 再跑 --dry-run，断言计划里同时出现 nologin 与号段迁移。
+
+ACCOUNT_BIN="$WORK/account-bin"
+mkdir -p "$ACCOUNT_BIN"
+# 这一段之前的用例把 $STUB_BIN/uname 改成了别的宿主，这里另给一份 Linux 的，
+# 放在 PATH 最前面（否则拿到的还是 macOS）。
+cat > "$ACCOUNT_BIN/uname" <<'STUB'
+#!/bin/sh
+case "$1" in
+    -s) echo Linux ;;
+    *) exec /usr/bin/uname "$@" ;;
+esac
+STUB
+cat > "$ACCOUNT_BIN/getent" <<'STUB'
+#!/bin/sh
+# 只回答 linuxwave；别的号一律「没被占用」，这样系统号段里 999 会先被选中。
+case "$1 $2" in
+    "passwd linuxwave") echo 'linuxwave:x:1001:1001::/home/linuxwave:/bin/bash' ;;
+    passwd\ 1001|group\ 1001) echo 'linuxwave:x:1001:' ;;
+    passwd\ *) exit 2 ;;
+    group\ *)  exit 2 ;;
+    *) exit 2 ;;
+esac
+STUB
+cat > "$ACCOUNT_BIN/id" <<'STUB'
+#!/bin/sh
+case "$1" in
+    -u) echo 1000 ;;
+    linuxwave) echo 'uid=1001(linuxwave) gid=1001(linuxwave) groups=1001(linuxwave)' ;;
+    *) exec /usr/bin/id "$@" 2>/dev/null || echo 'uid=1000' ;;
+esac
+STUB
+chmod +x "$ACCOUNT_BIN/uname" "$ACCOUNT_BIN/getent" "$ACCOUNT_BIN/id"
+
+OUT=$(PATH="$ACCOUNT_BIN:$STUB_BIN:$PATH" \
+      SUMMERWAVE_SELFUPDATE_DOMAIN="file://$SELFUPDATE_DIR" \
+      /bin/bash "$INSTALL_SH" --dry-run < /dev/null 2>&1)
+RC=$?
+
+if [[ "$RC" -eq 0 ]] && has "$OUT" "nologin"; then
+    pass "老账户（可登录）：试运行里说明会改成 nologin"
+else
+    fail "试运行没有提到把 shell 改成 nologin（rc=${RC}）：$(printf '%s' "$OUT" | head -3)"
+fi
+
+if has "$OUT" "1001" && has "$OUT" "999"; then
+    pass "老账户（UID 1001）：试运行里说明会迁到系统号段（999）"
+else
+    fail "试运行没有提到号段迁移（1001 → 999）"
+fi
+
 echo
 echo "=========================================="
 echo -e "🌊 Passed: $PASSED"

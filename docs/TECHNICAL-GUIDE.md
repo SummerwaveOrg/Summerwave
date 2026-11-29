@@ -177,6 +177,12 @@ MacWave 从 2026 年 8 月初起，两个多月内走完了 1.0 到 3.0。这段
 只有一处：`/opt/macwave`（Linux 是 `/home/linuxwave/.linuxwave`），来自
 `config/platforminfo.py` 的 `DEFAULT_BASE_DIR`。
 
+Linux 的路径里带着一个账户名，所以那个账户必须存在，而且必须是个**系统账户**：
+`useradd --system`（号落 SYS_UID 区间，不是 1000+ 那种人的号段）、shell 是
+`nologin`（它只负责「拥有一棵共享的树」，不需要能登录）。老版本安装器建的
+`linuxwave`（`-s /bin/bash`、UID 1001）会在下次安装时被就地修正：改 shell，
+UID ≥ 1000 的迁进系统号段，然后重新 `chown` 那棵树 —— 不重装、不动内容。
+
 **没有菜单、没有候选目录、没有 `--dir-option`、也没有配置文件。**
 4.x 那套「按架构给出不同数量的选项、自定义目录按位置判用户级/系统级、再把结果写进
 `/opt/macwave_config/config.json` 或 `~/.config/macwave_config/config.json`」全部删除，

@@ -1237,7 +1237,7 @@ CURRENT_USER=$(whoami)
 #
 # 做法沿用 LinuxWave 4.x（那份实现是踩过坑的，改动前先读这里的注释）：
 #
-#   1. 建 linuxwave 账户与同名组（useradd -m -d /home/linuxwave）；
+#   1. 建 linuxwave 账户与同名组（系统账户：`useradd --system`，shell 是 nologin）；
 #   2. 树交给 linuxwave:linuxwave，打开组写位，目录加 setgid；
 #   3. 把调用者加进 linuxwave 组 —— 于是 `wave install` 不需要 sudo。
 #
@@ -1245,6 +1245,106 @@ CURRENT_USER=$(whoami)
 # macOS 那侧没人为这个组命名，Linux 这侧正好有个现成的账户名。
 linux_shared_user() {
     echo "linuxwave"
+}
+
+# 共享账户不是给人登录的：它存在的唯一目的是「拥有一棵共享的树」。
+# 用 /bin/bash 意味着这个身份是一个合法登录身份（能 su、能配 ssh key 进来），
+# 而它的家目录又是全机可读的安装树 —— 没有任何理由让它可登录。
+linux_nologin_shell() {
+    local shell
+    for shell in /usr/sbin/nologin /sbin/nologin /usr/bin/nologin /bin/false /usr/bin/false; do
+        [[ -x "$shell" ]] && { echo "$shell"; return 0; }
+    done
+    echo /bin/false
+}
+
+# 系统账户的号段（login.defs 的 SYS_UID_MIN..SYS_UID_MAX，一般 100-999）。
+# 1000 以上是「人」的号段：useradd 顺位分配会把共享账户塞进 1001 这种位置，
+# 于是它和另一台机器上的**真人**同号 —— 同一个数字在两处代表两个主体，
+# 权限、备份、审计全都跟着含糊。共享账户该待在自己的号段里。
+linux_system_id_range() {
+    local min=100 max=999
+    if [[ -r /etc/login.defs ]]; then
+        min=$(awk '$1 == "SYS_UID_MIN" { print $2 }' /etc/login.defs 2>/dev/null || true)
+        max=$(awk '$1 == "SYS_UID_MAX" { print $2 }' /etc/login.defs 2>/dev/null || true)
+        [[ "$min" =~ ^[0-9]+$ ]] || min=100
+        [[ "$max" =~ ^[0-9]+$ ]] || max=999
+    fi
+    echo "$min $max"
+}
+
+# getent 在 glibc 系统上有，BusyBox/Alpine 上不一定有 —— 没有就直接读 /etc/passwd。
+linux_passwd_entry() {
+    local user="$1" entry
+    entry=$(getent passwd "$user" 2>/dev/null || true)
+    if [[ -z "$entry" ]]; then
+        entry=$(awk -F: -v u="$user" '$1 == u { print }' /etc/passwd 2>/dev/null || true)
+    fi
+    echo "$entry"
+}
+
+linux_id_taken() {
+    local id="$1"
+    getent passwd "$id" >/dev/null 2>&1 && return 0
+    getent group "$id" >/dev/null 2>&1 && return 0
+    awk -F: -v i="$id" '$3 == i { found = 1 } END { exit !found }' /etc/passwd 2>/dev/null && return 0
+    awk -F: -v i="$id" '$3 == i { found = 1 } END { exit !found }' /etc/group 2>/dev/null && return 0
+    return 1
+}
+
+# 找一个 UID 与 GID 都没被占用的系统号（从大往小，避开 100 附近的常用号）。
+linux_free_system_id() {
+    local min max candidate
+    read -r min max <<<"$(linux_system_id_range)"
+    for (( candidate = max; candidate >= min; candidate-- )); do
+        linux_id_taken "$candidate" && continue
+        echo "$candidate"
+        return 0
+    done
+    return 1
+}
+
+# 老安装留下的共享账户可能是 `useradd -m -s /bin/bash` 建的：可登录、UID 在
+# 人的号段里。这里只修这两条属性，别的一概不动（家目录、组、树都不重建）。
+linux_repair_shared_account() {
+    local user="$1" home="$2" entry uid gid shell target new_id
+    entry=$(linux_passwd_entry "$user")
+    [[ -n "$entry" ]] || return 0
+
+    IFS=: read -r _ _ uid gid _ home shell <<<"$entry"
+    target=$(linux_nologin_shell)
+
+    if [[ "$shell" != "$target" && "$shell" != "/bin/false" && "$shell" != "/usr/bin/false" ]]; then
+        mw_plan "🌊 Dry run: would set the '$user' account shell to $target (it is $shell)." \
+            "🌊 试运行：将把 '$user' 账户的登录 shell 改成 ${target}（当前是 ${shell}）。"
+        if ! mw_dry_run; then
+            mw_say "🌊 The '$user' account is not a login account: setting its shell to $target." \
+                "🌊 '$user' 账户不是给人登录的：把它的登录 shell 改成 ${target}。"
+            as_privileged usermod -s "$target" "$user" || true
+        fi
+    fi
+
+    # 只迁移 1000 以上的号（人的号段）；100 以下的包管理/守护进程号不动。
+    if [[ "$uid" =~ ^[0-9]+$ ]] && (( uid >= 1000 )); then
+        new_id=$(linux_free_system_id || true)
+        if [[ -z "$new_id" ]]; then
+            mw_say "${YELLOW}🌊 No free system UID for '$user'; leaving it at $uid.${RESET}" \
+                "${YELLOW}🌊 没有空闲的系统 UID 给 '$user'，先保留 ${uid}。${RESET}"
+            return 0
+        fi
+        mw_plan "🌊 Dry run: would move the '$user' account from UID/GID $uid/$gid into the system range (UID $new_id), then re-own $home." \
+            "🌊 试运行：将把 '$user' 账户从 UID/GID ${uid}/${gid} 迁到系统号段（UID ${new_id}），再把 ${home} 重新归它所有。"
+        if ! mw_dry_run; then
+            mw_say "🌊 Moving the '$user' account out of the human ID range ($uid → $new_id, system account)..." \
+                "🌊 正在把 '$user' 账户从人的号段迁出去（${uid} → ${new_id}，系统账户）……"
+            # 组号跟着走：树是 linuxwave:linuxwave，两个号必须一起变，否则
+            # 一半文件归新 UID、一半归旧 GID，属主看起来正常却互相写不进去。
+            as_privileged groupmod -g "$new_id" "$user" 2>/dev/null || true
+            as_privileged usermod -u "$new_id" "$user" || return 0
+            [[ -d "$home" ]] && as_privileged chown -R "$user:$user" "$home" || true
+        fi
+    fi
+    return 0
 }
 
 prepare_linux_shared_account() {
@@ -1256,6 +1356,9 @@ prepare_linux_shared_account() {
     if mw_dry_run; then
         mw_plan "🌊 Dry run: would create the '$user' account (if missing) and open $home to all users." \
             "🌊 试运行：将创建 '$user' 账户（如果不存在），并把 ${home} 开放给所有用户。"
+        # 账户已存在时把「属性要修什么」也提前说清楚 —— 这一条不写进计划，试运行就
+        # 看不出老安装（可登录、UID 1001）会被怎么处理。
+        linux_repair_shared_account "$user" "$home"
         return 0
     fi
 
@@ -1268,13 +1371,16 @@ prepare_linux_shared_account() {
 
     if id "$user" >/dev/null 2>&1; then
         mw_say "🌊 Account '$user' already exists." "🌊 账户 '$user' 已存在。"
+        linux_repair_shared_account "$user" "$home"
     else
         mw_say "🌊 Creating the '$user' account..." "🌊 正在创建账户 '$user'……"
         if command -v useradd >/dev/null 2>&1; then
-            as_privileged useradd -m -d "$home" -s /bin/bash -g "$user" "$user" || return 1
+            # --system：号段落在 SYS_UID_MIN..MAX（默认 100-999），不占人的号段。
+            # -s nologin：它只负责「拥有一棵树」，不需要能登录。
+            as_privileged useradd --system -m -d "$home" -s "$(linux_nologin_shell)" -g "$user" "$user" || return 1
         else
             # Alpine 这类只有 BusyBox 的 adduser，没有 useradd
-            as_privileged adduser -D -h "$home" -s /bin/sh -G "$user" "$user" || return 1
+            as_privileged adduser -S -D -h "$home" -s "$(linux_nologin_shell)" -G "$user" "$user" || return 1
         fi
     fi
 
