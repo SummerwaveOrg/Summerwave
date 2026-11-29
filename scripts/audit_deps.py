@@ -44,9 +44,12 @@ BRANCH = "HEAD"
 RAW_BASE = f"https://raw.githubusercontent.com/{DATA_REPO}/{BRANCH}"
 TREE_API = f"https://api.github.com/repos/{DATA_REPO}/git/trees/{BRANCH}?recursive=1"
 # 安装根写死（见 config/platforminfo.py）；--base-dir 可以覆盖，方便审一棵沙箱树。
-INDEX_DIRS = {"pkg": "pkginfo", "deps": "depsinfo"}
+# 0.1.0 起索引是**单一扁平命名空间**：`<名>/_<名>@common` 与 `<名>/_<名>@<版本>.<os>-<arch>`，
+# 没有 pkg/pkginfo/、deps/depsinfo/ 两层目录。类型看 `@common` 里的 `kind` 字段
+# （`pkg` / `deps`）—— 目录名不再携带类型信息。
+TOP_LEVEL_IGNORE = {"docs", "scripts", "LICENSE", "README.md", ".github", ".gitignore"}
+VALID_KINDS = {"pkg", "deps"}
 BOTTLE_TAG_RE = re.compile(r'^(\.)(?:macos|linux)-(arm64|amd64)$')
-DATA_GROUPS = ("pkg", "deps")
 REF_PATTERN = re.compile(r'^[^@\s,]+@[^@\s,]+$')
 MACHO_MAGIC = ('cffaedfe', 'cefaedfe', 'feedfacf', 'feedface', 'cafebabe', 'bebafeca')
 SYSTEM_PREFIXES = ('/usr/lib/', '/System/', '/Library/Apple/')
@@ -132,28 +135,37 @@ def macho_refs(path):
 
 
 def split_data_path(path):
-    # gettext/_gettext@0.21.0.macos-arm64 -> ("dep", "arm64", "gettext@0.21.0")
-    # 0.1.0 起索引不再按架构分目录，平台与架构编在记录名的后缀里。
-    parts = path.split("/")
-    kind = "dep" if parts[0] == "deps" else "pkg"
+    # gettext/_gettext@0.21.0.macos-arm64 -> ("gettext", "arm64", "gettext@0.21.0")
+    # 0.1.0 起索引不再按架构、也不再按 pkg/deps 分目录：平台与架构编在记录名后缀里，
+    # 类型看同目录的 @common 的 kind 字段（见 common_kinds）。
+    owner = path.split("/")[0]
     ref = os.path.basename(path).lstrip("_")
     name, _, version_tag = ref.partition("@")
     match = re.search(r'\.(?:macos|linux)-(arm64|amd64)$', version_tag)
     arch = match.group(1) if match else ""
     version = version_tag[: match.start()] if match else version_tag
-    return kind, arch, f"{name}@{version}"
+    return owner, arch, f"{name}@{version}"
 
 
-def record_path(kind, name, version):
+def common_kinds(files):
+    # <名> -> "pkg" / "deps" / ""。类型只有这一个权威来源。
+    kinds = {}
+    for path, text in files.items():
+        if not os.path.basename(path).endswith("@common"):
+            continue
+        fields = parse_fields(text)
+        kinds[path.split("/")[0]] = (fields.get("kind") or [""])[0].strip()
+    return kinds
+
+
+def record_path(name, version):
     # 索引里那条版本记录的**前缀**：真正的文件名还带 .<os>-<arch> 后缀。
-    root = "deps" if kind == "dep" else "pkg"
-    directory = INDEX_DIRS[root]
-    return f"{root}/{directory}/{name}/_{name}@{version}"
+    return f"{name}/_{name}@{version}"
 
 
-def find_record(files, kind, name, version):
+def find_record(files, name, version):
     # 在已加载的数据里找那条版本记录；目录不再分架构，所以按前缀匹配。
-    prefix = record_path(kind, name, version) + "."
+    prefix = record_path(name, version) + "."
     for path in files:
         if path.startswith(prefix):
             return path
@@ -164,12 +176,11 @@ def find_record(files, kind, name, version):
 
 def load_local_data(root):
     files = {}
-    for group in DATA_GROUPS:
-        if not (root / group).is_dir():
+    for owner_dir in sorted(p for p in root.iterdir() if p.is_dir()):
+        if owner_dir.name in TOP_LEVEL_IGNORE or owner_dir.name.startswith("."):
             continue
-        for data_dir in sorted((root / group).glob("*info_*")):
-            for path in sorted(data_dir.rglob("_*@*")):
-                files[str(path.relative_to(root))] = path.read_text()
+        for path in sorted(owner_dir.glob("_*@*")):
+            files[str(path.relative_to(root))] = path.read_text()
     return files
 
 
@@ -253,7 +264,7 @@ def load_remote_data():
         path = item.get("path", "")
         name = os.path.basename(path)
         if item.get("type") == "blob" and "@" in name and name.startswith("_"):
-            if path.split("/")[0] in DATA_GROUPS:
+            if len(path.split("/")) == 2 and path.split("/")[0] not in TOP_LEVEL_IGNORE:
                 paths.append(path)
 
     print(f"🌊 Fetching {len(paths)} data file(s) from {DATA_REPO}@{BRANCH}...")
@@ -275,9 +286,8 @@ def resolve_data(data_dir):
 
     # 在数据仓库的本地检出里直接读，否则从 GitHub 拉取
     repo_root = Path(__file__).resolve().parent.parent
-    for group in DATA_GROUPS:
-        if any((repo_root / group).glob("*info_*")):
-            return load_local_data(repo_root)
+    if any(repo_root.glob("*/_*@common")):
+        return load_local_data(repo_root)
 
     return load_remote_data()
 
@@ -293,8 +303,10 @@ def audit_data(files, check_urls=False):
         if os.path.basename(path).endswith("@common"):
             common_paths.add(path)
         else:
-            kind, arch, ref = split_data_path(path)
-            version_files[path] = (kind, arch, ref)
+            owner, arch, ref = split_data_path(path)
+            version_files[path] = (owner, arch, ref)
+
+    kinds = common_kinds(files)
 
     problems = []
     warnings = []
@@ -307,9 +319,10 @@ def audit_data(files, check_urls=False):
             problems.append(f"{path}: 文件名含空格（安装器拼 URL 时不会转义）")
 
     for path in sorted(version_files):
-        kind, arch, ref = version_files[path]
+        owner, arch, ref = version_files[path]
+        kind = kinds.get(owner, "")
         fields = parse_fields(files[path])
-        label = f"{path.split('/')[1]}/{ref}"
+        label = f"{owner}/{ref}"
 
         url = (fields.get("url") or [""])[0]
         if not url.startswith("https://"):
@@ -337,9 +350,9 @@ def audit_data(files, check_urls=False):
             dep_name, _, dep_version = dep_ref.partition("@")
             common_path = f"{dep_name}/_{dep_name}@common"
             if common_path not in common_paths:
-                problems.append(f"{label}: depsinfo 缺少 {dep_name} 的 @common")
-            if find_record(files, "dep", dep_name, dep_version) is None:
-                problems.append(f"{label}: depsinfo 缺少 {dep_name}@{dep_version} 的版本文件")
+                problems.append(f"{label}: 索引缺少 {dep_name} 的 @common")
+            if find_record(files, dep_name, dep_version) is None:
+                problems.append(f"{label}: 索引缺少 {dep_name}@{dep_version} 的版本文件")
 
     # 格式合法不代表能取到：实测确认每个 url 可达，避免出现“看着正常但 404”的死链
     if url_targets:
@@ -353,20 +366,31 @@ def audit_data(files, check_urls=False):
                 warnings.append(f"{label}: url 返回 HTTP {status or '无响应'}（需人工确认）-> {url}")
 
     for path in sorted(common_paths):
-        kind, arch, ref = split_data_path(path)
-        owner = ref.split("@")[0]
+        owner = path.split("/")[0]
+        kind = kinds.get(owner, "")
         fields = parse_fields(files[path])
-        label = f"{path.split('/')[1]}/{ref}"
+        label = f"{owner}/_{owner}@common"
 
-        # dep_name / bin_name 缺失时安装器都有退回逻辑，因此按警告处理
-        if kind == "dep":
+        # 类型只有 kind 这一个权威来源（目录名不带类型）。缺了或写错就是问题 ——
+        # 镜像靠它决定把产物放进 bottle/ 还是 deps/，判错会让整类产物 404。
+        if not kind:
+            problems.append(f"{label}: 缺少 kind 字段（必须是 pkg 或 deps）")
+        elif kind not in VALID_KINDS:
+            problems.append(f"{label}: kind 是 '{kind}'，不是 pkg / deps")
+
+        if kind == "deps":
             dep_name = (fields.get("dep_name") or [""])[0]
             if not dep_name:
                 warnings.append(f"{label}: @common 缺少 dep_name（安装器会退回用引用名）")
             elif dep_name != owner:
                 warnings.append(f"{label}: @common 的 dep_name 是 '{dep_name}'，与目录名不一致")
-        elif not fields.get("bin_name"):
-            problems.append(f"{label}: @common 缺少 bin_name")
+            if fields.get("bin_name"):
+                problems.append(f"{label}: kind 是 deps 却带 bin_name")
+        elif kind == "pkg":
+            if not fields.get("bin_name"):
+                problems.append(f"{label}: @common 缺少 bin_name")
+            if fields.get("dep_name"):
+                problems.append(f"{label}: kind 是 pkg 却带 dep_name")
 
     print(f"🌊 Checked {len(version_files)} version file(s) and {refs} dependency reference(s).")
     return problems, warnings
@@ -424,7 +448,7 @@ def audit_edges(files, base_dir, arch):
         checked += 1
 
         # 以数据里的声明为准，数据缺失时退回已安装的 _DEPS
-        data_path = find_record(files, "dep", name, version)
+        data_path = find_record(files, name, version)
         if data_path is not None:
             declared = {ref.partition("@")[0] for ref in get_deps(parse_fields(files[data_path]))}
         else:

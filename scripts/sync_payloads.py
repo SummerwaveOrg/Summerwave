@@ -49,27 +49,52 @@ BOTTLE_TAG_RE = re.compile(r'\.(?:macos|linux)-(arm64|amd64)$')
 NOT_A_PACKAGE = {"docs", "scripts", "LICENSE", "README.md", ".github", ".gitignore"}
 
 
+KIND_TO_DIR = {"pkg": "bottle", "deps": "deps"}
+
+
+def _common_kind(common):
+    """@common 的 kind → 落盘目录名（pkg→bottle、deps→deps）；判不出返回 None。
+
+    优先读显式的 `kind` 字段。没有该字段时按 `bin_name` / `dep_name` 退回 —— 那是
+    加 kind 之前的老索引，仍然能认出来，不至于整批跳过。
+    """
+    try:
+        text = common.read_text()
+    except OSError:
+        return None
+    match = re.search(r'^kind:\s*"([^"]*)"', text, re.M)
+    if match:
+        return KIND_TO_DIR.get(match.group(1).strip())
+    if re.search(r'^dep_name:', text, re.M) and not re.search(r'^bin_name:', text, re.M):
+        return "deps"
+    if re.search(r'^bin_name:', text, re.M):
+        return "bottle"
+    return None
+
+
 def records(infosource):
-    # 产出 (kind, arch, name, version, path)。kind 从记录内容看不出来，统一给 "bottle"：
-    # 依赖与软件包的区别只在别的记录有没有在 deps 里提到它，与落盘位置无关。
-    for kind in ("bottle",):
-        if not infosource.is_dir():
+    # 产出 (kind, arch, name, version, path)。kind ∈ bottle / deps，来自同目录
+    # `@common` 的 `kind` 字段（pkg → bottle，deps → deps）——
+    # 0.1.0 起索引是单一扁平命名空间，目录名不带类型，只有这个字段能判断。
+    for directory in sorted(p for p in infosource.iterdir()
+                            if p.is_dir() and p.name not in NOT_A_PACKAGE
+                            and not p.name.startswith(".")):
+        common = directory / f"_{directory.name}@common"
+        kind = _common_kind(common)
+        if kind is None:
             continue
-        for directory in sorted(p for p in infosource.iterdir()
-                                if p.is_dir() and p.name not in NOT_A_PACKAGE
-                                and not p.name.startswith(".")):
-            for record in sorted(directory.glob("_*@*")):
-                if record.name.endswith("@common"):
-                    continue
-                # _<名字>@<版本>.<os>-<arch>
-                stem = record.name[1:]
-                name, _, version_tag = stem.partition("@")
-                match = BOTTLE_TAG_RE.search(version_tag)
-                if not name or not version_tag or not match:
-                    continue
-                arch = match.group(1)
-                version = BOTTLE_TAG_RE.sub("", version_tag)
-                yield kind, arch, name, version, record
+        for record in sorted(directory.glob("_*@*")):
+            if record.name.endswith("@common"):
+                continue
+            # _<名字>@<版本>.<os>-<arch>
+            stem = record.name[1:]
+            name, _, version_tag = stem.partition("@")
+            match = BOTTLE_TAG_RE.search(version_tag)
+            if not name or not version_tag or not match:
+                continue
+            arch = match.group(1)
+            version = BOTTLE_TAG_RE.sub("", version_tag)
+            yield kind, arch, name, version, record
 
 
 def read_record(path):
@@ -170,8 +195,9 @@ def main():
                              "payload: fetch from our own Release/mirror (a mirror box)")
     args = parser.parse_args()
 
-    if not (args.infosource / "pkg").is_dir():
-        print(f"🌊 Error: {args.infosource} does not look like the infosource repository.")
+    if not any(args.infosource.glob("*/_*@common")):
+        print(f"🌊 Error: {args.infosource} does not look like the infosource repository "
+              f"(expected <name>/_<name>@common).")
         return 1
 
     wanted_kinds = {kind.strip() for kind in args.kinds.split(",") if kind.strip()}

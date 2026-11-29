@@ -36,18 +36,19 @@ import domains  # noqa: E402
 import versioncompare  # noqa: E402  —— 版本排序只有这一份实现，INDEX.md 不另造一套
 from sync_payloads import read_record, records  # noqa: E402
 
-# 0.1.0 起索引是单一命名空间（根下 <名>/_<名>@<版本>.<os>-<arch>），所以清单只有一份，
-# kind 不再决定目录。保留这个映射只是为了日志里还能看出「这是哪一类」。
-KIND_LAYOUT = {"bottle": "", "deps": ""}
+# 0.1.0 起索引是单一命名空间（根下 <名>/_<名>@<版本>.<os>-<arch>），
+# 清单只有一份，直接写到索引根。
 
 
-def version_entry_path(infosource, kind):
+def version_entry_path(infosource):
     # 清单要写到索引根本身（<api>/versions 与 <api>/<包名>/versions）
     return infosource
 
 
 def collect(infosource, mirror):
-    # 返回 {kind: {包名: [记录文件名, ...]}}，以及 {包名: [版本, ...]}（给 INDEX.md 用）
+    # 扁平命名空间只有一份清单，且**只列软件包**：依赖没有 bin_name，列进 `versions`
+    # 只会让 `wave install <依赖名>` 在取 bin_name 时报错。依赖的产物存在性照样检查，
+    # 缺了要报出来（那也是镜像该有的东西）。
     tree = {}
     versions_of = {}
     missing = []
@@ -63,7 +64,10 @@ def collect(infosource, mirror):
             missing.append(f"{record}（镜像里没有 {kind}/{name}/{filename}）")
             continue
 
-        tree.setdefault(kind, {}).setdefault(name, []).append(record.name[1:])
+        if kind != "bottle":
+            continue
+
+        tree.setdefault(name, []).append(record.name[1:])
         versions_of.setdefault(name, []).append(version)
 
     return tree, versions_of, missing
@@ -128,36 +132,32 @@ def main():
     # 否则客户端会拿到一个指向已删除文件的版本号，直到下载阶段才 404。
     # 这一步也要在「镜像为空」之前做：空镜像的正确结果就是「一个都没有」，
     # 而不是保留上一次的清单。
-    for kind in sorted({kind for kind, _arch, _n, _v, _r in records(args.infosource)}):
-        directory = version_entry_path(args.infosource, kind)
-        if not directory.is_dir():
-            continue
-        for stale in directory.glob("*/versions"):
-            stale.unlink()
-        (directory / "versions").unlink(missing_ok=True)
-        (directory / "INDEX.md").unlink(missing_ok=True)
+    for stale in args.infosource.glob("*/versions"):
+        stale.unlink()
+    (args.infosource / "versions").unlink(missing_ok=True)
+    (args.infosource / "INDEX.md").unlink(missing_ok=True)
 
     if not tree:
         print("🌊 Nothing to list: the mirror has no payloads. Lists were cleared.")
         return 1
 
-    for kind, packages in sorted(tree.items()):
-        directory = version_entry_path(args.infosource, kind)
-        directory.mkdir(parents=True, exist_ok=True)
+    packages = tree
+    directory = version_entry_path(args.infosource)
+    directory.mkdir(parents=True, exist_ok=True)
 
-        (directory / "versions").write_text(
-            "".join(f"{name}\n" for name in sorted(packages)))
+    (directory / "versions").write_text(
+        "".join(f"{name}\n" for name in sorted(packages)))
 
-        for name, entries in packages.items():
-            # 包目录一定已存在（记录就在里面），但从空镜像重建时未必，统一补一次。
-            (directory / name).mkdir(parents=True, exist_ok=True)
-            (directory / name / "versions").write_text(
-                "".join(f"{entry}\n" for entry in sorted(entries)))
+    for name, entries in packages.items():
+        # 包目录一定已存在（记录就在里面），但从空镜像重建时未必，统一补一次。
+        (directory / name).mkdir(parents=True, exist_ok=True)
+        (directory / name / "versions").write_text(
+            "".join(f"{entry}\n" for entry in sorted(entries)))
 
-        total = sum(len(v) for v in packages.values())
-        print(f"  {kind}: {len(packages)} 个名字, {total} 条版本")
+    total = sum(len(v) for v in packages.values())
+    print(f"  {len(packages)} 个包, {total} 条版本")
 
-        write_human_index(directory, packages, versions_of)
+    write_human_index(directory, packages, versions_of)
 
     if missing:
         print(f"\n🌊 {len(missing)} 条记录未列入（镜像里没有对应产物）：")

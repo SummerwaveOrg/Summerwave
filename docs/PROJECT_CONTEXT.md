@@ -6,11 +6,10 @@
 > 重定位在打包时做；渠道只有 `stable` / `preview`，客户端版本号是发布时刻。
 > 历史叙述（4.x 的做法）保留在 `docs/RELEASE-*.md` 与 `docs/BRANCH-HISTORY.md` 里。
 
-面向 macOS / Linux 软件开发者的包管理器，主要托管 iOS/iPadOS 相关软件包。
+面向 macOS / Linux 软件开发者的包管理器，主要托管软件开发者常用的软件包。
 技术栈：Python + Shell。
 
-- `main` 与版本分支（当前的 `4.1`）：程序代码，两者保持同步
-- `MacWaveOrg/configdata` 仓库的 `main` 分支：**发布线的单一事实来源**（`versiondata/latest_version`：`version` / `release_date` / `branch`）。镜像同步据此决定同步哪些 `core/<分支>/`，工具与人据此知道当前发布线；**客户端不再读它** —— 4.4 起客户端读的是 `MacWaveOrg/Selfupdate` 的探针（`macwavedata/latest.toml`；`preview` 渠道读 `prerelease/latest.toml`），那份文件才决定装哪个版本、从哪个分支取代码、以及要执行的 `update_commands.sh` 的哈希
+- `main` 与版本分支（当前的 `1.0`）：程序代码，两者保持同步
 - `SummerwaveOrg/SeaLane` 仓库的 `main` 分支：纯数据（包与依赖的元数据、下载地址、校验值），依赖数据在 `deps/` 目录下
 
 ---
@@ -62,7 +61,7 @@ GitHub Pages **不做真正的 301**（纯静态托管）。要让旧域名跳�
 | --- | --- | --- |
 | `raw.githubusercontent.com` | **几乎总是失败** | 绝不能放在默认关键路径上（索引 `api`、核心本体 `core`、`bash <(curl …)` bootstrap）。镜像/`api.github.com` 才是出路 |
 | `github.com`（含 `releases/download`） | 稳定率未知 | 不宜作为唯一下载路径；能指向镜像就指向镜像 |
-| `api.github.com` | 成功率很高 | 首选。资产走 `assets/<id>`（302 到 CDN），内容是 contents / tarball |
+| `api.github.com` | 成功率很高，且速度快 | 首选。资产走 `assets/<id>`（302 到 CDN），内容是 contents / tarball |
 | `codeload.github.com` | 成功率有时较高，偶尔慢 | 适合整包下载（核心树 `stage_core_tree` 已用它） |
 | aria2c **多线程/分段** | 极易触发限速 | 约束的是**下载方式**，不是软件本身：单连接（curl 默认）优于分段并发 |
 
@@ -200,20 +199,22 @@ BASE_DIR/var/config.sh                        已安装的版本与渠道（唯�
 
 ## 四、数据源（`SummerwaveOrg/SeaLane` 仓库）
 
-软件包：
+软件包与依赖**同一个扁平命名空间**，不再有 `pkg/pkginfo/` 与 `deps/depsinfo/` 两层目录：
 
 ```
-pkg/pkginfo/{包名}/_{包名}@common                     bin_name / des / hom / lic / aut
-pkg/pkginfo/{包名}/_{包名}@{版本号}.{os}-{arch}        url / sha256 / deps
+{名}/_{名}@common                      包的简介：kind / bin_name / des / hom / lic / aut
+{名}/_{名}@{版本号}.{os}-{arch}        该版本：url / sha256 / deps
 ```
 
-依赖：
-
 ```
-deps/depsinfo/{依赖名}/_{依赖名}@common                 dep_name / des / hom / lic / aut
-deps/depsinfo/{依赖名}/_{依赖名}@{版本号}.{os}-{arch}     url / sha256 / deps
+依赖也是同一个形状，只是简介里没有 bin_name、改记 dep_name：
+{依赖名}/_{依赖名}@common              kind / dep_name / des / hom / lic / aut
+{依赖名}/_{依赖名}@{版本号}.{os}-{arch} url / sha256 / deps
 ```
 
+- 包与依赖靠 `@common` 的 **`kind` 字段**区分：`kind: "pkg"`（必有 `bin_name`）/
+  `kind: "deps"`（必有 `dep_name`）。这是类型的唯一权威来源 —— 镜像靠它决定产物放进
+  `bottle/` 还是 `deps/`，`audit_deps.py` 缺字段或不一致即报错
 - 索引**不再按架构分目录**：单远端，架构写在记录名与产物文件名的瓶子标签里
 - 标签词表封闭：`{os}` 为 `macos` / `linux`，`{arch}` 为 `arm64` / `amd64`（`x86_64` 归一成 `amd64`），
   由 `config/platforminfo.bottle_tag()` 生成，见 `docs/DATA-LAYER.md` 末节
@@ -228,7 +229,7 @@ deps: "gettext@0.21.0"
 
 - 简易 DSL 解析规则：行内第一个引号**前**有 `字段:` 声明，该行属于该字段；否则向上回溯到最近的字段声明；同一字段多行合并为列表。`deps` 字段缺失即视为无依赖
 - 依赖引用格式强制 `依赖名@版本号`，不合规直接报错退出
-- 依赖名/版本在 `deps/depsinfo/` 里找不到时报错退出
+- 依赖名/版本在 `{依赖名}/` 下找不到对应记录时报错退出
 
 ## 五、目录迁移与自更新边界
 

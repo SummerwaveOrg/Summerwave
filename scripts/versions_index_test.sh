@@ -54,7 +54,7 @@ EOF
 }
 
 SHA="$(printf 'a%.0s' {1..64})"
-printf 'bin_name: "jq"\n' > "$INFO/jq/_jq@common"
+printf 'kind: "pkg"\nbin_name: "jq"\n' > "$INFO/jq/_jq@common"
 record "$INFO/jq/_jq@1.8.2.macos-arm64" "$SHA" "jq-macos-arm64"
 record "$INFO/jq/_jq@1.8.2.macos-amd64" "$SHA" "jq-macos-amd64"
 # yq 有记录但镜像里没有产物 —— 必须被排除
@@ -92,6 +92,7 @@ echo "========== 2. 镜像里没有产物的记录不进清单 =========="
 
 # 再塞一条 yq 记录，但镜像里没有它的产物
 mkdir -p "$INFO/yq"
+printf 'kind: "pkg"\nbin_name: "yq"\n' > "$INFO/yq/_yq@common"
 record "$INFO/yq/_yq@4.45.1.macos-arm64" "$SHA" "yq.tar.gz"
 "$PYTHON" "$BUILD" --infosource "$INFO" --mirror "$MIRROR" > "$WORK/out2.log" 2>&1
 check "只有产物的包才进清单" "$(cat "$INFO/versions")" "jq"
@@ -124,6 +125,24 @@ check "INDEX.md 也跟着删掉（不留下一个指向空索引的总览）" \
     "$([[ -f "$INFO/INDEX.md" ]] && echo present || echo gone)" "gone"
 
 echo
+echo ""
+echo "========== 4b. 依赖（kind: deps）进 deps/，不进可安装清单 =========="
+
+mkdir -p "$INFO/zlib" "$MIRROR/deps/zlib"
+printf 'kind: "deps"\ndep_name: "zlib"\n' > "$INFO/zlib/_zlib@common"
+record "$INFO/zlib/_zlib@1.3.1.macos-arm64" "$SHA" "zlib-macos-arm64"
+: > "$MIRROR/deps/zlib/zlib@1.3.1.macos-arm64"
+# 第 4 节把 jq 产物删了，这里补回来，否则清单会整体清空
+mkdir -p "$MIRROR/bottle/jq"
+: > "$MIRROR/bottle/jq/jq@1.8.2.macos-arm64"
+: > "$MIRROR/bottle/jq/jq@1.8.2.macos-amd64"
+"$PYTHON" "$BUILD" --infosource "$INFO" --mirror "$MIRROR" > "$WORK/out4.log" 2>&1
+check "依赖没有混进包名清单" \
+    "$(grep -c '^zlib$' "$INFO/versions")" "0"
+check "依赖也不在 INDEX.md 里" \
+    "$(grep -c '`zlib`' "$INFO/INDEX.md")" "0"
+check "包名清单仍然只有 jq" "$(cat "$INFO/versions")" "jq"
+
 echo "========== 5. 参数校验 =========="
 
 "$PYTHON" "$BUILD" --infosource "$WORK/nope" --mirror "$MIRROR" > /dev/null 2>&1

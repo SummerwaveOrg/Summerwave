@@ -100,6 +100,8 @@ def read_records(index_dir, oses, only):
 def download_sha(asset_id):
     """下载整份资产并算 sha256（同时返回字节数）。"""
     args = ["curl", "-fsSL", "--max-time", str(TIMEOUT),
+            "--retry", "3", "--retry-delay", "2",
+            "--speed-limit", "1024", "--speed-time", "30",
             "-H", "Accept: application/octet-stream"]
     if TOKEN:
         args += ["-H", f"Authorization: Bearer {TOKEN}"]

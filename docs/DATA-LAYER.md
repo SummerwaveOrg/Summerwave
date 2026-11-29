@@ -313,11 +313,16 @@ SUMMERWAVE_SELFUPDATE_DOMAIN=... SUMMERWAVE_PYTHON_DOMAIN=... SUMMERWAVE_CORE_DO
 ```
 Bottle/jq/jq@1.8.2.macos-arm64.tar.gz
 Bottle/jq/jq@1.8.2.linux-amd64.tar.gz
-infosource/pkg/pkginfo/versions                 ← 版本清单一份，不分平台
-infosource/pkg/pkginfo/jq/versions              ← 一行一条 jq@1.8.2.macos-arm64
-infosource/pkg/pkginfo/jq/_jq@common            ← 跨平台字段（bin_name、简介、主页）
-infosource/pkg/pkginfo/jq/_jq@1.8.2.macos-arm64 ← 该平台的那份 sha256 / file / 依赖 / install 形态
+infosource/versions                           ← 版本清单一份（只列软件包），不分平台
+infosource/jq/versions                        ← 一行一条 jq@1.8.2.macos-arm64
+infosource/jq/_jq@common                      ← 跨平台字段（kind、bin_name、简介、主页）
+infosource/jq/_jq@1.8.2.macos-arm64           ← 该平台的那份 sha256 / file / 依赖 / install 形态
 ```
+
+- **索引是单一扁平命名空间**：根下 `<名>/_<名>@common` 与 `<名>/_<名>@<版本>.<os>-<arch>`，
+  没有 `pkg/pkginfo/` 与 `deps/depsinfo/` 两层目录。
+- **类型看 `@common` 的 `kind` 字段**：`pkg`（软件包，必有 `bin_name`）或 `deps`
+  （依赖，必有 `dep_name`）。目录名不带类型，镜像靠 `kind` 决定产物放进 `bottle/` 还是 `deps/`。
 
 - **词表封闭**：os ∈ {`macos`, `linux`}，arch ∈ {`arm64`, `amd64`}（`x86_64` 在入口归一化成
   `amd64`）。与 `config/platforminfo.py` 的 `IS_MAC`/`IS_LINUX`、`get_arch()` 一一对应。

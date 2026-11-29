@@ -36,8 +36,8 @@ trap 'rm -rf "$WORK"' EXIT
 
 INFO="$WORK/infosource"
 PRE="$WORK/prebuilt"
-mkdir -p "$INFO/pkg/pkginfo/tree-pkg" "$INFO/pkg/pkginfo/single" \
-         "$INFO/deps/depsinfo/zlib" "$PRE"
+mkdir -p "$INFO/tree-pkg" "$INFO/single" \
+         "$INFO/zlib" "$PRE"
 
 # 造三个归档：整树（有 bin/）、单文件（根目录就一个文件）、依赖整树
 mkdir -p "$WORK/stage/bin"
@@ -50,12 +50,12 @@ printf 'x' > "$WORK/dstage/lib/libz.dylib"
 tar cjf "$PRE/zlib@1.3.macos-arm64.tar.bz2" -C "$WORK/dstage" lib
 
 # 记录：故意把 file/sha256 写成旧的，并带上必须被保留的其它字段
-printf 'bin_name: "tree-pkg"\ndes: "tree"\n' > "$INFO/pkg/pkginfo/tree-pkg/_tree-pkg@common"
+printf 'kind: "pkg"\nbin_name: "tree-pkg"\ndes: "tree"\n' > "$INFO/tree-pkg/_tree-pkg@common"
 printf 'sha256: "%064d"\nfile: "old"\nurl: "https://x/y"\nmin_os: "15.0"\ndeps: "zlib@1.3"\n' 0 \
-    > "$INFO/pkg/pkginfo/tree-pkg/_tree-pkg@1.0.macos-arm64"
+    > "$INFO/tree-pkg/_tree-pkg@1.0.macos-arm64"
 printf 'sha256: "%064d"\nfile: "old"\ninstall: "tree"\n' 0 \
-    > "$INFO/pkg/pkginfo/single/_single@2.0.macos-arm64"
-printf 'sha256: "%064d"\nfile: "old"\n' 0 > "$INFO/deps/depsinfo/zlib/_zlib@1.3.macos-arm64"
+    > "$INFO/single/_single@2.0.macos-arm64"
+printf 'sha256: "%064d"\nfile: "old"\n' 0 > "$INFO/zlib/_zlib@1.3.macos-arm64"
 
 sha_of() { shasum -a 256 "$1" | cut -d' ' -f1; }
 TSV="$WORK/rows.tsv"
@@ -79,7 +79,7 @@ echo
 echo "========== 2. --apply 写回，其它字段保留 =========="
 "$PYTHON" "$APPLY" --tsv "$TSV" --prebuilt "$PRE" --infosource "$INFO" --apply > /dev/null 2>&1
 
-REC="$INFO/pkg/pkginfo/tree-pkg/_tree-pkg@1.0.macos-arm64"
+REC="$INFO/tree-pkg/_tree-pkg@1.0.macos-arm64"
 check "file 换成新产物名" "$(grep -c '^file: "tree-pkg@1.0.macos-arm64.tar.bz2"' "$REC")" "1"
 check "sha256 换成真实值" \
     "$(grep -c "^sha256: \"$(sha_of "$PRE/tree-pkg@1.0.macos-arm64.tar.bz2")\"" "$REC")" "1"
@@ -91,9 +91,9 @@ check "url 原样保留" "$(grep -c '^url: "https://x/y"' "$REC")" "1"
 echo
 echo "========== 3. 安装形态按归档形状决定 =========="
 check "有 bin/ 的包 → install: tree" "$(grep -c '^install: "tree"' "$REC")" "1"
-SINGLE="$INFO/pkg/pkginfo/single/_single@2.0.macos-arm64"
+SINGLE="$INFO/single/_single@2.0.macos-arm64"
 check "单文件包 → 删掉 install 字段" "$(grep -c '^install:' "$SINGLE")" "0"
-DEP="$INFO/deps/depsinfo/zlib/_zlib@1.3.macos-arm64"
+DEP="$INFO/zlib/_zlib@1.3.macos-arm64"
 check "依赖记录不加 install 字段" "$(grep -c '^install:' "$DEP")" "0"
 check "依赖记录的 sha256 仍然被更新" \
     "$(grep -c "^sha256: \"$(sha_of "$PRE/zlib@1.3.macos-arm64.tar.bz2")\"" "$DEP")" "1"
