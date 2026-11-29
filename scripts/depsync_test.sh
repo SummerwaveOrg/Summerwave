@@ -87,20 +87,23 @@ else:
             f"脚本多装了 {sorted(installed - expected) or '无'}，"
             f"少装了 {sorted(expected - installed) or '无'}")
 
-# 2) lib/selfupdate.sh 里那行裸的 pip install
-text = (repo / "lib" / "selfupdate.sh").read_text()
-# 依赖列表不紧跟在 pip install 后面：中间还夹着 --timeout / --index-url 几行。
-# 找一行「行首缩进 + 以 requests 开头」的，那才是清单本身。
-match = re.search(r"^[ \t]+(requests\b[^\n>]*)", text, re.M)
-if not match:
-    problems.append("lib/selfupdate.sh 里找不到依赖清单")
-else:
-    installed = names(match.group(1).split())
-    if installed != expected:
-        problems.append(
-            f"lib/selfupdate.sh 与 pyproject 不一致："
-            f"多 {sorted(installed - expected) or '无'}，"
-            f"少 {sorted(expected - installed) or '无'}")
+# 2) lib/selfupdate.sh —— 0.1.0 起没有这份脚本了（自更新走 lib/selfupdate.py，
+#    不再有一份「bash 写的 pip install」需要与之对齐）。文件在就照旧核对。
+selfupdate_sh = repo / "lib" / "selfupdate.sh"
+if selfupdate_sh.is_file():
+    text = selfupdate_sh.read_text()
+    # 依赖列表不紧跟在 pip install 后面：中间还夹着 --timeout / --index-url 几行。
+    # 找一行「行首缩进 + 以 requests 开头」的，那才是清单本身。
+    match = re.search(r"^[ \t]+(requests\b[^\n>]*)", text, re.M)
+    if not match:
+        problems.append("lib/selfupdate.sh 里找不到依赖清单")
+    else:
+        installed = names(match.group(1).split())
+        if installed != expected:
+            problems.append(
+                f"lib/selfupdate.sh 与 pyproject 不一致："
+                f"多 {sorted(installed - expected) or '无'}，"
+                f"少 {sorted(expected - installed) or '无'}")
 
 # 3) 各 CI 配置
 ci_files = [
