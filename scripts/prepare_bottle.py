@@ -459,6 +459,11 @@ def repack(version_dir, out_file):
         for entry in sorted(version_dir.iterdir()):
             if entry.name == MARKER:
                 continue
+            # macOS 在非 HFS 卷上会把扩展属性存成 `._<名>` 的 AppleDouble 文件。
+            # 解上游产物时它们会一起被解出来，不排除就会被重新打进产物 ——
+            # fish/git/gwget 三个包的产物里各带了一两百个，装完躺在 bin/ 里。
+            if entry.name.startswith("._"):
+                continue
             archive.add(entry, arcname=entry.name)
     return hashlib.sha256(out_file.read_bytes()).hexdigest()
 
