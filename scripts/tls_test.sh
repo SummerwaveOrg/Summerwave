@@ -228,40 +228,45 @@ else
     done <<< "$PROBLEMS"
 fi
 
-echo "========== 2. bash 侧：selfupdate.sh 的 curl_hint =========="
+# lib/selfupdate.sh 已在 0.1.0 删除（自更新走 lib/selfupdate.py），这一段的
+# 前提不存在了 —— 没有那份脚本可抠。文件在时照旧核对两种实现的说法。
+if [[ -f "$REPO_DIR/lib/selfupdate.sh" ]]; then
+    echo "========== 2. bash 侧：selfupdate.sh 的 curl_hint =========="
 
-# 只取函数定义，不执行整个脚本（那会真的去自更新）
-CURL_HINT_FILE="$(mktemp)"
-awk '/^curl_hint\(\)/,/^}/' "$REPO_DIR/lib/selfupdate.sh" > "$CURL_HINT_FILE"
-RED_BOLD=''
-RESET=''
-# shellcheck disable=SC1090
-source "$CURL_HINT_FILE"
+    # 只取函数定义，不执行整个脚本（那会真的去自更新）
+    CURL_HINT_FILE="$(mktemp)"
+    awk '/^curl_hint\(\)/,/^}/' "$REPO_DIR/lib/selfupdate.sh" > "$CURL_HINT_FILE"
+    RED_BOLD=''
+    RESET=''
+    # shellcheck disable=SC1090
+    source "$CURL_HINT_FILE"
 
-hint_case() {   # hint_case <描述> <退出码> <stderr> <期望包含的片段>
-    local label="$1" status="$2" err="$3" want="$4" out
-    out="$(curl_hint "$status" "$err" 2>&1 || true)"
-    if [[ "$out" == *"$want"* ]]; then
-        pass "$label"
+    hint_case() {   # hint_case <描述> <退出码> <stderr> <期望包含的片段>
+        local label="$1" status="$2" err="$3" want="$4" out
+        out="$(curl_hint "$status" "$err" 2>&1 || true)"
+        if [[ "$out" == *"$want"* ]]; then
+            pass "$label"
+        else
+            fail "${label}（实际：${out:0:120}）"
+        fi
+    }
+
+    hint_case "curl 说证书过期"        60 "curl: (60) SSL certificate problem: certificate has expired" "has expired"
+    hint_case "curl 说自签"            60 "curl: (60) SSL certificate problem: self-signed certificate" "self-signed"
+    hint_case "curl 说拿不到签发者"    60 "curl: (60) unable to get local issuer certificate" "chain is incomplete"
+    hint_case "curl 说主机名不对"      60 "curl: (60) certificate is not valid for this host" "not valid for this host"
+    hint_case "解析不了主机名（退出码 6）" 6 "" "not a TLS or certificate one"
+    hint_case "连不上（退出码 7）"         7 "" "not a TLS or certificate one"
+    hint_case "只有证书类退出码（60）"     60 "" "certificate verification failed"
+
+    if [[ -z "$(curl_hint 42 "" 2>&1 || true)" ]]; then
+        pass "认不出的失败不硬编一句话"
     else
-        fail "${label}（实际：${out:0:120}）"
+        fail "认不出的失败也说了一句"
     fi
-}
-
-hint_case "curl 说证书过期"        60 "curl: (60) SSL certificate problem: certificate has expired" "has expired"
-hint_case "curl 说自签"            60 "curl: (60) SSL certificate problem: self-signed certificate" "self-signed"
-hint_case "curl 说拿不到签发者"    60 "curl: (60) unable to get local issuer certificate" "chain is incomplete"
-hint_case "curl 说主机名不对"      60 "curl: (60) certificate is not valid for this host" "not valid for this host"
-hint_case "解析不了主机名（退出码 6）" 6 "" "not a TLS or certificate one"
-hint_case "连不上（退出码 7）"         7 "" "not a TLS or certificate one"
-hint_case "只有证书类退出码（60）"     60 "" "certificate verification failed"
-
-if [[ -z "$(curl_hint 42 "" 2>&1 || true)" ]]; then
-    pass "认不出的失败不硬编一句话"
-else
-    fail "认不出的失败也说了一句"
+    rm -f "$CURL_HINT_FILE"
 fi
-rm -f "$CURL_HINT_FILE"
+
 
 echo "========== 3. 两份实现说的是同一件事 =========="
 
@@ -269,10 +274,15 @@ echo "========== 3. 两份实现说的是同一件事 =========="
 # 对得上 —— 否则同一次故障在两条路径上会给出两种说法。
 for phrase in "certificate has expired" "self-signed" "chain is incomplete" \
               "not valid for" "not a TLS or certificate one" "MACWAVE_CACERT"; do
-    if grep -qF "$phrase" "$REPO_DIR/net/tls.py" && grep -qF "$phrase" "$REPO_DIR/lib/selfupdate.sh"; then
-        pass "两边都有：$phrase"
-    else
+    if ! grep -qF "$phrase" "$REPO_DIR/net/tls.py"; then
+        fail "net/tls.py 里没有：$phrase"
+    elif [[ ! -f "$REPO_DIR/lib/selfupdate.sh" ]]; then
+        # 0.1.0 起只有 Python 一份实现，没有「两边」可对
+        pass "只有一处实现，无需对齐：$phrase"
+    elif ! grep -qF "$phrase" "$REPO_DIR/lib/selfupdate.sh"; then
         fail "措辞走散了：$phrase"
+    else
+        pass "两边都有：$phrase"
     fi
 done
 
