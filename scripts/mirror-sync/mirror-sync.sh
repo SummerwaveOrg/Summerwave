@@ -90,6 +90,28 @@ mw_say()  { printf '%s\n' "$*"; }
 #
 # 用 while read 在 bash 里逐行匹配，不用 `| grep | head -1`：后者在 pipefail 下
 # 会因为 head 提前退出让管道返回 141（SIGPIPE），「拿到了值却算失败」极难查。
+# 读 [section] 下的 key（config/portable_python.toml 的 [macos-arm64] 这类）。
+# 只在镜像脚本里用；toml_value 保持平铺语义不变。
+toml_section_value() {
+    local file=$1 section=$2 key=$3 line current="" inside=0
+    [[ -f "$file" ]] || return 1
+    while IFS= read -r line; do
+        line=${line%%#*}
+        if [[ "$line" =~ ^[[:space:]]*\[([^]]+)\][[:space:]]*$ ]]; then
+            current="${BASH_REMATCH[1]}"
+            if [[ "$current" == "$section" ]]; then inside=1; else inside=0; fi
+            continue
+        fi
+        (( inside )) || continue
+        if [[ "$line" =~ ^[[:space:]]*${key}[[:space:]]*=[[:space:]]*\"(.*)\"[[:space:]]*$ ]]; then
+            printf '%s' "${BASH_REMATCH[1]}"
+            return 0
+        fi
+    done < "$file"
+    return 1
+}
+
+
 toml_value() {
     local file=$1 key=$2 line
     [[ -f "$file" ]] || return 1
@@ -318,7 +340,9 @@ release_publish() {
 
     dir="$dest/download/$tag"
     mkdir -p "$dir" || return 1
-    for name in install.sh install.sh.sig; do
+    # uninstall.sh 也要同步：README 的卸载命令直接指向 <release>/download/uninstall.sh，
+    # 漏掉它镜像上那条命令就 404。它不签名（文档里就是 curl | bash）。
+    for name in install.sh install.sh.sig uninstall.sh; do
         curl -fsSL --max-time 300 \
             "https://github.com/SummerwaveOrg/Summerwave/releases/download/$tag/$name" \
             -o "$dir/$name" || return 1
@@ -381,7 +405,9 @@ done
 if (( ! DRY_RUN )); then
     for t in $TAGS; do
         [[ -d "$DEST/core/$t" ]] || continue
-        tmp="$DEST/core/$t/archive.tar.gz.tmp"
+        # 临时文件必须**放在被打包的目录之外**：放在 $t/ 里面时 tar 会边写边读自己，
+        # 报 "file changed as we read it" 并以非 0 退出（实测），整包永远打不出来。
+        tmp="$DEST/core/.$t.archive.tar.gz.tmp"
         if tar -czf "$tmp" -C "$DEST/core" --exclude='archive.tar.gz*' "$t" 2>/dev/null \
            && mv -f "$tmp" "$DEST/core/$t/archive.tar.gz"; then
             note "core/$t 整包：$(du -h "$DEST/core/$t/archive.tar.gz" | cut -f1)"
@@ -413,88 +439,88 @@ elif (( ! DRY_RUN )) && (( ! CORE_OK )); then
     note "有 core tag 没同步成功，跳过清理（避免删掉仍在服务的版本）"
 fi
 
-hr
 mw_say "第 4/6 步 · 补齐自带解释器的压缩包"
 
-# python_url.toml 记的是**上游**地址，而客户端默认从镜像的
-#   <PYTHON>/pythondata/<版本>/<文件名>
-# 取那份字节（见 net/domains.py 的 python_archive_url）。仓库里只有 toml、没有二进制，
-# 所以这一步必须由镜像自己做，否则装不了自带解释器。
-#
-# 两个架构都补，与这台机器是什么架构无关 —— 镜像要同时服务两种 Mac。
-python_arch() {   # python_arch 版本 架构前缀 toml 路径
-    local version=$1 arch=$2 toml=$3 dest url sha name
+# 0.1.0 起，解释器的版本、文件名、sha256 与 asset id 都在
+# config/portable_python.toml（四个平台各一节）。镜像模式客户端拼
+#   <PYTHON>/<文件名>
+# 所以四个 tar.gz 摊平放在 $DEST/python/ 下即可（见 lib/install.sh 的
+# ensure_portable_python）。仓库里只有 toml、没有二进制，这一步必须镜像自己做。
+python_platform() {   # python_platform <节名，如 macos-arm64>
+    local section=$1 toml="$SRC/tools/config/portable_python.toml" name sha aid dest url
     if [[ ! -f "$toml" ]]; then
-        no "python-${arch}" "缺 ${toml}"
+        no "python-${section}" "缺 ${toml}（先让第 1 步把 tools 同步下来）"
         return 1
     fi
-    url=$(toml_value "$toml" "${arch}_url")
-    sha=$(toml_value "$toml" "${arch}_sha256")
-    if [[ -z "$url" || -z "$sha" ]]; then
-        no "python-${arch}" "python_url.toml 里缺 ${arch}_url / ${arch}_sha256"
+    name=$(toml_section_value "$toml" "$section" asset)
+    sha=$(toml_section_value "$toml" "$section" sha256)
+    aid=$(toml_section_value "$toml" "$section" asset_id)
+    if [[ -z "$name" || -z "$sha" ]]; then
+        no "python-${section}" "portable_python.toml 的 [${section}] 缺 asset / sha256"
         return 1
     fi
 
-    name=${url##*/}
-    dest="$DEST/python/pythondata/${version}/${name}"
-
+    dest="$DEST/python/$name"
     if [[ -f "$dest" ]]; then
         if [[ "$(sha256_of "$dest")" == "$sha" ]]; then
-            ok "python-${arch}" "${name}（已存在）"
+            ok "python-${section}" "${name}（已存在）"
             return 0
         fi
-        note "python-${arch} 本地这份校验不符，重下"
+        note "python-${section} 本地这份校验不符，重下"
     fi
 
     if (( DRY_RUN )); then
-        note "python-${arch} 将要下载 ${name}"
+        note "python-${section} 将要下载 ${name}"
         return 0
     fi
 
-    if ! curl -fsSL --retry 3 --retry-delay 2 --max-time 1800 -o "${dest}.part" "$url"; then
+    # 资产接口能 302 到 CDN，可用时优先用它（与客户端同一条路）；id 缺了才回落文件名
+    if [[ -n "$aid" ]]; then
+        url="https://api.github.com/repos/SummerwaveOrg/Python/releases/assets/$aid"
+    else
+        url="https://github.com/SummerwaveOrg/Python/releases/download/cpython-${PY_VERSION}/${name}"
+    fi
+
+    mkdir -p "$DEST/python"
+    if ! curl -fsSL --retry 3 --retry-delay 2 --max-time 1800 \
+             -H "Accept: application/octet-stream" -o "${dest}.part" "$url"; then
         rm -f "${dest}.part"
-        no "python-${arch}" "下载失败：${url}"
+        no "python-${section}" "下载失败：${name}"
         return 1
     fi
     if [[ "$(sha256_of "${dest}.part")" != "$sha" ]]; then
         rm -f "${dest}.part"
-        no "python-${arch}" "sha256 不符，已丢弃（不把验不过的文件留在镜像里）"
+        no "python-${section}" "sha256 不符，已丢弃（不把验不过的文件留在镜像里）"
         return 1
     fi
     mv "${dest}.part" "$dest"
-    ok "python-${arch}" "${name}（$(wc -c < "$dest" | tr -d ' ') 字节）"
+    ok "python-${section}" "${name}（$(wc -c < "$dest" | tr -d ' ') 字节）"
     return 0
 }
 
-# 演练模式不落地任何文件，站点上还没有这份 toml 时退回到工作区里的克隆去读 ——
-# 否则「演练」恰恰问不出它最该回答的问题：这两个压缩包缺不缺。
-PY_DATA="$DEST/python/pythondata"
-if [[ ! -f "$PY_DATA/latest.toml" && -f "$SRC/python/pythondata/latest.toml" ]]; then
-    PY_DATA="$SRC/python/pythondata"
-fi
-
 PY_VERSION=""
-if [[ -f "$PY_DATA/latest.toml" ]]; then
-    PY_VERSION=$(toml_value "$PY_DATA/latest.toml" version)
+if [[ -f "$SRC/tools/config/portable_python.toml" ]]; then
+    PY_VERSION=$(toml_value "$SRC/tools/config/portable_python.toml" version)
 fi
 
 if [[ -z "$PY_VERSION" ]]; then
-    no "python" "读不到 pythondata/latest.toml 里的 version"
-    note "第一次演练时站点上还没有这棵树，真跑会先去同步它"
+    no "python" "读不到 config/portable_python.toml 里的 version"
+    FAIL=$((FAIL+1))
 else
     note "当前解释器版本 ${PY_VERSION}"
-    python_arch "$PY_VERSION" arm64 "$PY_DATA/${PY_VERSION}/python_url.toml" || FAIL=$((FAIL+1))
-    python_arch "$PY_VERSION" amd64 "$PY_DATA/${PY_VERSION}/python_url.toml" || FAIL=$((FAIL+1))
+    for _pf in macos-arm64 macos-amd64 linux-arm64 linux-amd64; do
+        python_platform "$_pf" || FAIL=$((FAIL+1))
+    done
 fi
 
 hr
 mw_say "第 5/6 步 · 补齐产物（bottle / deps）"
 if (( DRY_RUN )); then
-    note "演练模式：跳过（真跑时从 $ORG/Bottle、$ORG/Deps 的 Release 取，逐字节校验 sha256）"
+    note "演练模式：跳过（真跑时从 $ORG/Bottle 的 Release 取 bottle/ 与 deps/ 两类产物，逐字节校验 sha256）"
 elif (( NO_PAYLOADS )); then
     note "按要求跳过（--no-payloads）"
-elif [[ ! -d "$DEST/bottle" ]]; then
-    no "产物" "目标目录不存在：$DEST/bottle"
+elif ! mkdir -p "$DEST/bottle" "$DEST/deps" 2>/dev/null; then
+    no "产物" "无法创建 $DEST/bottle 与 $DEST/deps"
 else
     # 只增不删：上游删掉一个旧包时，镜像里已有的文件不该跟着消失 ——
     # 客户端的索引缓存可能还指向它。
