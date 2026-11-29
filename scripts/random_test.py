@@ -236,6 +236,14 @@ class Layout:
     def partial_dir(self):
         return self.base_dir / "downloads" / "tmp"
 
+    # 0.1.0 起布局是 Shore/<包名>/<版本>/ + bin/<不带版本号的链接>；
+    # links/ 与 deps/ 两个目录都不存在了，路径一律从这里取，别再就地拼。
+    def package_dir(self, name, version):
+        return self.base_dir / "Shore" / name / version
+
+    def link_path(self, bin_name):
+        return self.base_dir / "bin" / bin_name
+
 
 def choose_layout(rng, root_override=None):
     """随机挑一种测试根 + HOME 的组合（安装根本身是写死的）。
@@ -430,6 +438,11 @@ def load_catalog(source, arch):
     if not root.is_dir():
         raise RuntimeError(f"{root} 不存在")
 
+    # 记录名是 _<名>@<版本>.<os>-<arch>，同一版本四份。客户端只装本机那一份，
+    # 而且会把标签自己接上去 —— 收进别的平台，`wave install pkg@1.2.3.linux-amd64`
+    # 就会变成 pkg@1.2.3.linux-amd64.macos-arm64，404。
+    wanted = f".{('macos' if sys.platform == 'darwin' else 'linux')}-{arch}"
+
     catalog = {}
     for pkg_dir in sorted(p for p in root.iterdir() if p.is_dir()):
         name = pkg_dir.name
@@ -444,8 +457,9 @@ def load_catalog(source, arch):
         versions = {}
         for entry in sorted(pkg_dir.glob(f"_{name}@*")):
             version = entry.name.split("@", 1)[1]
-            if version == "common":
+            if version == "common" or not version.endswith(wanted):
                 continue
+            version = version[: -len(wanted)]
             version_fields = parse_fields(entry.read_text())
             url = first(version_fields, "url")
             if not url:
@@ -1090,8 +1104,8 @@ def run_plain_install(wave, plan, checks, extra_args=(), silent=False):
 
 def verify_installed(wave, plan, checks, label):
     """装完之后的硬断言：目录、软链接、SHA256 校验、二进制能跑、list 能看到。"""
-    bin_dir = wave.layout.base_dir / "bin" / f"{plan.bin_name}@{plan.version}"
-    link = wave.layout.base_dir / "links" / plan.bin_name
+    bin_dir = wave.layout.package_dir(plan.name, plan.version)
+    link = wave.layout.link_path(plan.bin_name)
 
     ok = True
     ok &= checks.check(f"{label}: 目录 {bin_dir.name} 存在", bin_dir.is_dir(), str(bin_dir))
@@ -1107,7 +1121,7 @@ def verify_installed(wave, plan, checks, label):
 
 def binary_runs(wave, plan, checks, label):
     """二进制至少要能起来；dyld 报错说明路径替换没做对，必须失败。"""
-    link = wave.layout.base_dir / "links" / plan.bin_name
+    link = wave.layout.link_path(plan.bin_name)
     if not link.exists():
         return True
     for extra in ("--version", "-V", "--help"):
@@ -1159,7 +1173,7 @@ def run_transfer_interrupt_case(wave, plan, checks):
         checks.warn(f"{label}: 没看到取消提示", describe_text(result.output))
 
     # 打断后的残留：现状会留下半个 bin/ 目录且被 `wave list` 显示出来，先记录不判定
-    half_dir = wave.layout.base_dir / "bin" / f"{plan.bin_name}@{plan.version}"
+    half_dir = wave.layout.package_dir(plan.name, plan.version)
     listed = wave.run(["list"])
     half_listed = f"{plan.bin_name}@{plan.version}" in listed.stdout
     if half_dir.exists() or half_listed:
@@ -1281,7 +1295,7 @@ def run_skip_ssl_case(wave, plan, checks):
     ok = verify_installed(wave, plan, checks, label)
     wave.run(["uninstall", uninstall_token(plan)])
 
-    bin_dir = wave.layout.base_dir / "bin" / f"{plan.bin_name}@{plan.version}"
+    bin_dir = wave.layout.package_dir(plan.name, plan.version)
     for answer in ("n", "", "yes"):
         shown = "⏎" if answer == "" else answer
         label = f"install {plan.token} --skip-ssl (answer={shown})"
@@ -1482,19 +1496,18 @@ def predict(cmd, argv, installed, links):
 
 def installed_bin_names(wave):
     """bin/ 下真实装着的包名（目录名形如 <bin_name>@<版本号>）。"""
-    bin_dir = wave.layout.base_dir / "bin"
+    shore = wave.layout.base_dir / "Shore"
     names = set()
-    if bin_dir.is_dir():
-        for entry in bin_dir.iterdir():
-            name, sep, version = entry.name.partition("@")
-            if sep and version:
-                names.add(name)
+    if shore.is_dir():
+        for entry in shore.iterdir():
+            if entry.is_dir():
+                names.add(entry.name)
     return names
 
 
 def linked_names(wave):
     """bin/ 下真实存在的不带版本号的链接名。"""
-    links_dir = wave.layout.bin_dir()
+    links_dir = wave.layout.base_dir / "bin"
     names = set()
     if links_dir.is_dir():
         for entry in links_dir.iterdir():
@@ -1573,8 +1586,8 @@ def phase_uninstall_cycle(wave, rng, installed_plans, checks):
         else:
             expect(checks, result, 0, label, must_contain=("Successfully uninstalled",))
 
-        bin_dir = wave.layout.base_dir / "bin" / f"{plan.bin_name}@{plan.version}"
-        link = wave.layout.base_dir / "links" / plan.bin_name
+        bin_dir = wave.layout.package_dir(plan.name, plan.version)
+        link = wave.layout.link_path(plan.bin_name)
         checks.check(f"{label}: 目录已删除", not bin_dir.exists(), str(bin_dir))
         checks.check(f"{label}: 不带版本号的链接已删除", not link.exists(), str(link))
 
@@ -1592,14 +1605,16 @@ def phase_global_invariants(wave, checks):
         else:
             checks.warn(label, f"{detail}（前面已有失败，可能是它留下的）")
 
-    deps_left = [p for p in (wave.layout.base_dir / "deps").glob("*/*") if p.is_dir()]
+    # 依赖也装在 Shore/<依赖名>/<版本>/，所以「包和依赖都被清干净」= Shore 空了
+    deps_left = [p for p in (wave.layout.base_dir / "Shore").glob("*/*") if p.is_dir()]
     verify("依赖被级联清干净", not deps_left, ", ".join(str(p) for p in deps_left[:5]))
 
     downloads = [p for p in wave.layout.partial_dir.glob("*") if p.is_file()]
     verify("下载临时目录没有残留", not downloads,
            ", ".join(p.name for p in downloads[:5]))
 
-    links = list((wave.layout.base_dir / "links").glob("*"))
+    # 不带版本号的链接现在落在 bin/ 里（links/ 已并入），这一条同时覆盖「残留」与「悬空」
+    links = [p for p in (wave.layout.base_dir / "bin").glob("*") if not p.exists()]
     verify("bin/ 里没有残留的悬空链接", not links, ", ".join(p.name for p in links[:5]))
 
     bins = list((wave.layout.base_dir / "bin").glob("*"))
@@ -1617,7 +1632,8 @@ def phase_illegal_and_help(wave, rng, checks):
         result = wave.run([command], timeout=120)
         expect(checks, result, 1, label, must_contain=("Unknown command",))
 
-    cases = [("-h", "usage:"), ("--help", "usage:"), ("-V", "MacWave"), ("--version", "MacWave")]
+    cases = [("-h", "usage:"), ("--help", "usage:"), ("-V", "Summerwave"),
+             ("--version", "Summerwave")]
     for flag, needle in cases[:HELP_VERSION_CASES // 2]:
         label = f"wave {flag}"
         result = wave.run([flag], timeout=120)
@@ -1674,7 +1690,7 @@ def phase_flag_matrix(wave, rng, checks):
     for flag in INFO_FORMAT_FLAGS:
         expect(checks, wave.run(["mirror", flag], timeout=60), 0, f"wave mirror {flag}")
     expect(checks, wave.run(["mirror", "--raw", "--only-set"], timeout=60), 0,
-           "wave mirror --raw --only-set", must_contain=("# MacWave mirror",))
+           "wave mirror --raw --only-set", must_contain=("# Summerwave mirror",))
     for flag in MIRROR_EXTRA_FLAGS:
         expect(checks, wave.run(["mirror", flag], timeout=60), 0, f"wave mirror {flag}")
     expect(checks, wave.run(["mirror", "--json", "--yaml"], timeout=60), 1,
