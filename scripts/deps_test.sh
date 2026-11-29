@@ -93,13 +93,18 @@ for pkg_dir in sorted(pkg_root.iterdir()):
     if not pkg_dir.is_dir() or pkg_dir.name.startswith("test"):
         continue
 
-    bin_name = pkg_dir.name
+    # 纯依赖目录（kind: deps，没有 bin_name）不是软件包，装不上也不该进池子
+    common_file = pkg_dir / f"_{pkg_dir.name}@common"
+    if not common_file.is_file():
+        continue
+    common_text = common_file.read_text(errors="ignore")
+    match = re.search(r'bin_name:\s*"([^"]+)"', common_text)
+    if not match or re.search(r'^kind:\s*"deps"', common_text, re.M):
+        continue
+    bin_name = match.group(1)
     versions = []
     for entry in pkg_dir.iterdir():
         if entry.name.endswith("@common"):
-            match = re.search(r'bin_name:\s*"([^"]+)"', entry.read_text(errors="ignore"))
-            if match:
-                bin_name = match.group(1)
             continue
         if "@" not in entry.name:
             continue
@@ -170,8 +175,9 @@ run_case() {
     local PKG="$1"
     local BIN_NAME="$2"
     local VERSION="${PKG##*@}"
-    local ARTIFACT_DIR="$PAYLOAD_DIR/$BIN_NAME/$VERSION"
-    local ARTIFACT_LINK="$BIN_DIR/$BIN_NAME@$VERSION"
+    # 0.1.0 的布局：包在 Shore/<包名>/<版本>/，bin/ 下只有不带版本号的链接
+    local ARTIFACT_DIR="$PAYLOAD_DIR/${PKG%%@*}/$VERSION"
+    local ARTIFACT_LINK="$BIN_DIR/$BIN_NAME"
     local LOG_FILE
     local INSTALL_RC=0
     local MARKERS
@@ -243,19 +249,25 @@ run_case() {
         FAILED=$((FAILED + 1))
     fi
 
-    # 4. 引用计数标记必须写出来
-    MARKERS=$(find "$DEPS_DIR" -name '.depped_*' 2>/dev/null | wc -l | tr -d ' ')
-    if [[ "$MARKERS" -eq 0 ]]; then
-        echo -e "${RED_BOLD}🌊 FAIL: no .depped_* marker was written${RESET}"
-        FAILED=$((FAILED + 1))
+    # 4. 依赖关系要落到收据上（4.x 的 .depped_* 标记已随旧布局删除：
+    #    现在写的是 <安装目录>/_DEPS 与 Note 里的 deps 字段）
+    if [[ -s "$ARTIFACT_DIR/_DEPS" ]]; then
+        echo "🌊 _DEPS: $(tr '\n' ' ' < "$ARTIFACT_DIR/_DEPS")"
     else
-        echo "🌊 Found $MARKERS marker(s)"
+        echo -e "${RED_BOLD}🌊 FAIL: no _DEPS receipt was written${RESET}"
+        FAILED=$((FAILED + 1))
+    fi
+    if [[ -f "$ARTIFACT_DIR/Note" ]] && grep -q '"deps"' "$ARTIFACT_DIR/Note"; then
+        echo "🌊 Note records the deps"
+    else
+        echo -e "${RED_BOLD}🌊 FAIL: Note does not record deps${RESET}"
+        FAILED=$((FAILED + 1))
     fi
 
     # 5. 失败时先把证据留下来（卸载会把依赖树清空，之后就什么都看不到了）
     if [[ "$FAILED" -gt "$before" ]]; then
         echo -e "${YELLOW}🌊 诊断：$PKG 的依赖树里的库文件（含软链接指向）${RESET}"
-        find "$DEPS_DIR" -maxdepth 4 -name '*.dylib' -exec ls -la {} \; 2>/dev/null | sed 's/^/   /' | head -30
+        find "$PAYLOAD_DIR" -maxdepth 5 -name '*.dylib' -exec ls -la {} \; 2>/dev/null | sed 's/^/   /' | head -30
     fi
 
     # 6. 卸载，整条依赖链应被级联清理
@@ -267,10 +279,11 @@ run_case() {
         FAILED=$((FAILED + 1))
     fi
 
-    REMAINING=$(find "$DEPS_DIR" -mindepth 2 -maxdepth 2 -type d 2>/dev/null | wc -l | tr -d ' ')
+    # 依赖也装在 Shore/<依赖名>/<版本>/，所以「级联清干净」= Shore 下没有剩目录
+    REMAINING=$(find "$PAYLOAD_DIR" -mindepth 2 -maxdepth 2 -type d 2>/dev/null | wc -l | tr -d ' ')
     if [[ "$REMAINING" -ne 0 ]]; then
         echo -e "${RED_BOLD}🌊 FAIL: $REMAINING dependency dir(s) left behind${RESET}"
-        find "$DEPS_DIR" -mindepth 2 -maxdepth 2 -type d
+        find "$PAYLOAD_DIR" -mindepth 2 -maxdepth 2 -type d
         FAILED=$((FAILED + 1))
     fi
 
