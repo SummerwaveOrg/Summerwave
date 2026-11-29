@@ -204,6 +204,31 @@ ok_contains "$out" "--skip-probe" "英文帮助里列出了 --skip-probe"
 out=$(/bin/bash "$INSTALL_SH" --help --zh 2>&1)
 ok_contains "$out" "--skip-probe" "中文帮助里列出了 --skip-probe"
 
+# -------------------- 5. sync_tree 往安装根写文件必须提权 --------------------
+#
+# 首次真机安装死在 `cp: /opt/macwave/cli/commands.py: Permission denied`：
+# 安装根是提权建的（root 所有，755），而 sync_tree 里的 mkdir/cp 走的是普通
+# 身份 —— 前面建目录那几步用了 run_cmd，落文件的这几步却漏了。
+# 这里把函数体抠出来，要求每一处往安装根落文件的动作都带提权。
+
+echo
+echo "========== sync_tree 的写入 =========="
+
+SYNC_BODY=$(sed -n '/^sync_tree()/,/^}$/p' "$INSTALL_SH")
+if [[ -z "$SYNC_BODY" ]]; then
+    fail "没能从 install.sh 里抠出 sync_tree"
+else
+    naked=$(printf '%s\n' "$SYNC_BODY" \
+        | grep -E '(^|[^_[:alnum:]%$])(cp|mv|mkdir -p)[[:space:]]' \
+        | grep -v '#' \
+        | grep -v 'as_privileged\|run_cmd' || true)
+    if [[ -z "$naked" ]]; then
+        pass "sync_tree 的 mkdir/cp/mv 全部经过提权"
+    else
+        fail "sync_tree 里有未提权的写入：$(printf '%s' "$naked" | tr -s ' ' | head -3 | tr '\n' '|')"
+    fi
+fi
+
 echo
 echo "=========================================="
 echo -e "🌊 Passed: $PASSED"

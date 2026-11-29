@@ -1608,21 +1608,42 @@ sync_tree() {
             continue
         fi
 
-        mkdir -p "$(dirname -- "$destination")"
-        if [[ -n "$CORE_TREE" && -f "$CORE_TREE/$path" ]]; then
-            # 整包那条路上不打 90 行「Downloading x」—— 没有信息量，只是噪音。
-            cp "$CORE_TREE/$path" "$destination"
-        else
-            mw_say "🌊 Downloading $path..." "🌊 正在下载 ${path}……"
-            if ! mw_download "$url" "$destination" 60; then
-            echo -e "${RED_BOLD}🌊 Error: cannot download $path.${RESET}" >&2
-            echo -e "${RED_BOLD}🌊   $(mw_redact "$url")${RESET}" >&2
-            echo -e "${RED_BOLD}🌊 If every file fails like this, the mirror has not synced $MACWAVE_VERSION yet.${RESET}" >&2
-            echo -e "${RED_BOLD}🌊 Run scripts/mirror-sync/mirror-sync.sh on the mirror (see docs/MIRROR-SETUP.md).${RESET}" >&2
+        # 安装根是提权建的（属 root），所以建目录、落文件都必须走 as_privileged。
+        # 下载先写用户可写的临时文件再 mv 就位 —— curl 没法直接往 root 目录写。
+        if ! as_privileged mkdir -p "$(dirname -- "$destination")"; then
+            echo -e "${RED_BOLD}🌊 Error: cannot create $path in the install directory.${RESET}" >&2
+            echo -e "${RED_BOLD}🌊 错误：无法在安装目录里创建 ${path}。${RESET}" >&2
             install_failure_notice 1
             exit 1
         fi
-
+        if [[ -n "$CORE_TREE" && -f "$CORE_TREE/$path" ]]; then
+            # 整包那条路上不打 90 行「Downloading x」—— 没有信息量，只是噪音。
+            if ! as_privileged cp "$CORE_TREE/$path" "$destination"; then
+                echo -e "${RED_BOLD}🌊 Error: cannot write $path (from the core archive).${RESET}" >&2
+                echo -e "${RED_BOLD}🌊 错误：无法写入 ${path}（来自整包）。${RESET}" >&2
+                install_failure_notice 1
+                exit 1
+            fi
+        else
+            mw_say "🌊 Downloading $path..." "🌊 正在下载 ${path}……"
+            local tmp_dl=""
+            tmp_dl="$(mw_mktemp summerwave-dl)" || tmp_dl=""
+            if [[ -z "$tmp_dl" ]] || ! mw_download "$url" "$tmp_dl" 60; then
+                [[ -n "$tmp_dl" ]] && rm -f "$tmp_dl"
+                echo -e "${RED_BOLD}🌊 Error: cannot download $path.${RESET}" >&2
+                echo -e "${RED_BOLD}🌊   $(mw_redact "$url")${RESET}" >&2
+                echo -e "${RED_BOLD}🌊 If every file fails like this, the mirror has not synced $MACWAVE_VERSION yet.${RESET}" >&2
+                echo -e "${RED_BOLD}🌊 Run scripts/mirror-sync/mirror-sync.sh on the mirror (see docs/MIRROR-SETUP.md).${RESET}" >&2
+                install_failure_notice 1
+                exit 1
+            fi
+            if ! as_privileged mv -f "$tmp_dl" "$destination"; then
+                rm -f "$tmp_dl"
+                echo -e "${RED_BOLD}🌊 Error: cannot write $path into the install directory.${RESET}" >&2
+                echo -e "${RED_BOLD}🌊 错误：无法把 ${path} 写进安装目录。${RESET}" >&2
+                install_failure_notice 1
+                exit 1
+            fi
         fi
 
         if [[ "$expect_sha" != "-" ]]; then
