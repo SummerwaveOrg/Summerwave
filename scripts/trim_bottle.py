@@ -14,8 +14,6 @@ import argparse
 import bz2
 import hashlib
 import io
-import shutil
-import sys
 import tarfile
 from pathlib import Path
 
