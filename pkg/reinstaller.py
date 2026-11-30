@@ -25,8 +25,22 @@ def _strip_all_flag(flag_words):
     return " ".join(word for word in flag_words.split() if word not in ("-a", "--all"))
 
 
+def _is_dependency(name, version):
+    """这一份已装的东西是依赖还是软件包？
+
+    0.1.0 起两者布局同构，唯一能区分的就是收据 Note 里的 requested：
+    用户敲 `wave install gettext` 装的是包，被 jq 带进来的是依赖。
+    没有 Note（老安装）当软件包处理 —— 那是以前唯一存在的东西。
+    """
+    from configpaths import dep_dir
+    import receipt
+
+    note = receipt.read_note(dep_dir(name, version))
+    return bool(note) and note.get("requested") is False
+
+
 def _resolve_targets(specs):
-    """spec 列表 -> [(包名, 版本)]。版本缺省取已装的最新那个。
+    """spec 列表 -> [(包名, 版本, 是否依赖)]。版本缺省取已装的最新那个。
 
     两类问题分别报错，因为下一步动作完全不同：
       根本没装        -> 该用 wave install
@@ -48,13 +62,13 @@ def _resolve_targets(specs):
 
         if version:
             if version in installed:
-                targets.append((name, version))
+                targets.append((name, version, _is_dependency(name, version)))
             else:
                 wrong_version.append((name, version, installed))
             continue
 
         # find_installed_versions 降序，第一个就是最新的
-        targets.append((name, installed[0]))
+        targets.append((name, installed[0], _is_dependency(name, installed[0])))
 
     if never_installed:
         print(f"🌊 Error: not installed, so there is nothing to reinstall: "
@@ -70,6 +84,46 @@ def _resolve_targets(specs):
         sys.exit(1)
 
     return targets
+
+
+def _reinstall_dependency(name, version, passthrough):
+    """重装一份依赖：删掉目录，再让依赖安装器重新拉一遍。
+
+    不能走软件包那条路 —— 依赖的 `_@common` 里只有 `dep_name`、没有 `bin_name`，
+    pkginstaller 会在「读包元数据」那一步报 the expected field is missing。
+
+    两个细节：
+      * `.depped_*`（谁依赖了我）随目录一起消失，所以先记下来、装完补回去 ——
+        丢了标记，`wave uninstall` 就不知道该不该顺带清掉这个依赖；
+      * 删目录是必要的，不删的话 ensure_dependency 会看到「已安装」直接跳过，
+        而 reinstall 的全部意义就是「同一个版本、重来一遍」（产物换了字节但
+        版本号没变，是最常见的那次）。
+    """
+    import shutil
+
+    from configpaths import dep_dir
+    from depsinstaller import ensure_dependency
+    from pkginstaller import detect_arch, handle_download_args
+    import silent
+
+    target = dep_dir(name, version)
+    markers = []
+    if target.is_dir():
+        markers = sorted(p.name for p in target.iterdir() if p.name.startswith(".depped_"))
+        shutil.rmtree(target)
+
+    config = handle_download_args("wave install placeholder " + passthrough)
+    ensure_dependency(f"{name}@{version}", detect_arch(), config, passthrough,
+                      ("dep", name, version))
+
+    restored = 0
+    for marker in markers:
+        path = target / marker
+        if not path.exists():
+            path.touch()
+            restored += 1
+    if restored:
+        silent.say(f"🌊 Restored {restored} dependency marker(s) on {name}@{version}.")
 
 
 def handle_reinstall(input_string):
@@ -113,12 +167,15 @@ def handle_reinstall(input_string):
     done = []
     failed = []
 
-    for index, (name, version) in enumerate(targets, 1):
+    for index, (name, version, is_dependency) in enumerate(targets, 1):
         label = f"{name}@{version}"
         if total > 1:
             print(f"🌊 [{index}/{total}] {label}")
         try:
-            _install_single(f"wave install {label} {passthrough}".strip())
+            if is_dependency:
+                _reinstall_dependency(name, version, passthrough)
+            else:
+                _install_single(f"wave install {label} {passthrough}".strip())
             done.append(label)
         except SystemExit as exit_error:
             if exit_error.code in (None, 0):

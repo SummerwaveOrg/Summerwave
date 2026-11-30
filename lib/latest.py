@@ -130,13 +130,34 @@ def linked_version(bin_name):
     return version if name == bin_name and version else None
 
 
-def installed_bin_names():
+def installed_bin_names(only_requested=True):
+    """装过的名字（`Shore/` 下每个有版本目录的名字）。
+
+    only_requested（默认）只返回**用户显式装过**的，跳过被带进来的依赖。
+    0.1.0 起包与依赖在布局上同构（`Shore/<名>/<版本>/`），两者的区别只剩
+    收据 Note 里的 `requested` 字段。不过滤的后果是：`wave upgrade --all`
+    会把 gettext / libcxx / zlib 当成软件包去升级，而它们根本不在包索引里 ——
+    表现是一串「no package named 'icu'」，用户以为索引坏了。
+
+    没有 Note 的版本目录（老安装、手工改过）按「用户装的」保留：宁可多试一次，
+    也不要让人装好的东西从 `--all` 的视野里凭空消失。
+    """
+    import receipt
+
     if not PAYLOAD.is_dir():
         return []
     names = set()
     for entry in PAYLOAD.iterdir():
-        if entry.is_dir() and any(child.is_dir() for child in entry.iterdir()):
-            names.add(entry.name)
+        if not entry.is_dir():
+            continue
+        versions = [child for child in entry.iterdir() if child.is_dir()]
+        if not versions:
+            continue
+        if only_requested:
+            notes = [receipt.read_note(version) for version in versions]
+            if all(note is not None and note.get("requested") is False for note in notes):
+                continue
+        names.add(entry.name)
     return sorted(names)
 
 
