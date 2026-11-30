@@ -123,8 +123,14 @@ fi
 echo
 echo "========== 3. 永远从自己的存储取（url 字段只是上游线索，不参与安装） =========="
 
-if PYTHONPATH="$PY_PATHS" python3 - << 'PY'
+if PYTHONPATH="$PY_PATHS" HOST_OS="$(host_os)" python3 - << 'PY'
+import os
+
 import domains
+
+# 产物标签的 os 一侧来自平台，断言跟着本机走：这几条测的是命名规则，
+# 不是「macOS 的规则」。
+TAG_OS = os.environ["HOST_OS"]
 
 ok = True
 
@@ -142,34 +148,34 @@ payload = domains.resolve_payload(
     "bottle", "jq", "1.7.1", "arm64",
     upstream_filename="jq-macos-arm64")
 check("transport", payload["transport"], "https")
-check("文件名带平台标签", payload["filename"], "jq@1.7.1.macos-arm64")
+check("文件名带平台标签", payload["filename"], f"jq@1.7.1.{TAG_OS}-arm64")
 check("地址形状", payload["url"],
-      "https://github.com/SummerwaveOrg/Bottle/releases/download/jq/jq%401.7.1.macos-arm64")
+      f"https://github.com/SummerwaveOrg/Bottle/releases/download/jq/jq%401.7.1.{TAG_OS}-arm64")
 check("不出现上游主机", "github.com/jqlang" in payload["url"], False)
 
 # 3.2 两个架构不撞名（arm64 / amd64 是同名同版本的两条索引记录）
 amd = domains.resolve_payload("bottle", "jq", "1.7.1", "amd64",
                               upstream_filename="jq-macos-arm64")
-check("amd64 文件名", amd["filename"], "jq@1.7.1.macos-amd64")
+check("amd64 文件名", amd["filename"], f"jq@1.7.1.{TAG_OS}-amd64")
 check("两架构不同名", amd["filename"] != payload["filename"], True)
 
 # 3.3 归档一律 .tar.bz2：重打包（scripts/prepare_bottle.py）只出 bz2，
 # 上游是 zip 还是 xz 都不影响落盘名 —— 沿用上游后缀会拼出镜像里没有的文件。
 payload = domains.resolve_payload("bottle", "jq", "1.7.1", "arm64",
                                   upstream_filename="jq-1.7.1.zip")
-check("zip 上游也落成 bz2", payload["filename"], "jq@1.7.1.macos-arm64.tar.bz2")
+check("zip 上游也落成 bz2", payload["filename"], f"jq@1.7.1.{TAG_OS}-arm64.tar.bz2")
 
 # 3.4 上游 .tar.xz 不能被当成别的后缀漏过去
 payload = domains.resolve_payload("deps", "libidn2", "2.3.7", "arm64",
                                   upstream_filename="libidn2-darwin.tar.xz")
-check("xz 上游也落成 bz2", payload["filename"], "libidn2@2.3.7.macos-arm64.tar.bz2")
+check("xz 上游也落成 bz2", payload["filename"], f"libidn2@2.3.7.{TAG_OS}-arm64.tar.bz2")
 check("依赖专用仓库", payload["url"].split("/releases")[0],
       "https://github.com/SummerwaveOrg/Bottle")
 
 # 3.5 裸可执行文件没有扩展名，合法
 payload = domains.resolve_payload("bottle", "choma", "1.0", "amd64",
                                   upstream_filename="ChOma")
-check("裸二进制", payload["filename"], "choma@1.0.macos-amd64")
+check("裸二进制", payload["filename"], f"choma@1.0.{TAG_OS}-amd64")
 
 # 3.6 --install-from-source 已彻底删除：下层不再收 from_source 参数
 try:
@@ -184,7 +190,7 @@ check("resolve_payload 只收 5 个参数",
 # 3.7 重建版（-1 后缀）同样落成 bz2
 payload = domains.resolve_payload("bottle", "jq", "1.7.1-1", "arm64",
                                   upstream_filename="jq.tar.gz")
-check("重建版后缀", payload["filename"], "jq@1.7.1-1.macos-arm64.tar.bz2")
+check("重建版后缀", payload["filename"], f"jq@1.7.1-1.{TAG_OS}-arm64.tar.bz2")
 
 raise SystemExit(0 if ok else 1)
 PY

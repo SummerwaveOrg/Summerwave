@@ -21,6 +21,9 @@
 COMPONENT_REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 COMPONENT_FILE="$COMPONENT_REPO/scripts/components.txt"
 
+# shellcheck source=./testlib.sh
+source "$COMPONENT_REPO/scripts/testlib.sh"
+
 # 逐行输出组件名：去掉注释与空行，保持文件里的顺序。
 # 注意用 sed 而不是 tr -d '[:space:]' —— tr 会把换行一起删掉，三条并成一条
 # `libpkgsurfboard`，而且这种错误在 `for` 循环里表现成「一个不存在的目录」。
@@ -72,19 +75,10 @@ export MACWAVE_COMPONENT_PATHS MACWAVE_COMPONENT_NAMES
 #   # 之后用 $SANDBOX_BASE / $SANDBOX_STATE_FILE
 #
 # 组件是**拷**进去的，不是软链：这些测试会往树里写文件，软链会把改动写回仓库。
-# 测试根下的安装根。**规则只有一份**：configpaths.load_base_dir() 按平台决定
-# （macOS /opt/macwave，Linux /home/linuxwave/.linuxwave）。测试以前在整个文件树里
-# 写死 <root>/opt/macwave —— Linux 上状态文件就落到 configpaths 不认的地方，于是
-# 每个走 wave CLI 的测试都撞上「shallow clone」闸门（一次红 13 个脚本）。
+# 测试根下的安装根。规则只有一份，在 scripts/testlib.sh —— 这里只留一个沿用
+# 已久的名字，免得二十多个测试一起改名。
 sandbox_base_dir() {
-    # 必须从仓库根执行 python：`config/` 没有 __init__.py（是命名空间包），
-    # 出现在 PYTHONPATH 里也不够可靠 —— 测试沙箱的 cwd 一旦不在仓库里，
-    # `import config` 就直接 ModuleNotFoundError。cwd 钉在仓库根就没这个问题。
-    (
-        cd "$COMPONENT_REPO" || exit 1
-        MACWAVE_TEST="$1" PYTHONPATH="$(component_paths)" \
-            python3 -c 'from config.configpaths import load_base_dir; print(load_base_dir())'
-    )
+    test_base_dir "$1"
 }
 
 sandbox_install_tree() {

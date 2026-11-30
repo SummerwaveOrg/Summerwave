@@ -39,7 +39,7 @@ WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 
 ROOT="$WORK/root"
-BASE="$ROOT/opt/macwave"
+BASE="$(sandbox_base_dir "$ROOT")"
 mkdir -p "$BASE/var"
 copy_components "$BASE/" >/dev/null
 # 状态文件必须先在：缺了它 configpaths 会判定「未安装」，而源码目录是 git 检出，

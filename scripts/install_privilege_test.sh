@@ -3,7 +3,7 @@
 # install_privilege_test.sh
 # `install.sh` 什么时候需要提权：按**写权限**判断，不按「是不是在家目录下」。
 #
-# 安装根写死成 /opt/macwave 之后，这条判断只剩一种形状：目标树写不了就提权。
+# 安装根按平台写死之后，这条判断只剩一种形状：目标树写不了就提权。
 # 用户级安装、自定义目录、SIP/SSV 这几套分支都已经删掉 —— 它们存在的理由是
 # 「可能装到别处」，而现在没有别处。
 #
@@ -28,6 +28,9 @@ RESET='\033[0m'
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(dirname "$SCRIPT_DIR")"
 INSTALL_SH="$REPO_DIR/lib/install.sh"
+
+# shellcheck source=./testlib.sh
+source "$SCRIPT_DIR/testlib.sh"
 
 FAILED=0
 PASSED=0
@@ -86,10 +89,10 @@ else
 fi
 # 安装根按平台写死：macOS 是 /opt/macwave，Linux 是 /home/linuxwave/.linuxwave。
 # 断言不能写死其中一个 —— 那等于把「Linux 上这个测试必然红」钉进去。
-if [[ "$out" == *"$(sandbox_base_dir "$ROOT")"* ]]; then
+if [[ "$out" == *"$(test_base_dir "$ROOT")"* ]]; then
     pass "安装根是写死的那个位置（测试根映射后）"
 else
-    fail "安装根不是 /opt/macwave：$out"
+    fail "安装根不是写死的那个位置（$(test_base_dir "$ROOT")）：$out"
 fi
 
 # -------------------- 2. 目标写不了：要提权 --------------------
@@ -97,16 +100,18 @@ fi
 ROOT=$(new_root unwritable)
 # 只把目标所在的那一层设成只读：测试根本身必须可写，否则 install.sh 连
 # 「把 HOME 搬进测试根」都做不到（那是 MACWAVE_TEST 的准备工作，与提权无关）。
-mkdir -p "$ROOT/opt"
-RO_DIRS+=("$ROOT/opt")
-chmod 555 "$ROOT/opt"
+# 只读的是「安装根的上一层」：macOS 是 <root>/opt，Linux 是 <root>/home/linuxwave。
+TARGET_PARENT="$(dirname "$(test_base_dir "$ROOT")")"
+mkdir -p "$TARGET_PARENT"
+RO_DIRS+=("$TARGET_PARENT")
+chmod 555 "$TARGET_PARENT"
 out=$(dry_run "$ROOT")
 if needs_admin "$out"; then
     pass "只读的目标树要求提权"
 else
     fail "只读的目标树没有被判定为需要提权：$out"
 fi
-chmod 755 "$ROOT/opt"
+chmod 755 "$TARGET_PARENT"
 
 # -------------------- 3. 写探针本身 --------------------
 #

@@ -75,7 +75,7 @@ trap cleanup EXIT
 
 HOME_DIR="$WORK/home"
 TEST_ROOT="$WORK/root"
-BASE="$TEST_ROOT/opt/macwave"
+BASE="$(sandbox_base_dir "$TEST_ROOT")"
 mkdir -p "$HOME_DIR" "$BASE/var"
 copy_components "$BASE"
 printf "MACWAVE_VERSION='4.1.0'\n" > "$BASE/var/config.sh"

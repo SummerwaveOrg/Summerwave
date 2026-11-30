@@ -144,7 +144,7 @@ trap cleanup EXIT
 
 ROOT="$WORK/root"
 # 安装根写死成 /opt/macwave；MACWAVE_TEST 把它映射进这个测试根。
-BASE="$ROOT/opt/macwave"
+BASE="$(sandbox_base_dir "$ROOT")"
 mkdir -p "$BASE/bin" "$BASE/Shore" "$BASE/var"
 printf "MACWAVE_VERSION='3.1.0'\n" > "$BASE/var/config.sh"
 

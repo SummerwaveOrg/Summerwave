@@ -241,7 +241,10 @@ def plan_payloads(infosource, os_name):
 
                 suffix = domains.payload_suffix(match.group(1))
                 old = f"{name}@{version}.{arch}{suffix}"
-                new = domains.payload_filename(name, version, arch, match.group(1))
+                # os 必须显式传下去：payload_filename 默认取**本机**平台，
+                # 在 Linux 上跑一次就为 mac 的仓库造出 linux-* 的名字。
+                new = domains.payload_filename(name, version, arch, match.group(1),
+                                               os_name=os_name)
                 if old == new:
                     continue
                 plan.append((kind, name, old, new))

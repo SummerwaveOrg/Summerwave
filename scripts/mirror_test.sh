@@ -54,7 +54,7 @@ run_mirror_api() {
 source "$SCRIPT_DIR/components.sh"
 MIRROR_TEST_ROOT="$(mktemp -d)"
 trap 'rm -rf "$MIRROR_TEST_ROOT"' EXIT
-MIRROR_TREE="$MIRROR_TEST_ROOT/opt/macwave"
+MIRROR_TREE="$(sandbox_base_dir "$MIRROR_TEST_ROOT")"
 copy_components "$MIRROR_TREE"
 mkdir -p "$MIRROR_TREE/var"
 printf "MACWAVE_VERSION='4.99.0'\n" > "$MIRROR_TREE/var/config.sh"

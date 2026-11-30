@@ -50,9 +50,9 @@ trap 'rm -rf "$WORK"' EXIT
 TEST_ROOT="$WORK/root"
 HOME_DIR="$WORK/home"
 
-# 安装根写死成 /opt/macwave，MACWAVE_TEST 把它映射进测试根。
+# 安装根按平台写死，MACWAVE_TEST 把它映射进测试根：问客户端要，不自己拼。
 export MACWAVE_TEST="$TEST_ROOT"
-BASE="$TEST_ROOT/opt/macwave"
+BASE="$(sandbox_base_dir "$TEST_ROOT")"
 mkdir -p "$HOME_DIR" "$BASE/var"
 copy_components "$BASE/"
 printf "MACWAVE_VERSION='4.3.0'\n" > "$BASE/var/config.sh"

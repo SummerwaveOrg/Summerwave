@@ -58,7 +58,7 @@ trap cleanup EXIT
 
 MIRROR="$WORK/mirror"
 ROOT="$WORK/root"
-BASE="$ROOT/opt/macwave"
+BASE="$(sandbox_base_dir "$ROOT")"
 
 echo "========== 0. 本地镜像：三个包，其中 one 有两个版本 =========="
 mkdir -p "$MIRROR/infosource" "$MIRROR/bottle" "$BASE/var"

@@ -72,7 +72,7 @@ mk libcxx    17.0.6 false
 mk legacy    0.1.0  none      # 老安装：没有 Note
 
 run() {
-    ( cd "$REPO_DIR" && MACWAVE_TEST="$WORK/root" python3 - "$@" <<'PY'
+    ( cd "$REPO_DIR" && MACWAVE_TEST="$WORK/root" python3 - <<'PY'
 import pathlib, sys
 repo = pathlib.Path.cwd()
 for part in ("scripts", "config", "lib", "net", "pkg", "surfboard", "cli"):

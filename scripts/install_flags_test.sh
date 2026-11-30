@@ -533,10 +533,15 @@ else
     fail "试运行没有提到把 shell 改成 nologin（rc=${RC}）：$(printf '%s' "$OUT" | head -3)"
 fi
 
-if has "$OUT" "1001" && has "$OUT" "999"; then
-    pass "老账户（UID 1001）：试运行里说明会迁到系统号段（999）"
+# 具体迁到哪个号不能写死：linux_id_taken 除了问 getent，还会扫真实的
+# /etc/passwd 与 /etc/group（那是「本机真的有没有人占这个号」的唯一真相），
+# 于是 Linux runner 上 999 往往已经被占了，选中的是别的号。这里只断言
+# 「从 1001 迁出去，落进系统号段（<1000）」。
+NEW_ID=$(printf '%s' "$OUT" | sed -n 's/.*into the system range (UID \([0-9]*\)).*/\1/p' | head -n 1)
+if has "$OUT" "1001" && [[ -n "$NEW_ID" && "$NEW_ID" -lt 1000 && "$NEW_ID" != "1001" ]]; then
+    pass "老账户（UID 1001）：试运行里说明会迁到系统号段（1001 → ${NEW_ID}）"
 else
-    fail "试运行没有提到号段迁移（1001 → 999）"
+    fail "试运行没有提到号段迁移（1001 → 系统号段），实际：${NEW_ID:-（没找到）}"
 fi
 
 echo

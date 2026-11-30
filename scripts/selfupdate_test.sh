@@ -49,7 +49,7 @@ fi
 SU_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/selfupdate_test.XXXXXX")"
 export MACWAVE_TEST="$SU_ROOT"
 
-SANDBOX_BASE="$SU_ROOT/opt/macwave"
+SANDBOX_BASE="$(sandbox_base_dir "$SU_ROOT")"
 mkdir -p "$SANDBOX_BASE" "$SANDBOX_BASE/var"
 
 for component in $(components) man info Keys; do

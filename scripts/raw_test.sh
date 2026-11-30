@@ -73,7 +73,7 @@ MIRROR="$WORK/mirror"
 
 # 安装根写死成 /opt/macwave：MACWAVE_TEST 把它映射进测试根，组件拷进那棵树。
 export MACWAVE_TEST="$TEST_ROOT"
-BASE="$TEST_ROOT/opt/macwave"
+BASE="$(sandbox_base_dir "$TEST_ROOT")"
 mkdir -p "$HOME_DIR" "$BASE/var"
 copy_components "$BASE"
 printf "MACWAVE_VERSION='4.4.0'\n" > "$BASE/var/config.sh"
