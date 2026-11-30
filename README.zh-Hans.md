@@ -5,7 +5,7 @@
 
 ## 🌊 Summerwave
 
-面向 macOS 软件开发者的包管理器。
+面向 macOS 与 Linux 软件开发者的包管理器。
 
 [English](./README.md) · **简体中文**
 
@@ -32,7 +32,7 @@ macOS 12.7.6（Intel）上端到端实测通过——也就是说 12 技术上�
 
 ## 🌊 最新版本
 
-0.1.0，发布于 2026-11-28
+0.1.3，发布于 2026-11-29
 
 ## 🌊 关于Summerwave
 
@@ -72,9 +72,9 @@ curl -fsSL https://github.com/SummerwaveOrg/Summerwave/releases/latest/download/
 > `Argument list too long` 失败 —— 而且**只在 Linux 上失败**，macOS 不受影响。
 > 先下载还有个好处：`curl` 失败时 `&&` 会立刻停住，不会执行半份脚本。
 
-安装器一律装到 `/opt/macwave` —— 这个位置是写死的，没有别的选项。它会先告诉你、只问一次 —— 答 `n` 就干净退出，磁盘上什么都没改。
+安装位置按平台写死 —— macOS 是 `/opt/macwave`，Linux 是 `/home/linuxwave/.linuxwave` —— 没有别的选项。它会先告诉你、只问一次 —— 答 `n` 就干净退出，磁盘上什么都没改。
 
-`--zh` 与 `--en` 强制指定输出语言；不给的话安装器按 `LC_ALL` / `LANG` 与 macOS 的系统首选语言自己判断，中文机器上默认就是中文。`--ci` 什么都不问，装的位置与平时一样是 `/opt/macwave`（因此需要免密 sudo 或以 root 运行）。
+`--zh` 与 `--en` 强制指定输出语言；不给的话安装器按 `LC_ALL` / `LANG` 与 macOS 的系统首选语言自己判断，中文机器上默认就是中文。`--ci` 什么都不问，装的位置与平时一样（因此需要免密 sudo 或以 root 运行）。
 `--dry-run` 完整走一遍安装流程、打印每一步会做什么，但不下载、不索取密码、
 不写入任何内容。
 其余选项见 `install.sh --help`。
@@ -147,7 +147,7 @@ curl -fsSL https://github.com/SummerwaveOrg/Summerwave/releases/latest/download/
 /bin/bash install.sh --ci
 ```
 
-`--ci`（也可写 `--CI`）不确认也不提问，直接装到 `/opt/macwave`，所以需要免密 sudo
+`--ci`（也可写 `--CI`）不确认也不提问，直接装到平台固定位置，所以需要免密 sudo
 或以 root 运行。完整参数列表可运行 `install.sh --help` 查看。
 
 > **注意参数的写法。** `bash -c "$(curl …)"` 那种形式里，`-c` 之后的第一个参数会变成

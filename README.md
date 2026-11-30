@@ -5,7 +5,7 @@
 
 ## 🌊 Summerwave
 
-A package manager for macOS software developers.
+A package manager for macOS and Linux software developers.
 
 **English** · [简体中文](./README.zh-Hans.md)
 
@@ -31,7 +31,7 @@ that is what we promise. Individual packages may declare their own minimum;
 
 ## 🌊 Latest Version
 
-0.1.0, released 2026-11-28
+0.1.3, released 2026-11-29
 
 ## 🌊 About Summerwave 
 
@@ -72,9 +72,10 @@ curl -fsSL https://github.com/SummerwaveOrg/Summerwave/releases/latest/download/
 > with `Argument list too long` — **on Linux only**, macOS is unaffected. Downloading
 > first also means a failed `curl` stops at `&&` instead of running half a script.
 
-The installer always goes to `/opt/macwave` — that location is fixed, there is no
-option to change it. It says so before it touches anything: it asks once, and
-answering `n` leaves the disk exactly as it was.
+The install location is fixed per platform — `/opt/macwave` on macOS,
+`/home/linuxwave/.linuxwave` on Linux — and there is no option to change it. It says
+so before it touches anything: it asks once, and answering `n` leaves the disk
+exactly as it was.
 
 `--zh` and `--en` force the installer's language; without them it follows
 `LC_ALL` / `LANG` and the macOS preferred language, so a Chinese machine is
