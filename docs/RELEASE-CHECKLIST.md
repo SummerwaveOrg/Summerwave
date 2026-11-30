@@ -147,6 +147,37 @@ git merge --no-ff 4.1 -m "Merge 4.1 into main"
 
 通过 API 操作时同理：提交的 `parents` 必须同时包含 main 与分支的头。
 
+### 第 3.5 步：发布前把 `main` 快进到版本分支
+
+**每次发版前都要做，不是一次性动作。** 发版那一刻，`main` 与版本分支必须指向
+**同一个提交**；`main` 落后就意味着「tag 打的代码」和「别人 clone 到的代码」不是一份。
+
+```bash
+git switch main
+git merge --ff-only <版本分支>     # 只接受快进
+git push origin main
+```
+
+为什么必须是 `--ff-only`：分叉说明有人往 `main` 直接提交过，这时候「快进」是假象，
+真要做的是把两边差异看清楚（见第四节第 1 条：不要对 `main` 用 `force`）。
+快进失败就先查 `git log --oneline --graph main...<版本分支>`，别硬来。
+
+**发布前自检一行**（两个缩写相同才算对齐）：
+
+```bash
+git rev-parse --short main origin/main <版本分支>
+```
+
+**漏了会怎样**：tag 指向的是版本分支的头，`main` 停在旧提交上 —— 于是
+
+- `install.sh` 与发布资产是从 tag 构建的，内容正确；
+- 但 `main` 上的 `docs/`、测试、CI 配置是旧的，用 `main` 复现问题会看到「已经修好的 bug」；
+- 官网的版本闸门（`Pages` 的 `version-check.yml`）对照的是**最新 release tag**，
+  它绿不代表 `main` 是新的 —— 两个绿灯不是同一件事。
+
+`1.0` 分支的现状尤其要注意：`main` 仍是导入态，日常开发都在 `1.0`。所以这一条
+在 0.1.x 期间是**每次发版都真的会忘**的那种，写在这里就是为了不用记。
+
 ### 第 4 步：生成并推送 `update_commands.sh`
 
 ```bash
@@ -915,10 +946,14 @@ done < /tmp/mf.txt
 ## 七、一句话版本
 
 ```
-先改 configdata 的 branch → 合并要 merge 不要 force → 生成 update_commands.sh
+快进 main（--ff-only，发版前每次都要）→ 先改 configdata 的 branch
+→ 合并要 merge 不要 force → 生成 update_commands.sh
 → 改 Selfupdate 的 latest.toml → 官网与 Release → 建 tag → 等 CI
 → 镜像：pull 索引 / 拉产物 / 生成清单 / rsync 清单 / 按清单逐条打分
 ```
+
+> 「快进 main」不是一次性整理，而是**发版清单上的第一条**：tag 打在版本分支上，
+> 而别人 clone 到的是 `main`。两者不是同一个提交，就等于同一版本有两份代码。
 
 安全版本额外两条：**标题按档位加 `[Urgent security update 紧急安全更新]` 或
 `[Security update 安全更新]`**、**正文带可复现的对照数据**（见第 7 步）。

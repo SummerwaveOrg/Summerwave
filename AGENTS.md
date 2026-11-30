@@ -486,3 +486,7 @@ git push origin 4.1
 
 发布流程见 [`docs/RELEASE-CHECKLIST.md`](./docs/RELEASE-CHECKLIST.md)，
 加软件包见 [`docs/ADD-PACKAGE-CHECKLIST.md`](./docs/ADD-PACKAGE-CHECKLIST.md)。
+
+**发版前第一件事永远是快进 `main`**（`git switch main && git merge --ff-only <版本分支>`）：
+tag 打在版本分支上、别人 clone 到的是 `main`，两者不同提交就等于同一版本有两份代码。
+见 RELEASE-CHECKLIST 第 3.5 步。
