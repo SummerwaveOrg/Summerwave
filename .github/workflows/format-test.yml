@@ -270,6 +270,13 @@ jobs:
         run: |
           /bin/bash scripts/flags_test.sh
 
+      # 两条流（preview / stable）的隔离：假站点 + --dry-run，全程离线。
+      # 以前只在 Linux 那一线跑，而它读的又是 4.x 的数据形状 —— 谁也不读，
+      # 于是一直对着真 GitHub 判绿/判红。
+      - name: Run channel test
+        run: |
+          /bin/bash scripts/channel_test.sh
+
       # 包名建议：只在 404 那条路径上跑到，平时 install 一次都碰不到。
       # 退化成「什么都不建议」时，表现只是少一行提示，不会有人报 bug。
       - name: Run suggestion test

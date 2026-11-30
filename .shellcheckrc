@@ -1,6 +1,6 @@
 # .shellcheckrc
 #
-# 26 个 shell 脚本的静态检查标准。-s warning 以上的问题一律要修，
+# 全部 shell 脚本（lib/ pkg/ surfboard/ scripts/）的静态检查标准。-s warning 以上的问题一律要修，
 # 不是「看见了再说」。
 #
 # 检查方式：
