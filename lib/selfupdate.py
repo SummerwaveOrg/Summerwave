@@ -470,7 +470,7 @@ def report_dry_run(current, latest, data, options, overall_timeout,
     print(f"🌊 Dry run: Summerwave would be updated from {current or 'unknown'} to {latest}.")
 
     if channel == versioncompare.CHANNEL_PREVIEW:
-        line("channel", "preview (follows prerelease/latest.toml)")
+        line("channel", "preview (follows the newest prerelease tag)")
     else:
         line("channel", "stable")
     if data_build(data):

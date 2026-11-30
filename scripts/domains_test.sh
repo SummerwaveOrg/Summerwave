@@ -14,7 +14,7 @@ export LANG=en_US.UTF-8
 # 镜像地址），地址形状那几条会跟着漂。这里一次性清掉，需要覆盖的用例自己给值。
 unset SUMMERWAVE_API_DOMAIN SUMMERWAVE_BOTTLE_DOMAIN SUMMERWAVE_DEPS_DOMAIN \
       SUMMERWAVE_CORE_DOMAIN SUMMERWAVE_RELEASE_DOMAIN SUMMERWAVE_PYTHON_DOMAIN \
-      SUMMERWAVE_SELFUPDATE_DOMAIN
+      SUMMERWAVE_RELEASE_DOMAIN
 
 # 这些用例用的是赝品镜像，里面没有 latest.toml.sig，而验签 4.7 起是强制的
 # （不通过就不装）。真实验签由 signature_test.sh 单独覆盖，这里放开。
@@ -85,7 +85,7 @@ echo
 echo "========== 2. 环境变量覆盖与规范化 =========="
 
 if PYTHONPATH="$PY_PATHS" SUMMERWAVE_API_DOMAIN="https://mirror.example.com/macwave/" \
-     SUMMERWAVE_SELFUPDATE_DOMAIN="https://mirror.example.com/su" python3 - << 'PY'
+     SUMMERWAVE_RELEASE_DOMAIN="https://mirror.example.com/su" python3 - << 'PY'
 import domains
 
 ok = True

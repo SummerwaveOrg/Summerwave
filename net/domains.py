@@ -285,27 +285,6 @@ def resolve_payload(kind, name, version, arch, upstream_filename):
 
 # -------------------- 自更新 --------------------
 #
-# 自更新数据只有两件东西，都按版本平铺在 macwavedata/ 下：
-#
-#   macwavedata/latest.toml             哪个版本是最新的（version 字段兼作指针）
-#   macwavedata/<版本>/update_commands.sh   该版本「下载哪些文件、放到哪里」
-#
-# 预发布流有自己的探针，与正式版**完全隔离**：
-#
-#   prerelease/latest.toml              预发布流的版本指针（channel + version + branch）
-#
-# 为什么要独立文件而不是在 latest.toml 里加一个字段：正式版探针每次发正式版都会
-# 被覆盖，预发布一天可能发好几次；两者写同一个文件，必然出现「发预发布的时候把
-# 正式版指针改坏」。独立文件还让镜像同步互不干扰 —— 只同步 macwavedata/ 的镜像
-# 天然不会带上预发布。
-#
-# update_commands.sh 仍按版本平铺在 macwavedata/<版本>/ 下，两个渠道共用：
-# 它的内容是「这个版本有哪些文件、各自什么哈希」，与渠道无关。
-#
-# 为什么要两个分开：latest.toml 每次发版都变，update_commands.sh 按版本冻结。
-# 把「当前该装哪个版本」和「那个版本具体怎么装」混在一个文件里，就没法让装了
-# 旧版本的用户继续用他们那份说明 —— 而旧版本仍在运行。
-
 # 0.1.0 起「该装哪一版」不再来自 Selfupdate 仓库，而是**发布 tag 本身**：
 # tag 里带版本号与 UTC 构建时刻（`v<版本>@YYYY-MM-DDTHHMMZ`），见 docs/CONVENTIONS.md。
 # 所以只需要两样东西：正式版的最新发布、以及预览渠道的发布列表。

@@ -195,12 +195,13 @@ ok "-a 是 --all 的短形式" "$out" "1 of 3 package(s) have an update"
 
 # 这个用例要一个「什么都没装」的根，必须与主沙箱分开：MACWAVE_TEST 是全局导出的，
 # 沿用主沙箱的测试根就会读到主沙箱那棵树，三条包记录全被认成已安装。
-mkdir -p "$WORK/empty/home" "$WORK/empty/root/opt/macwave/var"
-copy_components "$WORK/empty/root/opt/macwave/"
-printf "MACWAVE_VERSION='4.1.0'\n" > "$WORK/empty/root/opt/macwave/var/config.sh"
+EMPTY_BASE="$(sandbox_base_dir "$WORK/empty/root")"
+mkdir -p "$WORK/empty/home" "$EMPTY_BASE/var"
+copy_components "$EMPTY_BASE/"
+printf "MACWAVE_VERSION='4.1.0'\n" > "$EMPTY_BASE/var/config.sh"
 out=$(env HOME="$WORK/empty/home" MACWAVE_TEST="$WORK/empty/root" \
       SUMMERWAVE_API_DOMAIN="http://127.0.0.1:$PORT" \
-      PYTHONPATH="$USER_SITE" python3 "$WORK/empty/root/opt/macwave/lib/wave.py" latest --all 2>&1)
+      PYTHONPATH="$USER_SITE" python3 "$EMPTY_BASE/lib/wave.py" latest --all 2>&1)
 ok "--all 在没装任何包时说清楚" "$out" "No packages installed yet"
 
 echo

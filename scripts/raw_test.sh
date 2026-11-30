@@ -135,7 +135,7 @@ for _ in $(seq 1 40); do
 done
 
 wave() {
-    env -u SUMMERWAVE_DEPS_DOMAIN -u SUMMERWAVE_CORE_DOMAIN -u SUMMERWAVE_SELFUPDATE_DOMAIN \
+    env -u SUMMERWAVE_DEPS_DOMAIN -u SUMMERWAVE_CORE_DOMAIN -u SUMMERWAVE_RELEASE_DOMAIN \
         HOME="$HOME_DIR" \
         MACWAVE_TEST="$TEST_ROOT" \
         SUMMERWAVE_API_DOMAIN="http://127.0.0.1:$PORT" \
@@ -265,7 +265,7 @@ install_dry() {
     local root
     root=$(mktemp -d "$WORK/inst.XXXXXX")
     MACWAVE_TEST="$root" \
-        SUMMERWAVE_SELFUPDATE_DOMAIN="http://127.0.0.1:1" \
+        SUMMERWAVE_RELEASE_DOMAIN="http://127.0.0.1:1" \
         /bin/bash "$INSTALL_SH" --dry-run "$@" 2>&1
 }
 

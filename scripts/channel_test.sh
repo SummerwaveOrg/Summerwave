@@ -1,15 +1,20 @@
 #!/bin/bash
 
 # channel_test.sh
-# 两条流的隔离：装的是 preview 就只读 prerelease/latest.toml，正式版永远看不到
-# 预发布探针；preview 流没有更新的版本时，正式版更新则以**全量**方式切过去。
+# 两条流的隔离：装的是 preview 就跟着**预发布 tag** 走，正式版永远看不到预发布；
+# preview 流没有更新的构建时，正式版更新则以**全量**方式切过去。
 #
 # 为什么值得一条测试：这条逻辑只在「跟 preview 流的人」身上跑，而那是少数人。坏了的表现
 # 两头都不好看 —— 要么正式版用户被 RC 卷进来（渠道串了），要么 RC 用户永远停在
-# 那一版（构建号没参与比较）。两种都只会在发版之后才被发现。
+# 那一版（构建号没参与比较）。两种都只在发版之后才被发现。
+#
+# 数据形状是 0.1.0 的：没有 Selfupdate 仓库、没有 latest.toml，候选版本就是发布
+# 列表本身。镜像模式（非 GitHub）下路径约定为
+#   <域名>/latest        正式渠道的最新发布
+#   <域名>/list/<N>      最近 N 条发布，预览渠道在这里挑预发布
 #
 # 全程离线：起一个本地 http.server 当镜像，用 --dry-run 只读地跑一遍。
-# 最后一条断言要的是「正式版客户端不请求 prerelease」，这条只能从服务器日志里看出来。
+# 最后一条断言要的是「正式版客户端不请求发布列表」，这条只能从服务器日志里看出来。
 
 # 语言：wave 会按 locale / 系统首选语言自动切中文，英文断言因此会随开发者的
 # 系统语言漂（中文 Mac 上整片红）。这里钉成英文；专测语言的 uilang_test.sh
@@ -21,6 +26,7 @@ set -u
 
 RED_BOLD='\033[1;31m'
 GREEN='\033[32m'
+YELLOW='\033[33m'
 RESET='\033[0m'
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -41,12 +47,12 @@ trap cleanup EXIT
 
 SITE="$WORK/srv"
 HOME_DIR="$WORK/home"
-# 安装根写死成 /opt/macwave：MACWAVE_TEST 把它映射进测试根，组件也拷进那棵树。
 TEST_ROOT="$WORK/root"
 TREE="$(sandbox_base_dir "$TEST_ROOT")"
-mkdir -p "$SITE/prerelease" "$SITE/macwavedata" "$HOME_DIR" "$TREE/var"
+mkdir -p "$SITE/list" "$HOME_DIR" "$TREE/var"
 copy_components "$TREE"
-printf "MACWAVE_VERSION='2026.11.26-15:52:43'\nMACWAVE_CHANNEL='preview'\n" > "$TREE/var/config.sh"
+printf "MACWAVE_VERSION='0.1.2'\nMACWAVE_BUILD='2026-11-28T0100Z'\nMACWAVE_CHANNEL='preview'\n" \
+    > "$TREE/var/config.sh"
 
 USER_SITE=$(python3 -c 'import site; print(site.getusersitepackages())' 2>/dev/null)
 PYTHONPATH="$(component_paths)"
@@ -65,16 +71,32 @@ PY
 ( cd "$SITE" && exec python3 -m http.server "$PORT" --bind 127.0.0.1 > "$WORK/http.log" 2>&1 ) &
 HTTP_PID=$!
 for _ in $(seq 1 40); do
-    curl -sf -o /dev/null "http://127.0.0.1:$PORT/macwavedata/latest.toml" && break
+    curl -sf -o /dev/null "http://127.0.0.1:$PORT/latest" && break
     sleep 0.1
 done
 
-# 探针内容：四个参数分别是预发布版本/构建号、正式版版本/构建号
-probe() {
-    printf 'channel = "preview"\nversion = "%s"\nbuild_number = "%s"\nbranch = "preview"\n' "$1" "$2" \
-        > "$SITE/prerelease/latest.toml"
-    printf 'channel = "stable"\nversion = "%s"\nbuild_number = "%s"\nbranch = "main"\n' "$3" "$4" \
-        > "$SITE/macwavedata/latest.toml"
+# 发布数据：三个参数分别是预发布 tag（"-" 表示没有）、正式 tag、以及
+# 「正式 tag 要不要也出现在发布列表里」（默认出现，模拟真实镜像）。
+# 列表里不出现正式版，是「预发布流收尾」那一幕：预览渠道在列表里找不到更新的
+# 预发布，才回落到 /latest 去看正式版。
+publish() {
+    python3 - "$SITE" "$1" "$2" "${3:-yes}" <<'PY'
+import json
+import pathlib
+import sys
+
+site = pathlib.Path(sys.argv[1])
+rc, stable, with_stable = sys.argv[2], sys.argv[3], sys.argv[4]
+items = []
+if rc != "-":
+    items.append({"tag_name": rc, "prerelease": True, "draft": False, "body": ""})
+if with_stable == "yes":
+    items.append({"tag_name": stable, "prerelease": False, "draft": False, "body": ""})
+(site / "list" / "30").write_text(json.dumps(items), encoding="utf-8")
+(site / "latest").write_text(
+    json.dumps({"tag_name": stable, "prerelease": False, "draft": False, "body": ""}),
+    encoding="utf-8")
+PY
 }
 
 # 本机装的是什么（渠道要一起写：版本号是发布时刻，推不出渠道）
@@ -88,29 +110,27 @@ wave() {
         -u SUMMERWAVE_CORE_DOMAIN -u SUMMERWAVE_PYTHON_DOMAIN \
         HOME="$HOME_DIR" \
         MACWAVE_TEST="$TEST_ROOT" \
-        SUMMERWAVE_SELFUPDATE_DOMAIN="http://127.0.0.1:$PORT" \
+        SUMMERWAVE_RELEASE_DOMAIN="http://127.0.0.1:$PORT" \
         python3 "$TREE/lib/wave.py" selfupdate --dry-run 2>&1
 }
 
-echo "========== 1. preview 客户端只读预发布探针 =========="
+RC_NEW="v0.2.0@2026-12-01T1200Z"
+STABLE="v0.1.3@2026-11-29T1146Z"
 
-installed "2026.11.26-10:00:00" "323R1200"
-probe "2026.11.26-15:52:43" "323R1300" "2026.11.25-09:00:00" "324D0900"
+echo "========== 1. preview 客户端只看预发布 =========="
+
+installed "0.1.2" "2026-11-28T0100Z"
+publish "$RC_NEW" "$STABLE"
 OUT=$(wave)
-if grep -q "Channel: preview" <<< "$OUT" && grep -q "2026.11.26-15:52:43" <<< "$OUT"; then
-    pass "preview 客户端读到预发布探针里更新的版本"
+if grep -q "Channel: preview" <<< "$OUT" && grep -q "0\.2\.0" <<< "$OUT"; then
+    pass "preview 客户端跟的是发布列表里的预发布 tag"
 else
-    fail "preview 客户端没有读到预发布探针的新版本：$OUT"
-fi
-if grep -q "branch *preview" <<< "$OUT"; then
-    pass "用的是预发布探针里的分支"
-else
-    fail "分支不是预发布探针里的那条：$OUT"
+    fail "preview 客户端没有挑到预发布：$OUT"
 fi
 
-echo "========== 2. 构建号相同 = 已是最新 =========="
+echo "========== 2. 版本与构建号都相同 = 已是最新 =========="
 
-probe "2026.11.26-10:00:00" "323R1200" "2026.11.25-09:00:00" "320D0900"
+installed "0.2.0" "2026-12-01T1200Z"
 OUT=$(wave)
 if grep -q "already up to date" <<< "$OUT"; then
     pass "同一个版本、同一个构建号 → 已是最新（不会被反复重装）"
@@ -120,43 +140,44 @@ fi
 
 echo "========== 3. preview 收尾：全量切到正式版 =========="
 
-installed "2026.11.26-10:00:00" "323R1200"
-probe "2026.11.26-09:00:00" "323R1100" "2026.11.27-08:00:00" "324D0900"
+# 列表里只有一条**比本机旧**的预发布，正式版却更新 —— 这正是「预发布线收尾」
+# 的样子：预览流没有更新，出路是切到正式版，而且必须整棵树换掉。
+installed "0.2.0" "2026-12-01T1200Z"
+publish "v0.2.0@2026-11-30T1000Z" "v0.2.1@2026-12-02T0900Z" no
 OUT=$(wave)
-if grep -q "preview channel has no newer build" <<< "$OUT" && grep -q "full install" <<< "$OUT"; then
-    pass "preview 没有更新版本、正式版更新 → 提示走全量切换"
+if grep -q "Moving to it as a full install" <<< "$OUT"; then
+    pass "preview 没有更新版本、正式版更新 → 走全量切换"
 else
     fail "preview 收尾时没有走全量切换：$OUT"
 fi
 
-echo "========== 4. 正式版客户端永远不碰预发布探针 =========="
+echo "========== 4. 正式版客户端永远不看预发布 =========="
 
-installed "2026.11.25-09:00:00" "320D0900" stable
-probe "2026.12.31-23:59:59" "330R1200" "2026.11.25-09:00:00" "320D0900"
+installed "0.1.3" "2026-11-29T1146Z" stable
+publish "$RC_NEW" "$STABLE"
 : > "$WORK/http.log"
 OUT=$(wave)
 if grep -q "already up to date" <<< "$OUT"; then
     pass "正式版客户端不受更新的 RC 影响"
 else
-    fail "正式版客户端被 RC 探针影响了：$OUT"
+    fail "正式版客户端被 RC 影响了：$OUT"
 fi
-if grep -q "prerelease" "$WORK/http.log"; then
-    fail "正式版客户端请求了 prerelease（渠道隔离失效）：$(grep prerelease "$WORK/http.log" | head -2)"
+if grep -q "/list/" "$WORK/http.log"; then
+    fail "正式版客户端请求了发布列表（渠道隔离失效）：$(grep '/list/' "$WORK/http.log" | head -2)"
 else
-    pass "正式版客户端一次都没有请求 prerelease"
+    pass "正式版客户端一次都没有请求发布列表"
 fi
 
-echo "========== 5. 没有预发布探针时不炸 =========="
+echo "========== 5. 发布列表拿不到时不炸 =========="
 
-installed "2026.11.26-10:00:00" "323R1200"
-rm -f "$SITE/prerelease/latest.toml"
-printf 'version = "2026.11.27-08:00:00"\nbuild_number = "324D0900"\nbranch = "main"\n' \
-    > "$SITE/macwavedata/latest.toml"
+installed "0.2.0" "2026-12-01T1200Z"
+publish "-" "v0.2.1@2026-12-02T0900Z"
+rm -f "$SITE/list/30"          # 列表 404，只剩 /latest
 OUT=$(wave)
-if grep -q "full install" <<< "$OUT" && grep -q "2026.11.27-08:00:00" <<< "$OUT"; then
-    pass "预发布探针 404 时退到正式版，并仍按全量切换"
+if grep -q "Moving to it as a full install" <<< "$OUT" && grep -q "0\.2\.1" <<< "$OUT"; then
+    pass "列表 404 时退到正式版，并仍按全量切换"
 else
-    fail "预发布探针缺失时行为不对：$OUT"
+    fail "发布列表缺失时行为不对：$OUT"
 fi
 
 echo
