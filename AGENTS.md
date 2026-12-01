@@ -31,6 +31,14 @@
 
 ## 网络（本机环境）
 
+> **走 `api.github.com`（`gh api` / `gh release …`）。无论何时、无论什么用途，这条总是好用。**
+>
+> 这不是"raw 挂了时的备选"，是**默认做法**：列发布、挑资产、取单个文件、下载产物、
+> 读 sha256 —— 全部先想 `gh`。实测同一条链路上，`curl github.com` / `raw.githubusercontent.com`
+> 会超时或直接断（退出码 16 / 28 / 35），而 `gh api`、`gh release view`、
+> `gh release download` 一次就过。走 API 还顺带省掉两件事：不用自己算 sha256
+> （资产的 `digest` 字段就是），不会被 302 到 CDN 那一段弄断。
+
 **本机访问 `raw.githubusercontent.com` 经常连不上** —— 实测 `curl` 直接返回退出码 35
 （SSL 连接错误），不是慢，是握手就断。这是本机的链路问题，重试通常也无效，别把它
 当成代码或配置错误去排查。
@@ -51,6 +59,20 @@ gh api repos/MacWaveOrg/MacWave/contents/lib/wave.py \
   `selfupdate.sh`、`domains.py` 的默认值）照旧用 raw —— 那是要验证的对象，
   用 `gh api` 绕过去等于没测。
 - **`git` / `gh` 拉代码不受影响**，只有「用 curl 抓单个 raw 文件」这条路会挂。
+
+常用几招（都是 `api.github.com`，本机实测可用）：
+
+```bash
+# 最新发布的 tag 与资产清单（含每个资产的 sha256，字段名 digest）
+gh api repos/<owner>/<repo>/releases/latest \
+  --jq '.tag_name, (.assets[] | "\(.name)\t\(.size)\t\(.digest)")'
+
+# 下载某个资产（比自己拼 URL 可靠：不用处理 302 到 CDN）
+gh release download --repo <owner>/<repo> --pattern '<资产名>' --clobber -O out.tgz
+
+# 仓库里某个文件的内容
+gh api repos/<owner>/<repo>/contents/<路径> -H "Accept: application/vnd.github.raw"
+```
 
 ## 打包：产物不得引用临时路径
 
