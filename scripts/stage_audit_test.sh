@@ -219,6 +219,36 @@ absent "跳过的脚本没有伪装成 exec-failed" "$OUT" '"status": "exec-fail
 contains "解释器存在的脚本照常冒烟" "$OUT" '"status": "ok"'
 
 echo ""
+echo "========== 12. 通用（fat）二进制：架构标题行不是依赖 =========="
+# otool -L 对 fat 二进制会为每一段打一行「<完整路径> (architecture <arch>):」，
+# 依赖行则以 tab 缩进。以前只丢掉第一行，于是第二段的标题被当成一条
+# 「指向构建机绝对路径的依赖」—— ninja / ccache / fastfetch 这类 universal
+# 产物全部被闸门拒掉，而它们一条绝对引用都没有。
+OUT="$("$PYTHON" - "$SCRIPT_DIR" <<'PYEOF'
+import sys
+sys.path.insert(0, sys.argv[1])
+import stage_audit
+fat = (
+    "/var/folders/x/stage/Shore/ninja/1.13.2/ninja (architecture x86_64):\n"
+    "\t/usr/lib/libc++.1.dylib (compatibility version 1.0.0, current version 1600.157.0)\n"
+    "/var/folders/x/stage/Shore/ninja/1.13.2/ninja (architecture arm64):\n"
+    "\t/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1336.61.1)\n"
+)
+refs = stage_audit._macho_dependencies(fat)
+print("|".join(refs))
+print("flagged:", any(stage_audit._is_build_path_ref(r) for r in refs))
+bad = (
+    "/tmp/stage/lib/libfoo.dylib:\n"
+    "\t/opt/build/deps/lib/libbuilt.dylib (compatibility version 1.0.0, current version 1.0.0)\n"
+)
+print("bad flagged:", any(stage_audit._is_build_path_ref(r) for r in stage_audit._macho_dependencies(bad)))
+PYEOF
+)"
+contains "fat 二进制只取 tab 缩进的依赖行" "$OUT" '/usr/lib/libc++.1.dylib|/usr/lib/libSystem.B.dylib'
+contains "fat 二进制不被误判成引用构建机" "$OUT" 'flagged: False'
+contains "真·构建机绝对路径仍然被拦" "$OUT" 'bad flagged: True'
+
+echo ""
 echo "=========================================="
 echo -e "${GREEN}Passed: $PASSED${RESET}"
 if [[ "$FAILED" -gt 0 ]]; then

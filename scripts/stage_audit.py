@@ -287,13 +287,35 @@ def _check_macho_refs(report, root):
         code, out, _err, timed_out = _run_capture(["otool", "-L", str(path)])
         if timed_out or code != 0:
             continue
-        for line in out.splitlines()[1:]:
-            ref = line.strip().split(" (")[0]
-            if not ref:
-                continue
+        for ref in _macho_dependencies(out):
             if _is_build_path_ref(ref):
                 report.error("Mach-O 引用构建机绝对路径",
                              str(path.relative_to(root)), ref)
+
+
+def _macho_dependencies(otool_output):
+    """从 `otool -L` 的输出里取出依赖引用。
+
+    为什么不能直接 `splitlines()[1:]`：**通用（fat）二进制**的每一段前面都有一行
+    架构标题，而且那一行带的是被检查文件的**完整路径**：
+
+        /var/folders/.../stage/Shore/ninja/1.13.2/ninja (architecture x86_64):
+        \t/usr/lib/libc++.1.dylib (compatibility version …)
+        /var/folders/.../stage/Shore/ninja/1.13.2/ninja (architecture arm64):
+        \t/usr/lib/libSystem.B.dylib (compatibility version …)
+
+    以前只丢掉第一行，于是第二段的标题被当成一条「指向构建机绝对路径的依赖」，
+    任何 universal 产物（ninja、ccache、fastfetch…）都会被打包闸门拒掉 ——
+    而它们其实一个绝对引用都没有。
+
+    判据用缩进：依赖行以 tab 开头，架构标题行不缩进。一个缩进行都没有时退回老写法。
+    """
+    lines = otool_output.splitlines()
+    refs = [line.strip().split(" (")[0] for line in lines if line.startswith("\t")]
+    if refs:
+        return [ref for ref in refs if ref]
+    return [line.strip().split(" (")[0] for line in lines[1:] if line.strip()]
+
 
 
 def _is_build_path_ref(ref):
