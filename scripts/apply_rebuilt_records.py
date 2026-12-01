@@ -36,6 +36,7 @@ import platforminfo  # noqa: E402  —— 记录名里的瓶子标签与客户�
 
 DEFAULT_INFOSOURCE = Path.home() / "Projects" / "SummerwaveOrg" / "SeaLane"
 
+FILE_TAG_RE = re.compile(r"\.(?P<os>macos|linux)-(?P<arch>arm64|amd64)\.")
 FIELD_RE = re.compile(r'^([A-Za-z_][A-Za-z0-9_]*)\s*:\s*"(.*)"\s*$', re.M)
 
 
@@ -104,8 +105,10 @@ def main():
     parser.add_argument("--apply", action="store_true", help="actually rewrite the records")
     parser.add_argument("--only", default="", help="comma separated package names")
     parser.add_argument("--os", default=None, choices=("macos", "linux"),
-                        help="which platform's records to rewrite (default: the host)")
+                        help="only rewrite records for this platform (default: whatever the tsv lists)")
     args = parser.parse_args()
+
+    problems_early = []
 
     # 0.1.0 的索引是单一扁平命名空间：<名>/_<名>@<版本>.<os>-<arch>。
     # 这里以前检查 pkg/pkginfo/（4.x 的布局），迁移之后那个目录根本不存在。
@@ -117,23 +120,34 @@ def main():
 
     only = {name.strip() for name in args.only.split(",") if name.strip()}
 
+    # 键里必须带 os：0.1.0 的产物名是 `<名>@<版本>.<os>-<arch>.tar.bz2`，
+    # 同一架构有 macos 与 linux 两份。以前键是 (kind, name, version, arch)，
+    # 两个平台的同一格互相覆盖，后写的那条赢 —— 于是另一半记录永远不更新，
+    # 而且可能把 linux 的 file/sha256 写进 macos 的记录（现在两边都不会，因为这里
+    # 按行里的标签选记录）。platform 从文件名里读，不靠调用方记得给 --os。
     rows = {}
     for line in args.tsv.read_text(encoding="utf-8").splitlines():
         fields = line.split("\t")
         if len(fields) != 6 or fields[0] == "kind":
             continue
         kind, name, version, arch, filename, sha = fields
-        rows[(kind, name, version, arch)] = (filename, sha)
+        match = FILE_TAG_RE.search(filename)
+        if not match:
+            problems_early.append(f"{filename}: cannot tell the target platform from the name")
+            continue
+        rows[(kind, name, version, match.group("os"), match.group("arch"))] = (filename, sha)
 
     updated = unchanged = missing = broken = 0
-    problems = []
+    problems = list(problems_early)
 
-    for (kind, name, version, arch), (filename, sha) in sorted(rows.items()):
+    for (kind, name, version, os_name, arch), (filename, sha) in sorted(rows.items()):
         if only and name not in only:
             continue
+        if args.os and os_name != args.os:
+            continue          # --os 现在只是「只看这个平台」，不再决定记录路径
 
         archive = args.prebuilt / filename
-        record = record_path(args.infosource, kind, name, version, arch, os_name=args.os)
+        record = record_path(args.infosource, kind, name, version, arch, os_name=os_name)
 
         if not archive.is_file():
             problems.append(f"{name}@{version}.{arch}: archive missing ({archive})")

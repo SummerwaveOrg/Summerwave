@@ -123,6 +123,37 @@ OUT="$("$PYTHON" "$APPLY" --tsv "$WORK/bad.tsv" --prebuilt "$PRE" --infosource "
 check "sha 不符时退出码 1" "$RC" "1"
 [[ "$OUT" == *"does not match the tsv"* ]] && pass "点明了 sha256 不符" || fail "没说清原因：$OUT"
 
+echo
+echo "========== 5. 同一架构的两个平台：两条记录都要更新 =========="
+# 产物名是 `<名>@<版本>.<os>-<arch>.tar.bz2`：同一架构有 macos 与 linux 两份。
+# 以前 rows 的键是 (kind, name, version, arch)，缺了 os —— 两份互相覆盖，
+# 后写的那条赢，另一半记录永远不更新（更糟时会拿错平台的 file/sha256 去改记录）。
+DUO="$WORK/duo"
+mkdir -p "$DUO/infosource/duopkg" "$DUO/prebuilt"
+for t in macos linux; do
+    printf '#!/bin/sh\nexit 0\n' > "$WORK/duo-$t"
+    tar cjf "$DUO/prebuilt/duopkg@2.0.$t-$ARCH.tar.bz2" -C "$WORK" "duo-$t"
+    printf 'sha256: "%064d"\nfile: "old"\n' 0 \
+        > "$DUO/infosource/duopkg/_duopkg@2.0.$t-$ARCH"
+done
+printf 'kind: "pkg"\nbin_name: "duopkg"\n' > "$DUO/infosource/duopkg/_duopkg@common"
+{
+    printf 'kind\tname\tversion\tarch\tfile\tsha256\n'
+    for t in macos linux; do
+        printf 'pkg\tduopkg\t2.0\t%s\tduopkg@2.0.%s-%s.tar.bz2\t%s\n' \
+            "$ARCH" "$t" "$ARCH" \
+            "$(sha_of "$DUO/prebuilt/duopkg@2.0.$t-$ARCH.tar.bz2")"
+    done
+} > "$DUO/rows.tsv"
+"$PYTHON" "$APPLY" --tsv "$DUO/rows.tsv" --prebuilt "$DUO/prebuilt" --infosource "$DUO/infosource" --apply > /dev/null 2>&1
+for t in macos linux; do
+    rec="$DUO/infosource/duopkg/_duopkg@2.0.$t-$ARCH"
+    check "$t 记录写的是自己那个平台的产物名" \
+        "$(grep -c "^file: \"duopkg@2.0.$t-$ARCH.tar.bz2\"" "$rec")" "1"
+    check "$t 记录的 sha256 是自己那份的" \
+        "$(grep -c "^sha256: \"$(sha_of "$DUO/prebuilt/duopkg@2.0.$t-$ARCH.tar.bz2")\"" "$rec")" "1"
+done
+
 echo ""
 echo "=========================================="
 echo "🌊 Passed: $PASSED"
