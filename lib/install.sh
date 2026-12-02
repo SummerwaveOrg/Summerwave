@@ -1118,6 +1118,10 @@ if [[ -z "${MACWAVE_VERSION:-}" ]]; then
     if mw_dry_run; then
         MACWAVE_VERSION="unknown"
     else
+        # 必须显式赋值：下面几处 `case "$MACWAVE_VERSION"` 没有 `:-` 兜底，
+        # 而脚本是 `set -u` 跑的 —— 不赋值就变成「unbound variable」，
+        # 把这句「这是模板，别在这儿装」的提示顶掉。
+        MACWAVE_VERSION=""
         MW_IS_TEMPLATE=true
     fi
 fi

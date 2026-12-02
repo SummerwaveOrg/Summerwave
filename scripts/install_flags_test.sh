@@ -544,6 +544,21 @@ else
     fail "试运行没有提到号段迁移（1001 → 系统号段），实际：${NEW_ID:-（没找到）}"
 fi
 
+# -------------------- 模板必须「礼貌地拒绝」，不能崩在 unbound variable --------------------
+#
+# 仓库里这份 lib/install.sh 是模板：没有内嵌清单。`set -u` 下它曾经在
+# `case "$MACWAVE_VERSION"` 处直接 unbound variable ——
+# 提示信息被一行 bash 内部错误顶掉，看的人完全不知道是「下载错了文件」。
+OUT=$(MACWAVE_TEST="$WORK/template" \
+      SUMMERWAVE_RELEASE_DOMAIN="file://$SELFUPDATE_DIR" \
+      /bin/bash "$INSTALL_SH" --ci < /dev/null 2>&1)
+RC=$?
+if [[ "$RC" -eq 1 ]] && has "$OUT" "carries no file list" && hasnt "$OUT" "unbound variable"; then
+    pass "模板 + --ci：明确拒绝（carries no file list），不是 unbound variable"
+else
+    fail "模板 + --ci 的拒绝路径不对（rc=${RC}）"
+fi
+
 echo
 echo "=========================================="
 echo -e "🌊 Passed: $PASSED"
