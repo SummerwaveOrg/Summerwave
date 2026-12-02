@@ -575,12 +575,13 @@ def graft_payload(target, version, spec, work):
     # 用 dirname "$0" 就地找，于是沙箱、真机、从 Shore/…/bin 直接调用都对。
     python = target / "bin" / "python3"
     if python.exists() and (dest / "pip").is_dir():
-        minor = ".".join(version.split(".")[:2])
-        for shim in ("pip", "pip3", f"pip3.{minor}"):
+        # 命令名跟 python 走：3.15 → pip3.15（不是 pip3.3.15）
+        short = version.split(".")[1]
+        for shim in ("pip", "pip3", f"pip3.{short}"):
             path = target / "bin" / shim
             path.write_text(f'#!/bin/sh\nexec "$(dirname "$0")/python3" -m pip "$@"\n')
             path.chmod(0o755)
-        print(f"🌊 graft: bin/{{pip,pip3,pip3.{minor}}} → python3 -m pip")
+        print(f"🌊 graft: bin/{{pip,pip3,pip3.{short}}} → python3 -m pip")
 
 
 def prepare(infosource, kind, name, version, arch, out_dir, keep, prune=(), ca_bundle=False,
