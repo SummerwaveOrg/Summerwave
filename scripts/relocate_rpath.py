@@ -133,6 +133,47 @@ def is_position_independent_id(value):
     return value.startswith(("@loader_path/", "@executable_path/", "@rpath/"))
 
 
+def is_foreign_rpath(value):
+    """这条 `LC_RPATH` 该不该删。
+
+    `LC_RPATH` 是 **dyld 读的值**，和 `LC_LOAD_DYLIB` 归同一套规矩：只允许
+    `@loader_path` / `@executable_path` / `@rpath` 形式与系统位置（`/usr/lib`、
+    `/System`、`/Library/Apple` —— 例：Swift 运行库在 `/usr/lib/swift`，mint 这类
+    Swift 产物靠它解析，不能删）。其余绝对路径一律算"外来"：
+
+      * `/opt/macwave/Shore/<名>/<版本>` —— 把"安装根写死"又抄了一份进 dyld 命令，
+        根一旦不是这个值就先试它、失败、再落到 `@loader_path`；
+      * `/Users/runner/miniforge3/...` —— conda 的构建机前缀，用户机上根本不存在。
+
+    这类 RPATH 平时是**死重量**（引用已经改写成 `@loader_path/…`，用不到它），
+    但 `@rpath/<名>` 形式的引用会退回到它去找 —— 那时就是装得上、跑起来才炸。
+    """
+    if value.startswith(("@loader_path/", "@executable_path/", "@rpath/")):
+        return False
+    return value.startswith("/") and not is_system(value)
+
+
+def rpath_references(path):
+    """文件里 `@rpath/<名>` 形式的**引用**（`otool -L` 首行是自身 ID，不算）。"""
+    ident = dylib_id(path)
+    return [ref for ref in references(path)
+            if ref.startswith("@rpath/") and ref != ident]
+
+
+def rpath_resolvable(file_path, rpath, base):
+    """一条 `LC_RPATH` 能否让文件找到 `base`。判据与 rpath_resolves 同一套。"""
+    if rpath.startswith("@loader_path/"):
+        expanded = os.path.join(os.path.dirname(file_path), rpath[len("@loader_path/"):])
+    elif rpath.startswith("@executable_path/"):
+        return True                 # 运行时才定，静态判不了，按"能解析"放行
+    elif rpath.startswith("/"):
+        expanded = rpath
+    else:
+        return False
+    return os.path.exists(os.path.join(expanded, base))
+
+
+
 def needs_conda_libiconv(path):
     """产物是否用了只有 conda 那份 libiconv 才导出的符号。
 
@@ -362,8 +403,24 @@ def plan(root, index):
         if current_id and not is_position_independent_id(current_id):
             actions.append((path, "id", current_id, "@rpath/" + os.path.basename(path)))
 
-    return actions, problems
+        # 外来的 LC_RPATH 一律删。删之前先确认"删掉之后还有东西依赖它吗"：
+        # `@rpath/<名>` 形式的引用会退回 RPATH 去找，若它只能靠这条外来 RPATH
+        # 解析，删掉就是当场炸 —— 那种情况当 problem 报出来，宁可拒绝出包。
+        own_rpaths = rpaths(path)
+        foreign = [value for value in own_rpaths if is_foreign_rpath(value)]
+        if foreign:
+            keep = [value for value in own_rpaths if not is_foreign_rpath(value)]
+            orphans = [ref for ref in rpath_references(path)
+                       if not any(rpath_resolvable(path, value, os.path.basename(ref))
+                                  for value in keep)]
+            for ref in orphans:
+                problems.append((path, f"{ref} resolves only through a foreign LC_RPATH "
+                                       f"({foreign[0]}) that has to be removed"))
+            if not orphans:
+                for value in foreign:
+                    actions.append((path, "rpath", value, None))
 
+    return actions, problems
 
 def apply_actions(actions, sign):
     """执行改动；返回失败列表。同一个文件的多条改动合成一次 install_name_tool。"""
@@ -377,6 +434,8 @@ def apply_actions(actions, sign):
         for kind, old, new in by_file[file_path]:
             if kind == "change":
                 argv += ["-change", old, new]
+            elif kind == "rpath":
+                argv += ["-delete_rpath", old]
             else:
                 argv += ["-id", new]
         argv.append(file_path)

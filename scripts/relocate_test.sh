@@ -168,6 +168,67 @@ PYEOF
         "$(printf '%s\n' "$DUP_OUT" | grep '^picked:' | awk '{print $2}')" \
         "Shore/x/1.0/v3/libdup.dylib"
     check "没有误报歧义" "$(printf '%s\n' "$DUP_OUT" | grep '^error:' | awk '{print $2}')" "False"
+    # ---------------- 外来的 LC_RPATH ----------------
+    #
+    # LC_RPATH 是 dyld 读的值，规矩与 LC_LOAD_DYLIB 一样：只许 @loader_path /
+    # @executable_path / @rpath 与系统位置。其余绝对路径（安装根、构建机前缀）
+    # 平时是死重量，但只要引用写成 `@rpath/<名>`，dyld 就会退回到它 —— 那时
+    # 就是「装得上、跑起来才炸」。这里钉三件事：
+    #   1. 有 @loader_path 兜底时，外来 RPATH 被删掉（同一批改动里重签）；
+    #   2. 删完引用仍然能解析（不制造新的 Library not loaded）；
+    #   3. 只有外来 RPATH 能解析时，拒绝出包而不是静默删掉。
+    mkdir -p "$WORK/rp/Shore/rp/1.0/lib"
+    # 必须**真的链上** libfoo：不然产物里没有任何 @rpath 引用，这条用例查了个空。
+    # 上面那份 $WORK/uni/libfoo.dylib 是 `int main` 编的、不导出任何符号，
+    # 链接会失败，所以这里现编一份带 `foo()` 的。
+    printf 'int foo(void){return 0;}\n' > "$WORK/rp/foo.c"
+    clang -arch arm64 -dynamiclib -install_name @rpath/libfoo.dylib \
+        -o "$WORK/rp/Shore/rp/1.0/lib/libfoo.dylib" "$WORK/rp/foo.c" 2>/dev/null
+    printf 'int foo(void);\nint bar(void){return foo();}\n' > "$WORK/rp/m.c"
+    clang -arch arm64 -dynamiclib -install_name @rpath/libbar.dylib \
+        -Wl,-headerpad_max_install_names \
+        -Wl,-rpath,"$WORK/rp/Shore/rp/1.0/lib" -Wl,-rpath,@loader_path/ \
+        -L "$WORK/rp/Shore/rp/1.0/lib" -lfoo \
+        -o "$WORK/rp/Shore/rp/1.0/lib/libbar.dylib" "$WORK/rp/m.c" 2>/dev/null
+    "$PYTHON" "$REPO_DIR/scripts/relocate_rpath.py" "$WORK/rp" > /dev/null 2>&1
+    RP_LEFT="$(otool -l "$WORK/rp/Shore/rp/1.0/lib/libbar.dylib" 2>/dev/null \
+        | grep -A2 LC_RPATH | grep 'path /' | wc -l | tr -d ' ')"
+    check "工作区里的绝对 RPATH 被删掉" "$RP_LEFT" "0"
+    RP_KEPT="$(otool -l "$WORK/rp/Shore/rp/1.0/lib/libbar.dylib" 2>/dev/null \
+        | grep -A2 LC_RPATH | grep -c '@loader_path/')"
+    check "相对 RPATH 留着" "$RP_KEPT" "1"
+    # 引用本身仍是 @rpath/libfoo.dylib（它当初就能解析，所以没被改写成 @loader_path），
+    # 所以"还能不能解析"必须问脚本自己的判据 —— 删掉那条外来 RPATH 之后，
+    # 只剩 @loader_path/ 这一条，而 libfoo.dylib 就在同一目录里。
+    RP_RESOLVES="$("$PYTHON" - "$REPO_DIR" "$WORK/rp/Shore/rp/1.0/lib/libbar.dylib" <<'PYEOF'
+import sys
+repo, path = sys.argv[1], sys.argv[2]
+import importlib.util
+spec = importlib.util.spec_from_file_location("reloc", f"{repo}/scripts/relocate_rpath.py")
+reloc = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(reloc)
+print("resolves:", reloc.rpath_resolves(path, "libfoo.dylib"))
+print("refs:", ",".join(reloc.rpath_references(path)))
+PYEOF
+)"
+    check "删掉外来 RPATH 后引用仍能解析" \
+        "$(printf '%s\n' "$RP_RESOLVES" | grep '^resolves:' | awk '{print $2}')" "True"
+    check "引用仍是 @rpath/libfoo.dylib（没被多余改写）" \
+        "$(printf '%s\n' "$RP_RESOLVES" | grep '^refs:' | awk '{print $2}')" "@rpath/libfoo.dylib"
+
+    # 只有外来 RPATH 能解析：删掉就是炸，必须拒绝出包
+    mkdir -p "$WORK/rp2/Shore/rp2/1.0/lib" "$WORK/rp2/Shore/foo/1.0/lib"
+    cp "$WORK/rp/Shore/rp/1.0/lib/libfoo.dylib" "$WORK/rp2/Shore/foo/1.0/lib/libfoo.dylib"
+    printf 'int foo(void);\nint baz(void){return foo();}\n' > "$WORK/rp2/m.c"
+    clang -arch arm64 -dynamiclib -install_name @rpath/libbaz.dylib \
+        -Wl,-headerpad_max_install_names \
+        -Wl,-rpath,"$WORK/rp2/Shore/foo/1.0/lib" \
+        -L "$WORK/rp2/Shore/foo/1.0/lib" -lfoo \
+        -o "$WORK/rp2/Shore/rp2/1.0/lib/libbaz.dylib" "$WORK/rp2/m.c" 2>/dev/null
+    RP2_OUT="$("$PYTHON" "$REPO_DIR/scripts/relocate_rpath.py" "$WORK/rp2" 2>&1)"; RP2_RC=$?
+    check "只剩外来 RPATH 可解析时拒绝出包" "$RP2_RC" "1"
+    [[ "$RP2_OUT" == *"foreign LC_RPATH"* ]] \
+        && pass "拒绝时说清了是外来 RPATH" || fail "没说清原因：$RP2_OUT"
 else
     echo "🌊 SKIP: 没有 clang，跳过编译类断言"
 fi
