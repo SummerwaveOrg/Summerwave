@@ -526,8 +526,65 @@ def stage_target(stage, kind, name, version):
     return stage / "Shore" / name / version
 
 
+def graft_payload(target, version, spec, work):
+    """把一个纯 Python 的包塞进目标树的 site-packages。
+
+    pip 就这样进 python3：conda 的 pip 是 noarch —— 解开只有 `site-packages/pip/…`，
+    既没有 `bin/`（入口点是 conda 在安装时现生成的），也没有 Mach-O。所以它不需要
+    按架构打、不需要重定位，同一份字节能进 3.14 和 3.15 的任何一个瓶。
+
+    `spec` 是 (url, sha256, 相对目标)。相对目标里的 `{pyver}` 换成 `3.15` 这种。
+    """
+    url, expect, dest_rel = spec
+    if not expect:
+        sys.exit("🌊 Error: --graft needs --graft-sha256; an unverified payload is not grafted")
+    dest_rel = dest_rel.format(pyver=".".join(version.split(".")[:2]))
+
+    scratch = work / "graft"
+    scratch.mkdir(parents=True, exist_ok=True)
+    payload = scratch / (url.split("/")[-1] or "payload")
+    if url.startswith(("http://", "https://")):
+        if not download_to(url, payload):
+            sys.exit(f"🌊 Error: cannot download the graft payload {url}")
+    else:
+        shutil.copy2(url, payload)
+    actual = hashlib.sha256(payload.read_bytes()).hexdigest()
+    if actual != expect:
+        sys.exit(f"🌊 Error: graft payload sha256 {actual} != {expect}")
+
+    unpacked = scratch / "tree"
+    unpacked.mkdir(parents=True, exist_ok=True)
+    extract(payload, unpacked, None)
+    source = unpacked / "site-packages"
+    if not source.is_dir():
+        sys.exit(f"🌊 Error: the graft payload has no site-packages/ ({url})")
+
+    dest = target / dest_rel
+    dest.mkdir(parents=True, exist_ok=True)
+    copied = 0
+    for entry in sorted(source.iterdir()):
+        into = dest / entry.name
+        if entry.is_dir():
+            shutil.copytree(entry, into, dirs_exist_ok=True)
+        else:
+            shutil.copy2(entry, into)
+        copied += 1
+    print(f"🌊 graft: {source.relative_to(scratch)} → {dest_rel} ({copied} entries)")
+
+    # 入口点。`bin/pip3` 里不写绝对路径 —— 它和 python3 在同一个 bin/ 里，
+    # 用 dirname "$0" 就地找，于是沙箱、真机、从 Shore/…/bin 直接调用都对。
+    python = target / "bin" / "python3"
+    if python.exists() and (dest / "pip").is_dir():
+        minor = ".".join(version.split(".")[:2])
+        for shim in ("pip", "pip3", f"pip3.{minor}"):
+            path = target / "bin" / shim
+            path.write_text(f'#!/bin/sh\nexec "$(dirname "$0")/python3" -m pip "$@"\n')
+            path.chmod(0o755)
+        print(f"🌊 graft: bin/{{pip,pip3,pip3.{minor}}} → python3 -m pip")
+
+
 def prepare(infosource, kind, name, version, arch, out_dir, keep, prune=(), ca_bundle=False,
-            source="auto", cache=None, smoke=True, audit=True, os_name=None):
+            source="auto", cache=None, smoke=True, audit=True, os_name=None, graft=None):
     work = Path(tempfile.mkdtemp(prefix=f"prepare-{name}-"))
     try:
         stage = work / "stage"
@@ -585,6 +642,12 @@ def prepare(infosource, kind, name, version, arch, out_dir, keep, prune=(), ca_b
             if not removed:
                 sys.exit(f"🌊 Error: --prune matched nothing ({', '.join(prune)}); "
                          f"the pattern is probably wrong for this package")
+
+        # 可选：把一个纯 Python 的包（pip）塞进目标树的 site-packages。
+        # 必须排在剪枝之后、重定位之前 —— 重定位只看 Mach-O，但静态体检会走整棵树，
+        # 顺序反了就得跑两遍。
+        if graft:
+            graft_payload(target, version, graft, work)
 
         # conda 的每个包都假设「整棵 prefix 是自己的」：openssl 把 `--openssldir`
         # 编成 `$PREFIX/ssl`，而 CA 证书是 ca-certificates 包写进**同一个** prefix 的。
@@ -801,6 +864,13 @@ def main():
     parser.add_argument("--ca-bundle", action="store_true",
                         help="copy the staged ca-certificates bundle into <包>/ssl/cert.pem "
                              "(conda assumes one shared prefix; our trees are per-package)")
+    parser.add_argument("--graft", default="",
+                        help="splice a pure-Python payload into the target's site-packages, "
+                             "e.g. '--graft https://…/pip-26.2.2-….conda "
+                             "--graft-sha256 <hex> --graft-dest lib/python{pyver}/site-packages' "
+                             "(this is how pip gets into python3)")
+    parser.add_argument("--graft-sha256", default="")
+    parser.add_argument("--graft-dest", default="lib/python{pyver}/site-packages")
     parser.add_argument("--prune", default="",
                         help="comma separated globs deleted from the package tree before "
                              "relocation (e.g. 'lib-dynload/_tkinter*,lib-dynload/_zstd*'); "
@@ -824,9 +894,10 @@ def main():
     if not (args.kind and args.name and args.version):
         parser.error("either --all, or --kind + --name + --version")
     prune = tuple(x.strip() for x in args.prune.split(",") if x.strip())
+    graft = (args.graft, args.graft_sha256, args.graft_dest) if args.graft else None
     prepare(Path(args.infosource), args.kind, args.name, args.version,
             args.arch, Path(args.out), args.keep, prune=prune, ca_bundle=args.ca_bundle,
-            source=args.source,
+            source=args.source, graft=graft,
             cache=cache, smoke=not args.no_smoke, audit=not args.no_audit, os_name=args.os)
     return 0
 
