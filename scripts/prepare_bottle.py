@@ -278,33 +278,40 @@ def extract(path, dest, name_hint=None):
         return
     if name.endswith(".conda"):
         # .conda = zip 里装着 pkg-*.tar.zst（Python 3.14+ 的 compression.zstd 能解）
-        inner = dest.parent / (dest.name + "-conda")
-        inner.mkdir(parents=True, exist_ok=True)
-        with zipfile.ZipFile(path) as archive:
-            archive.extractall(inner)
-        # `.conda` 里有两个成员：`pkg-*.tar.zst`（真正的产物）与 `info-*.tar.zst`
-        # （包元数据）。两个都要解 —— 只解第一个会把产物解成空树，而空树「检查通过」，
-        # 于是被误判为 already-prebuilt（2026-11-26 踩过）。
-        members = sorted(p for p in inner.iterdir() if p.name.endswith(".tar.zst"))
-        if not members:
-            sys.exit(f"🌊 Error: {path.name} has no .tar.zst member")
-        for member in members:
-            # Python 3.14+ 自带 compression.zstd，不必指望 bsdtar 编进了 zstd
-            # （macOS 自带的 libarchive 没有，`tar --zstd` 直接报错）。
-            try:
-                from compression import zstd  # noqa: PLC0415
-            except ImportError:
-                zstd = None
-            if zstd is not None:
+        #
+        # 解出来的成员**必须放在 stage 之外**：`dest.parent` 是
+        # `stage/Shore/<名>/`，把 zip 内容摊在那里就等于往产物里塞了一堆
+        # `pkg-*.tar.zst` / `metadata.json`。openssl 3.6.5 就是这么被闸门拦下的 ——
+        # 那堆文件里还带着没替换的 conda 占位前缀。用临时目录，解完就删。
+        inner = Path(tempfile.mkdtemp(prefix="conda-members-"))
+        try:
+            with zipfile.ZipFile(path) as archive:
+                archive.extractall(inner)
+            # `.conda` 里有两个成员：`pkg-*.tar.zst`（真正的产物）与 `info-*.tar.zst`
+            # （包元数据）。两个都要解 —— 只解第一个会把产物解成空树，而空树「检查通过」，
+            # 于是被误判为 already-prebuilt（2026-11-26 踩过）。
+            members = sorted(p for p in inner.iterdir() if p.name.endswith(".tar.zst"))
+            if not members:
+                sys.exit(f"🌊 Error: {path.name} has no .tar.zst member")
+            for member in members:
+                # Python 3.14+ 自带 compression.zstd，不必指望 bsdtar 编进了 zstd
+                # （macOS 自带的 libarchive 没有，`tar --zstd` 直接报错）。
                 try:
-                    with zstd.open(member, "rb") as stream, tarfile.open(fileobj=stream) as archive:
-                        archive.extractall(dest)
-                    continue
-                except Exception:  # noqa: BLE001 —— 落到下面的 bsdtar 再试
-                    pass
-            rc = subprocess.run(["tar", "--zstd", "-xf", str(member), "-C", str(dest)]).returncode
-            if rc != 0:
-                sys.exit(f"🌊 Error: cannot extract {member.name} (needs bsdtar with zstd)")
+                    from compression import zstd  # noqa: PLC0415
+                except ImportError:
+                    zstd = None
+                if zstd is not None:
+                    try:
+                        with zstd.open(member, "rb") as stream, tarfile.open(fileobj=stream) as archive:
+                            archive.extractall(dest)
+                        continue
+                    except Exception:  # noqa: BLE001 —— 落到下面的 bsdtar 再试
+                        pass
+                rc = subprocess.run(["tar", "--zstd", "-xf", str(member), "-C", str(dest)]).returncode
+                if rc != 0:
+                    sys.exit(f"🌊 Error: cannot extract {member.name} (needs bsdtar with zstd)")
+        finally:
+            shutil.rmtree(inner, ignore_errors=True)
         return
     # 单文件压缩（`ffmpeg-darwin-arm64.gz`、CI 夹具 `test_bin.bz2`）：**没有成员名**，
     # 解出来的名字只能从文件名推 —— 去掉压缩后缀就是目标名，与上游发布习惯一致。
@@ -519,7 +526,7 @@ def stage_target(stage, kind, name, version):
     return stage / "Shore" / name / version
 
 
-def prepare(infosource, kind, name, version, arch, out_dir, keep,
+def prepare(infosource, kind, name, version, arch, out_dir, keep, prune=(), ca_bundle=False,
             source="auto", cache=None, smoke=True, audit=True, os_name=None):
     work = Path(tempfile.mkdtemp(prefix=f"prepare-{name}-"))
     try:
@@ -559,6 +566,43 @@ def prepare(infosource, kind, name, version, arch, out_dir, keep,
 
         # 2. 重定位整棵 stage，并确认真的位置无关了
         target = stage_target(stage, kind, name, version)
+
+        # 可选：从包里剪掉某些文件（典型用途是 python 的可选扩展模块 ——
+        # `_tkinter` 要整棵 Tcl/Tk，`_zstd` 要 libzstd，都有十几 MB 而且大多数
+        # 用户永远用不到）。**必须在重定位之前删**：留着它，relocate 会因为
+        # `@rpath/libtk8.6.dylib` 在树里找不到而拒绝打包。
+        if prune:
+            removed = 0
+            for pattern in prune:
+                for path in sorted(target.rglob(pattern), reverse=True):
+                    if path.is_dir() and not path.is_symlink():
+                        shutil.rmtree(path, ignore_errors=True)
+                        removed += 1
+                    elif path.is_file():
+                        path.unlink()
+                        removed += 1
+            print(f"🌊 pruned {removed} file(s) matching {', '.join(prune)}")
+            if not removed:
+                sys.exit(f"🌊 Error: --prune matched nothing ({', '.join(prune)}); "
+                         f"the pattern is probably wrong for this package")
+
+        # conda 的每个包都假设「整棵 prefix 是自己的」：openssl 把 `--openssldir`
+        # 编成 `$PREFIX/ssl`，而 CA 证书是 ca-certificates 包写进**同一个** prefix 的。
+        # 我们每个包一棵树（Shore/<名>/<版本>/），于是 openssl 的 ssl/ 里没有 cert.pem，
+        # 任何 TLS 校验都会 `unable to get local issuer certificate`。
+        # 这一步把依赖里的证书包搬进目标树，让「一棵树自洽」这条规矩成立。
+        if ca_bundle:
+            bundles = sorted((stage / "Shore").glob("ca-certificates/*/ssl/cacert.pem"))
+            if not bundles:
+                sys.exit("🌊 Error: --ca-bundle found no staged ca-certificates/…/ssl/cacert.pem")
+            content = bundles[-1].read_bytes()
+            ssl_dir = target / "ssl"
+            ssl_dir.mkdir(parents=True, exist_ok=True)
+            # 变量名不能叫 name —— 外层那个 name 是**包名**，被覆盖之后产物会
+            # 叫「cacert.pem@3.6.5.…tar.bz2」，而且要到上传时才发现。
+            for bundle_name in ("cert.pem", "cacert.pem"):
+                (ssl_dir / bundle_name).write_bytes(content)
+            print(f"🌊 ca-bundle: {bundles[-1].relative_to(stage)} → {ssl_dir.relative_to(stage)}/cert.pem")
 
         print(f"🌊 relocating {len(seen)} artifact(s) in the staging tree")
         rc = subprocess.run([sys.executable, str(RELOCATE), str(stage)])
@@ -754,6 +798,13 @@ def main():
                         help="skip running every executable once (faster batch runs)")
     parser.add_argument("--no-audit", action="store_true",
                         help="skip the static staging/archive audit (not recommended)")
+    parser.add_argument("--ca-bundle", action="store_true",
+                        help="copy the staged ca-certificates bundle into <包>/ssl/cert.pem "
+                             "(conda assumes one shared prefix; our trees are per-package)")
+    parser.add_argument("--prune", default="",
+                        help="comma separated globs deleted from the package tree before "
+                             "relocation (e.g. 'lib-dynload/_tkinter*,lib-dynload/_zstd*'); "
+                             "libraries those modules pulled in are then unused")
     args = parser.parse_args()
 
     if not RELOCATE.is_file():
@@ -772,9 +823,11 @@ def main():
 
     if not (args.kind and args.name and args.version):
         parser.error("either --all, or --kind + --name + --version")
+    prune = tuple(x.strip() for x in args.prune.split(",") if x.strip())
     prepare(Path(args.infosource), args.kind, args.name, args.version,
-            args.arch, Path(args.out), args.keep, source=args.source, cache=cache,
-            smoke=not args.no_smoke, audit=not args.no_audit, os_name=args.os)
+            args.arch, Path(args.out), args.keep, prune=prune, ca_bundle=args.ca_bundle,
+            source=args.source,
+            cache=cache, smoke=not args.no_smoke, audit=not args.no_audit, os_name=args.os)
     return 0
 
 
