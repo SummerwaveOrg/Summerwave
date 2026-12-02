@@ -340,6 +340,24 @@ COMMANDS = (
         ],
     ),
     Command(
+        name="relink",
+        module="linker",
+        handler="handle_relink_command",
+        takes_input=True,
+        listed=True,
+        summary="Link commands that appeared inside an installed tree",
+        usage="wave relink [<package> ...]",
+        desc="Create the missing versionless shortcuts for executables that were "
+             "added to an installed tree after install time — typically the console "
+             "scripts a `pip install` writes into Shore/python3/<version>/bin/. "
+             "Existing links are left alone, so `wave unlink` is not undone.",
+        flags=[],
+        examples=[
+            "wave relink",
+            "wave relink python3",
+        ],
+    ),
+    Command(
         name="mirror",
         module="mirrorinfo",
         handler="handle_mirror",

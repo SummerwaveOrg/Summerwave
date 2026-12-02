@@ -287,6 +287,37 @@ check "9.16 卸载后附属命令的带版本链接也消失" \
 check "9.17 主命令的带版本链接也没了" "$(link_state "$BIN_DIR/$PKG@$VER")" "no"
 
 echo ""
+echo "========== 10. relink：只补树里新冒出来的命令 =========="
+# 典型来源是 `pip install black`：脚本被写进 Shore/<包>/<版本>/bin/，
+# 而 PATH 上只有 <根>/bin 一个目录 —— 不补链的话命令装上了却找不到。
+install_fake_tree "3.0"
+python3 "$WAVE_BIN" link "$PKG@3.0" </dev/null >/dev/null
+check "10.1 link 之后主命令有链接" "$(link_state "$BIN_DIR/$PKG")" "yes"
+
+# 模拟 pip 往树里再写一个脚本：这一条在安装那一刻并不存在。
+printf '#!/bin/sh\necho "New Tool!"\n' > "$PAYLOAD_DIR/$PKG/3.0/bin/$PKG-new"
+chmod +x "$PAYLOAD_DIR/$PKG/3.0/bin/$PKG-new"
+check "10.2 新命令一开始没有链接" "$(link_state "$BIN_DIR/$PKG-new")" "no"
+
+RE_OUT=$(python3 "$WAVE_BIN" relink "$PKG" </dev/null)
+check "10.3 relink 之后新命令有链接" "$(link_state "$BIN_DIR/$PKG-new")" "yes"
+check "10.4 relink 报告补了哪个命令" \
+    "$(printf '%s\n' "$RE_OUT" | grep -c "$PKG-new")" "1"
+
+# 只补缺的：已有的链接一个都不动（否则会把用户的 wave unlink 撤销掉）。
+python3 "$WAVE_BIN" unlink "$PKG" </dev/null >/dev/null
+RE_OUT=$(python3 "$WAVE_BIN" relink "$PKG" </dev/null)
+check "10.5 unlink 过的主命令不会被 relink 复活" "$(link_state "$BIN_DIR/$PKG")" "no"
+check "10.6 但同树里还没链过的命令照样补上" "$(link_state "$BIN_DIR/$PKG-new")" "yes"
+# 再跑一次：这一回真的没东西可补（上面那次把 extra/new 都补上了）。
+RE_OUT=$(python3 "$WAVE_BIN" relink "$PKG" </dev/null)
+check "10.7 没有可补的时候直说" \
+    "$(printf '%s\n' "$RE_OUT" | grep -c "Nothing to relink")" "1"
+
+rm -f "$BIN_DIR/$PKG-new"
+rm -rf "${PAYLOAD_DIR:?}/${PKG:?}/3.0"
+
+echo ""
 echo "=========================================="
 echo "🌊 Passed: $PASSED"
 echo "🌊 Failed: $FAILED"

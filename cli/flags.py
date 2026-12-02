@@ -74,6 +74,8 @@ upgrade = {"-X", "--remove-old-version", "--remove-old-versions", "--rov",
            "-a", "--all", "-F", "--force", "--raw"} | silent
 link = {"-a", "--all"} | silent
 unlink = {"-a", "--all"} | silent
+# relink 没有自己的旗标：它只补缺，不重指、不删。
+relink = set(silent)
 # linkquery 的 --raw 是「完整链接表」：一行一个 名字@版本，无 🌊、不分列
 linkquery = {"-a", "--all", "--raw"}
 # selfupdate 只有 --dry-run 一个专属旗标（时长走 GLOBAL 的 --max-time），
@@ -105,6 +107,7 @@ COMMAND_FLAGS = {
     "link": link,
     "unlink": unlink,
     "linkquery": linkquery,
+    "relink": relink,
     "selfupdate": selfupdate,
     "latest": latest,
     "info": info,

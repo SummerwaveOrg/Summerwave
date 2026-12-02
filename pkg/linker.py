@@ -30,6 +30,7 @@ RESET = '\033[0m'
 
 from configpaths import (
     assert_inside_entry,
+    internal_state_dir,
     load_base_dir,
     require_safe_token,
     bin_dir,
@@ -198,6 +199,8 @@ def create_link(name, version):
     assert_inside_entry(link, BIN_DIR, "link path")
     if link.is_symlink() or link.exists():
         link.unlink()
+    # 安装/重装是「我要这个命令」，之前 unlink 的意图作废（不然装完还是没链接）。
+    _forget_unlinked(name)
 
     # 这个链接由我们自己按固定形状生成（相对路径，永远指向 bin/ 下），不来自产物，
     # 所以它不可能越界 —— 与「包自带的符号链接必须检查目标」那条规则（见
@@ -312,6 +315,87 @@ def link_package(name, requested_version=None):
 
 # -------------------- 命令解析 --------------------
 
+def _unlinked_file():
+    # `wave unlink` 记下的「这个名字我不要链接」。没有状态目录（开发目录）时返回 None ——
+    # 那种情况本来也没有可撤销的意图，重新补链是对的。
+    state_dir = internal_state_dir()
+    return (state_dir / "unlinked") if state_dir else None
+
+
+def read_unlinked():
+    path = _unlinked_file()
+    if not path or not path.is_file():
+        return set()
+    return {line.strip() for line in path.read_text(encoding="utf-8").splitlines() if line.strip()}
+
+
+def _write_unlinked(names):
+    path = _unlinked_file()
+    if not path:
+        return
+    if names:
+        path.write_text("\n".join(sorted(names)) + "\n", encoding="utf-8")
+    elif path.is_file():
+        path.unlink()
+
+
+def _remember_unlinked(name):
+    names = read_unlinked()
+    names.add(name)
+    _write_unlinked(names)
+
+
+def _forget_unlinked(name):
+    names = read_unlinked()
+    if name in names:
+        names.discard(name)
+        _write_unlinked(names)
+
+
+def relink_missing(packages=None):
+    """把树里新出现的命令补链到 bin/，只补缺的，不动已有的。
+
+    为什么需要它：`pip install black` 会把脚本写进
+    `Shore/python3/<版本>/bin/`，而 PATH 上只有 `<根>/bin` 一个目录 ——
+    那条命令就永远找不到。这里的规则与安装那一刻相同（见 create_link）：
+    整树包 bin/ 下每个可执行文件都该有一条不带版本号的链接。
+
+    只补缺的，是因为已有链接可能指向另一个版本（重指是 `wave link` 的事）。
+    `wave unlink` 明确说「不要」的那些名字也跳过 —— 否则用户撤掉的链接
+    会被一条 pip 命令悄悄装回来。
+    """
+    refused = read_unlinked()
+    created = []
+    for name in (packages or installed_packages()):
+        versions = installed_versions(name)
+        if not versions:
+            continue
+        version = linked_version(name)
+        if version not in versions:
+            version = get_max_version(versions)
+
+        for bin_name in [name] + extra_bin_names(name, version):
+            if "@" in bin_name or bin_name in refused:
+                continue
+            link = BIN_DIR / bin_name
+            if link.is_symlink() or link.exists():
+                continue
+            assert_inside_entry(link, BIN_DIR, "link path")
+            link.symlink_to(link_target(name, version, bin_name))
+            created.append(bin_name)
+    return created
+
+
+def handle_relink_command(input_string=""):
+    targets = input_string.split()[2:]
+    created = relink_missing(targets or None)
+
+    if not created:
+        silent.say(f"{YELLOW}🌊 Nothing to relink: every command in the tree is already linked.{RESET}")
+        return
+    silent.say(f"{GREEN}🌊 Relinked {len(created)} command(s): {', '.join(created)}{RESET}")
+
+
 def parse_targets(input_string):
     # 形如 "wave link ffmpeg@latest -a"；返回 (是否 --all, [目标...])
     words = input_string.split()[2:]
@@ -359,6 +443,7 @@ def handle_link_command(input_string=""):
 
         previous = linked_version(name)
         create_link(name, chosen)
+        _forget_unlinked(name)
 
         if previous == chosen:
             silent.say(f"🌊 {name} is already linked to {chosen}")
@@ -396,6 +481,7 @@ def handle_unlink_command(input_string=""):
         # 整树包的其余命令也一起摘掉，不然 bin/ 里会留下没人认领的软链
         removed = remove_package_links(name)
         if removed:
+            _remember_unlinked(name)
             silent.say(f"🌊 {', '.join(removed)}: unlinked")
             unlinked += 1
         else:

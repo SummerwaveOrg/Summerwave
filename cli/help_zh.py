@@ -192,6 +192,12 @@ COMMANDS_ZH = {
             "--raw": "给脚本用的纯文本：一行一个 名字@版本，不带 🌊，不分列",
         },
     },
+    "relink": {
+        "desc": "把树里新冒出来的命令补上不带版本号的链接 —— 典型场景是 "
+                "`pip install` 把脚本写进了 Shore/python3/<版本>/bin/，"
+                "而 PATH 上只有 <根>/bin。已有的链接一律不动，所以它不会撤销 `wave unlink`。",
+        "flags": {},
+    },
     "version": {
         "desc": "打印当前安装的 Summerwave 版本。",
         "flags": {},
@@ -232,6 +238,7 @@ OVERVIEW_DESC = {
         "link": "给已装软件包创建不带版本号的链接",
         "unlink": "删除那些不带版本号的链接",
         "linkquery": "查看不带版本号的链接指向哪个版本",
+        "relink": "给树里新出现的命令补上链接（如 pip 装的命令）",
         "mirror": "显示各类数据实际从哪个地址取",
         "latest": "显示哪些软件包有新版本",
         "reinstall": "重装已装的那个版本（不升级）",

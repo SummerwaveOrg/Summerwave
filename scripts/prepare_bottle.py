@@ -573,15 +573,36 @@ def graft_payload(target, version, spec, work):
 
     # 入口点。`bin/pip3` 里不写绝对路径 —— 它和 python3 在同一个 bin/ 里，
     # 用 dirname "$0" 就地找，于是沙箱、真机、从 Shore/…/bin 直接调用都对。
+    #
+    # 装完还要补链：`pip install black` 把脚本写进这棵树的 bin/，而 PATH 上只有
+    # `<根>/bin` 一个目录 —— 不补的话命令装上了却找不到（`wave relink` 干这件事，
+    # 只补缺的，不会撤销用户的 `wave unlink`）。
     python = target / "bin" / "python3"
     if python.exists() and (dest / "pip").is_dir():
         # 命令名跟 python 走：3.15 → pip3.15（不是 pip3.3.15）
         short = version.split(".")[1]
-        for shim in ("pip", "pip3", f"pip3.{short}"):
-            path = target / "bin" / shim
-            path.write_text(f'#!/bin/sh\nexec "$(dirname "$0")/python3" -m pip "$@"\n')
+        shim = (
+            '#!/bin/sh\n'
+            'dir=$(cd "$(dirname "$0")" && pwd)\n'
+            'case "$dir" in\n'
+            '    */Shore/*/*/bin) root=${dir%%/Shore/*/*/bin} ;;\n'
+            '    *)               root=$(cd "$dir/.." && pwd) ;;\n'
+            'esac\n'
+            '"$dir/python3" -m pip "$@"\n'
+            'status=$?\n'
+            'if [ "$status" -eq 0 ]; then\n'
+            '    case "${1:-}" in\n'
+            '        install|uninstall)\n'
+            '            [ -x "$root/lib/wave" ] && "$root/lib/wave" relink python3 >/dev/null 2>&1 ;;\n'
+            '    esac\n'
+            'fi\n'
+            'exit "$status"\n'
+        )
+        for name in ("pip", "pip3", f"pip3.{short}"):
+            path = target / "bin" / name
+            path.write_text(shim)
             path.chmod(0o755)
-        print(f"🌊 graft: bin/{{pip,pip3,pip3.{short}}} → python3 -m pip")
+        print(f"🌊 graft: bin/{{pip,pip3,pip3.{short}}} → python3 -m pip (+ relink on install)")
 
 
 def prepare(infosource, kind, name, version, arch, out_dir, keep, prune=(), ca_bundle=False,
