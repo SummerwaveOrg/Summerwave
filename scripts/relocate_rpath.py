@@ -133,6 +133,23 @@ def is_position_independent_id(value):
     return value.startswith(("@loader_path/", "@executable_path/", "@rpath/"))
 
 
+def local_lookalike(value, root):
+    """把「装完之后的绝对路径」映射成 staging 树里的同一位置。
+
+    源码编出来的产物会把 `--prefix`（装完之后的 `/opt/macwave/Shore/<名>/<版本>`）
+    写进 `LC_RPATH` 与 `LC_LOAD_DYLIB`。那不是构建机残留，而是**正确的运行地址** ——
+    只是它在 stage 里不存在，于是被判成"外来"。这类引用应当改写成
+    `@loader_path/…`：运行时等价，且在沙箱里也能跑。
+
+    判据是路径里出现 `Shore/<名>/<版本>` 这一段，并且在 stage 里真的找得到对应位置。
+    """
+    parts = value.split("/")
+    if "Shore" not in parts:
+        return None
+    candidate = os.path.join(root, *parts[parts.index("Shore"):])
+    return candidate if os.path.exists(candidate) else None
+
+
 def is_foreign_rpath(value):
     """这条 `LC_RPATH` 该不该删。
 
@@ -377,6 +394,19 @@ def plan(root, index):
                     continue
             elif is_position_independent(ref, path):
                 continue
+            elif ref.startswith("/") and local_lookalike(ref, root):
+                # 源码编的产物：绝对路径指向的是装完之后的位置，改写成相对
+                rel = os.path.relpath(local_lookalike(ref, root), dir_name)
+                actions.append((path, "change", ref, "@loader_path/" + rel))
+                continue
+            elif (ref.startswith("@rpath/libc++") or ref == "@rpath/libobjc.A.dylib") \
+                    and os.path.basename(ref) not in index:
+                # conda 的 C++ 产物把系统 libc++ 写成了 `@rpath/libc++.1.dylib`（它自己
+                # 在构建 prefix 里放了一份 stub）。系统库里本来就有 `/usr/lib/libc++.1.dylib`，
+                # 改指它即可 —— 留着 @rpath 形式，用户机上没有 rpath 可退，装完就炸。
+                system_lib = "/usr/lib/" + os.path.basename(ref)
+                actions.append((path, "change", ref, system_lib))
+                continue
             elif (ref.startswith("@rpath/libswift")
                   and os.path.basename(ref) not in index):
                 # macOS 12 起 Swift 运行库随系统走（在 dyld 共享缓存里），
@@ -407,9 +437,16 @@ def plan(root, index):
         # `@rpath/<名>` 形式的引用会退回 RPATH 去找，若它只能靠这条外来 RPATH
         # 解析，删掉就是当场炸 —— 那种情况当 problem 报出来，宁可拒绝出包。
         own_rpaths = rpaths(path)
-        foreign = [value for value in own_rpaths if is_foreign_rpath(value)]
+        for value in own_rpaths:
+            mapped = local_lookalike(value, root) if value.startswith("/") else None
+            if mapped and os.path.isdir(mapped):
+                rel = os.path.relpath(mapped, dir_name)
+                actions.append((path, "rpath", value, "@loader_path/" + rel))
+        foreign = [value for value in own_rpaths
+                   if is_foreign_rpath(value) and not local_lookalike(value, root)]
         if foreign:
-            keep = [value for value in own_rpaths if not is_foreign_rpath(value)]
+            keep = [value for value in own_rpaths
+                    if not is_foreign_rpath(value) or local_lookalike(value, root)]
             orphans = [ref for ref in rpath_references(path)
                        if not any(rpath_resolvable(path, value, os.path.basename(ref))
                                   for value in keep)]

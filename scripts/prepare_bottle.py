@@ -254,6 +254,26 @@ def download_to(url, out):
 
 # -------------------- 解包 / 打包 --------------------
 
+def _extract_zstd_tar(member, dest):
+    """用 tar 解 `.tar.zst`，按顺序试三种写法。
+
+    为什么不能只写 `tar --zstd`：PATH 上的 `tar` 不一定是系统那个。
+    实测这台机器的 PATH 里是 GNU tar 1.29（`/opt/finx/bin/tar`），它在 1.31 才有
+    `--zstd`，于是「Python 没有 _zstd 扩展 + PATH 是旧 GNU tar」两手都空。
+    而 macOS 自带的 `/usr/bin/tar`（bsdtar）是支持 `--zstd` 的 —— 先问它。
+    """
+    for argv in (["/usr/bin/tar", "--zstd"],
+                 ["tar", "--zstd"],
+                 ["tar", "--use-compress-program=unzstd"]):
+        if not os.path.exists(argv[0]) and "/" in argv[0]:
+            continue
+        done = subprocess.run([*argv, "-xf", str(member), "-C", str(dest)],
+                              capture_output=True)
+        if done.returncode == 0:
+            return True
+    return False
+
+
 def extract(path, dest, name_hint=None):
     # name_hint 是记录里的 `file:`（上游发布名）。单文件产物必须按它落地：
     # 下载缓存的临时名是 `<名>@<版本>.<arch>-<上游名>`，直接落盘会让用户看到
@@ -307,9 +327,8 @@ def extract(path, dest, name_hint=None):
                         continue
                     except Exception:  # noqa: BLE001 —— 落到下面的 bsdtar 再试
                         pass
-                rc = subprocess.run(["tar", "--zstd", "-xf", str(member), "-C", str(dest)]).returncode
-                if rc != 0:
-                    sys.exit(f"🌊 Error: cannot extract {member.name} (needs bsdtar with zstd)")
+                if not _extract_zstd_tar(member, dest):
+                    sys.exit(f"🌊 Error: cannot extract {member.name} (no tar here handles zstd)")
         finally:
             shutil.rmtree(inner, ignore_errors=True)
         return
@@ -491,11 +510,28 @@ def _is_macho(path):
         return False
 
 
+def _is_executable_payload(path):
+    """能跑起来的产物：Mach-O（macOS）或 ELF（Linux）。
+
+    为什么两个都要认：perl 这类包在 linux 上解出来的是 ELF，树里还带着一堆
+    CORE/*.h（conda 把开发头文件打在同一个包里）。只认 Mach-O 的话，
+    「没有 Mach-O + 有 .h」就成了「这是源码 tarball」，linux 的 perl 会被冤枉。
+    ELF 魔数：7f 45 4c 46。
+    """
+    if _is_macho(path):
+        return True
+    try:
+        with open(path, "rb") as handle:
+            return handle.read(4) == b"\x7fELF"
+    except OSError:
+        return False
+
+
 def _has_macho(root):
     for dirpath, _dirnames, filenames in os.walk(root):
         for name in filenames:
             path = os.path.join(dirpath, name)
-            if not os.path.islink(path) and _is_macho(path):
+            if not os.path.islink(path) and _is_executable_payload(path):
                 return True
     return False
 
@@ -736,10 +772,18 @@ def prepare(infosource, kind, name, version, arch, out_dir, keep, prune=(), ca_b
         #
         # 跨平台重打时跳过：在 macOS 上执行 Linux 的 ELF 必然 exec format error，
         # 那不是产物坏了。真验证要在目标平台上跑（见 docs/ADD-PACKAGE-CHECKLIST）。
+        # 跨平台**和跨架构**都要跳过：
+        #   * 跨平台：在 macOS 上执行 Linux 的 ELF 必然 exec format error；
+        #   * 跨架构：在 arm64 上跑 amd64 要靠 Rosetta，慢到几十倍，而且
+        #     失败信息分不清是「产物坏了」还是「Rosetta 没装 / 转译出错」。
+        #     perl 的 amd64 瓶因此在一个 CPU 上转了 14 分钟还没完。
+        # 真验证要在目标平台上跑（见 docs/ADD-PACKAGE-CHECKLIST）。
         host_os = "macos" if platforminfo.IS_MAC else "linux"
-        if smoke and (os_name or host_os) != host_os:
-            print(f"🌊 smoke: skipped — the payload is for {os_name or host_os}, "
-                  f"this host is {host_os}")
+        host_arch = platforminfo.bottle_tag().split("-", 1)[1]
+        cross = (os_name or host_os) != host_os or (host_arch and arch != host_arch)
+        if smoke and cross:
+            print(f"🌊 smoke: skipped — the payload is for {os_name or host_os}-{arch}, "
+                  f"this host is {host_os}-{host_arch or '?'}")
         elif smoke:
             results = stage_audit.smoke(stage)
             broken = [r for r in results if r["status"] in ("dyld-error", "exec-failed", "timeout")]
@@ -752,6 +796,15 @@ def prepare(infosource, kind, name, version, arch, out_dir, keep, prune=(), ca_b
             started = sum(1 for r in results if r["status"] == "ok")
             if results:
                 print(f"🌊 smoke: {started}/{len(results)} executable(s) started cleanly")
+
+        # 2.8 冒烟跑过的解释器会把 `__pycache__` 写进树里，而 .pyc 记录的是**源文件的
+        #     绝对路径** —— 也就是这一轮的临时目录。它不会被「构建机路径」那条规则
+        #     扫到（那条只看 Mach-O 与文本），但打进产物就是一条死路，而且会让
+        #     「归档里有没有临时路径」这条闸门当场拒包（python3 就这么被拒过一次）。
+        #     剪枝那一步在冒烟之前，所以这里要再清一次。
+        for cache_dir in sorted(target.rglob("__pycache__"), reverse=True):
+            if cache_dir.is_dir():
+                shutil.rmtree(cache_dir, ignore_errors=True)
 
         # 3. 打标记 + 只重打目标产物（依赖由它们自己那一轮处理）
         (target / MARKER).write_text("@loader_path\n", encoding="utf-8")

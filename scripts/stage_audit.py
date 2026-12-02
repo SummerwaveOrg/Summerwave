@@ -396,7 +396,7 @@ def _read_head(path, size=4):
         return b""
 
 
-def smoke(stage, timeout=5, host_arch=None):
+def smoke(stage, timeout=5, host_arch=None, warmup=20):
     """把 `Shore/<名>/<版本>/bin/` 里每个可执行文件跑一次 `--version`。
 
     这是「装完是不是完好」最直接的判据：动态链接失败会以 dyld 报错的形式出现，
@@ -412,6 +412,17 @@ def smoke(stage, timeout=5, host_arch=None):
     host_arch = host_arch or os.uname().machine
     results = []
     root = Path(stage)
+    if warmup:
+        # 预热：刚重签名的产物第一次执行要过一遍系统校验，实测 python3 的 pip 在
+        # stage 里第一次跑用了 8.4 秒，第二次 0.08 秒 —— 5 秒的判据会把它误判成
+        # 「起不来」。这里先带长超时跑一遍，只为了把首次开销付掉，结果不看。
+        for exe in sorted(root.glob("Shore/*/*/bin/*")):
+            if exe.is_symlink() or not exe.is_file() or not os.access(exe, os.X_OK):
+                continue
+            try:
+                subprocess.run([str(exe), "--version"], capture_output=True, timeout=warmup)
+            except (subprocess.TimeoutExpired, OSError):
+                pass
     candidates = sorted(root.glob("Shore/*/*/bin/*"))
     if not candidates:
         candidates = sorted(p for p in root.glob("Shore/*/*/*") if p.is_file())
