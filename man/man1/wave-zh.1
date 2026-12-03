@@ -61,7 +61,11 @@ Summerwave 把每个软件包装进安装根目录下、带版本号的独立目
 接一律不动，所以它不会撤销 `wave unlink`。
 .TP
 .B mirror
-显示每一类数据实际获取地址，包括仍在使用内置默认值的项。
+显示每一类数据实际获取地址，包括仍在使用内置默认值的项。`set` 与 `unset`
+把这些设置写进用户级文件，每条 wave 命令都会读它（macOS：
+`~/Library/Application Support/Summerwave/env.sh`，Linux：
+`~/.config/summerwave/env.sh`）—— 从 Finder 启动的图形界面因此也拿得到镜
+像地址，不必先去改 shell 配置。真正的环境变量仍然优先于这个文件。
 .TP
 .B catalog
 把索引整份列出来：包名、本机能装的版本、一句话描述。底层是一份本地快照（

@@ -55,8 +55,14 @@ store; nothing is compiled on the user's machine.
         Shore/python3/<version>/bin/. Existing links are left alone,
         so `wave unlink` is not undone.
 * mirror::	Show the address each kind of data is fetched from,
-        including the built-in defaults for anything not overridden
-        by an environment variable.
+        including the built-in defaults for anything not overridden.
+        `set` and `unset` write those settings into a per-user file
+        that every wave command reads (macOS: ~/Library/Application
+        Support/Summerwave/env.sh, Linux:
+        ~/.config/summerwave/env.sh), which is what makes a mirror
+        reachable from a GUI started by the Finder — no shell
+        environment involved. A real environment variable still wins
+        over the file.
 * catalog::	Print the whole index from a single cached snapshot: name,
         versions that run on this machine, and the one-line
         description. The snapshot is downloaded once and reused by
@@ -554,8 +560,12 @@ File: wave.info, Node: mirror, Next: catalog, Prev: relink, Up: Top
 
 
 Show the address each kind of data is fetched from, including the
-built-in defaults for anything not overridden by an environment
-variable.
+built-in defaults for anything not overridden. `set` and `unset` write
+those settings into a per-user file that every wave command reads
+(macOS: ~/Library/Application Support/Summerwave/env.sh, Linux:
+~/.config/summerwave/env.sh), which is what makes a mirror reachable
+from a GUI started by the Finder — no shell environment involved. A real
+environment variable still wins over the file.
 
   --json
       Print the configuration as JSON

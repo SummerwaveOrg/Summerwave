@@ -222,6 +222,20 @@ export SUMMERWAVE_DEPS_DOMAIN=https://mirror.example.cn/Summerwave/deps
 ```
 Everything else keeps using the official addresses, so a mirror only needs to carry what it mirrors.
 
+Addresses can also live in your own settings file, which every command reads:
+
+```bash
+wave mirror set api https://mirror.example.cn/Summerwave/sealane/HEAD
+wave mirror set bottle https://mirror.example.cn/Summerwave/bottle
+wave mirror                          # the source column then says file
+```
+
+The file is `~/Library/Application Support/Summerwave/env.sh` on macOS and
+`~/.config/summerwave/env.sh` on Linux, mode 0600 (credentials may be in there).
+**A GUI started from the Finder sees no shell environment at all**, which is exactly why
+this file exists. A real environment variable still wins: `SUMMERWAVE_API_DOMAIN=… wave
+install jq` uses the value on that line.
+
 The `Summerwave/` segment keeps a mirror's domain shareable: one host can serve several products' mirrors under distinct top-level paths without any of them owning the root.
 
 ### Mirror everything
@@ -458,6 +472,9 @@ wave unlink <name>                 Remove that link
 
 Mirror Configuration:
 wave mirror                        Show the address each source is fetched from
+wave mirror get --json             Same information, for scripts and GUIs
+wave mirror set api https://…      Save an address in your own settings file
+wave mirror unset api              Remove it again
     --json / --yaml / --toml       Print the same information in that format
     --raw                          Print ready-to-paste export lines
     --only-set                     With --raw: export only the sources you overrode

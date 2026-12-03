@@ -210,6 +210,19 @@ export SUMMERWAVE_DEPS_DOMAIN=https://mirror.example.cn/Summerwave/deps
 ```
 其余地址继续用官方源，所以镜像站只需要镜像它承载的那部分内容。
 
+地址也可以存在你自己的设置文件里，命令行每条命令都会读它：
+
+```bash
+wave mirror set api https://mirror.example.cn/Summerwave/sealane/HEAD
+wave mirror set bottle https://mirror.example.cn/Summerwave/bottle
+wave mirror                          # 来源一栏会写 file
+```
+
+文件在 `~/Library/Application Support/Summerwave/env.sh`（macOS）或
+`~/.config/summerwave/env.sh`（Linux），权限 0600（里面可能有凭据）。**从 Finder 双击
+启动的图形界面读不到 shell 环境变量**，这正是这份文件存在的理由。真正的环境变量仍然
+优先——`SUMMERWAVE_API_DOMAIN=… wave install jq` 那一行照旧按它自己的值走。
+
 路径里的 `Summerwave/` 是为了让一个镜像域名能共用：同一台机器可以给多个产品的镜像各留一个顶级目录，谁都不独占域名根。
 
 ### 全量镜像
@@ -439,6 +452,9 @@ wave unlink <name>                 Remove that link
 
 Mirror Configuration:
 wave mirror                        Show the address each source is fetched from
+wave mirror get --json             Same information, for scripts and GUIs
+wave mirror set api https://…      Save an address in your own settings file
+wave mirror unset api              Remove it again
     --json / --yaml / --toml       Print the same information in that format
     --raw                          Print ready-to-paste export lines
     --only-set                     With --raw: export only the sources you overrode

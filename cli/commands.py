@@ -399,8 +399,14 @@ COMMANDS = (
         takes_input=True,
         listed=True,
         summary="Show which addresses packages are fetched from",
-        usage="wave mirror [flags]",
-        desc="Show the address each kind of data is fetched from, including the built-in defaults for anything not overridden by an environment variable.",
+        usage="wave mirror | wave mirror get [<name>] | wave mirror set <name> <value> | wave mirror unset <name>",
+        desc="Show the address each kind of data is fetched from, including the built-in "
+             "defaults for anything not overridden. `set` and `unset` write those settings "
+             "into a per-user file that every wave command reads (macOS: "
+             "~/Library/Application Support/Summerwave/env.sh, Linux: "
+             "~/.config/summerwave/env.sh), which is what makes a mirror reachable from a "
+             "GUI started by the Finder — no shell environment involved. A real environment "
+             "variable still wins over the file.",
         flags=[
             ("--json", "Print the configuration as JSON"),
             ("--yaml", "Print the configuration as YAML"),

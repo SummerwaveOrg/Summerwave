@@ -108,7 +108,11 @@ COMMANDS_ZH = {
         "flags": {},
     },
     "mirror": {
-        "desc": "显示每一类数据实际获取地址，包括仍在使用内置默认值的项。",
+        "desc": "显示每一类数据实际获取地址，包括仍在使用内置默认值的项。"
+                "`set` 与 `unset` 把这些设置写进用户级文件，每条 wave 命令都会读它"
+                "（macOS：`~/Library/Application Support/Summerwave/env.sh`，Linux："
+                "`~/.config/summerwave/env.sh`）—— 从 Finder 启动的图形界面因此也拿得到"
+                "镜像地址，不必先去改 shell 配置。真正的环境变量仍然优先于这个文件。",
         "flags": {
             "--json": "以 JSON 格式输出配置",
             "--yaml": "以 YAML 格式输出配置",

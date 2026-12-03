@@ -18,6 +18,7 @@ import os
 import sys
 
 import domains
+import envfile
 import envvar
 import steplog
 
@@ -84,7 +85,10 @@ def collect(show_password=False, hide_user=False):
         if not value:
             source = "unset"
         elif domains.is_custom(kind):
-            source = "env"
+            # 文件里的值也被 apply() 补进了环境变量；说清它来自文件而不是这一行的
+            # shell —— 排查「我明明 export 了」时这一格是关键。
+            from_file = envfile.read().get(envvar.name(kind))
+            source = "file" if from_file and from_file == envvar.raw(kind) else "env"
         else:
             source = "default"
 
@@ -167,7 +171,7 @@ def as_raw(rows, only_set=False):
     # 没设的部分继续跟着官方默认走。两种都合理，所以做成开关而不是替用户选。
     lines = ["# Summerwave mirror"]
     for row in rows:
-        if row["source"] == "env":
+        if row["source"] in ("env", "file"):
             lines.append(f'export {row["env"]}="{row["value"]}"')
         elif only_set:
             continue
@@ -225,6 +229,112 @@ def parse_args(words):
     }
 
 
+# -------------------- set / unset / get --------------------
+#
+# 镜像地址与凭据以前只活在 shell 环境里，从 Finder 启动的图形界面一个都读不到。
+# 现在它们可以写进用户级设置文件（config/envfile.py），命令行自己读 ——
+# 于是「双击就能用」不再要求用户先去改 ~/.zshrc。
+#
+# 入口仍然是 `wave mirror`：它已经是「各类数据从哪取」的唯一去处，另起一条 config
+# 命令只会让同一张表出现两份。
+
+WRITE_ACTIONS = ("set", "unset", "get")
+
+
+def _resolve_kind(name):
+    # 既认代号（api / bottle / deps …），也认环境变量名（SUMMERWAVE_API_DOMAIN）
+    for kind in envvar.kinds():
+        if name == kind or name == envvar.name(kind):
+            return kind
+    print(f"{RED_BOLD}🌊 Error: unknown setting {name!r}{RESET}")
+    steplog.hint_line(f"known settings: {', '.join(envvar.kinds())}", first=True)
+    sys.exit(1)
+
+
+def _value_for_storage(kind, value):
+    # 写进去之前先过一遍校验：错的地址存下来，之后每条命令都会失败，而报错位置
+    # 离用户动手的地方很远。domains.domain() 是「什么样的地址算合法」的唯一实现，
+    # 但那读的是环境变量 —— 这里临时设上再问它。
+    import os
+    variable = envvar.name(kind)
+    previous = os.environ.get(variable)
+    os.environ[variable] = value
+    try:
+        domains.domain(kind)
+    finally:
+        if previous is None:
+            os.environ.pop(variable, None)
+        else:
+            os.environ[variable] = previous
+    return value
+
+
+def handle_write(action, words):
+    """`wave mirror set/unset/get`。words 已经去掉动词，只剩它自己的参数。"""
+    as_json = "--json" in words
+    operands = [word for word in words if not word.startswith("-")]
+    for word in words:
+        if word.startswith("-") and word != "--json":
+            print(f"{RED_BOLD}🌊 Error: unknown option {word}{RESET}")
+            steplog.hint_line(f"{GREEN}wave mirror {action} [--json]{RESET}", first=True)
+            sys.exit(1)
+
+    if action == "get":
+        rows = collect(show_password=False, hide_user=False)
+        wanted = [row for row in rows
+                  if row["name"] in operands or row["env"] in operands] if operands else rows
+        if operands and not wanted:
+            _resolve_kind(operands[0])
+        if as_json:
+            print(json.dumps({"mirrors": wanted}, indent=2, ensure_ascii=False))
+        else:
+            print(as_table(wanted))
+        sys.exit(0)
+
+    if action == "set":
+        if len(operands) != 2:
+            print(f"{RED_BOLD}🌊 Error: wave mirror set takes a name and a value{RESET}")
+            steplog.hint_line(f"{GREEN}wave mirror set api https://mirror.example.cn/Summerwave/sealane/HEAD{RESET}",
+                              first=True)
+            sys.exit(1)
+        kind = _resolve_kind(operands[0])
+        value = _value_for_storage(kind, operands[1])
+        error = envfile.set_value(envvar.name(kind), value)
+        if error:
+            print(f"{RED_BOLD}🌊 Error: cannot write {envfile.path()}: {error}{RESET}")
+            sys.exit(1)
+        if as_json:
+            print(json.dumps({"changed": kind, "value": masked_url(value),
+                              "file": str(envfile.path())}, indent=2, ensure_ascii=False))
+        else:
+            print(f"🌊 {kind} is now {masked_url(value)}")
+            print(f"🌊 Saved in {envfile.path()}")
+        sys.exit(0)
+
+    # unset
+    if len(operands) != 1:
+        print(f"{RED_BOLD}🌊 Error: wave mirror unset takes one name{RESET}")
+        steplog.hint_line(f"{GREEN}wave mirror unset api{RESET}", first=True)
+        sys.exit(1)
+    kind = _resolve_kind(operands[0])
+    error = envfile.unset_value(envvar.name(kind))
+    if error:            # 非空字符串 = 写盘失败；None = 本来就没有；"" = 删成功
+        print(f"{RED_BOLD}🌊 Error: cannot write {envfile.path()}: {error}{RESET}")
+        sys.exit(1)
+    if error is None:
+        # 文件里本来就没有：不是错误，但不能假装删掉了什么
+        if as_json:
+            print(json.dumps({"removed": None, "file": str(envfile.path())}))
+        else:
+            print(f"🌊 {kind} was not set in {envfile.path()}")
+        sys.exit(0)
+    if as_json:
+        print(json.dumps({"removed": kind, "file": str(envfile.path())}, indent=2))
+    else:
+        print(f"🌊 {kind} is no longer set in {envfile.path()}")
+    sys.exit(0)
+
+
 # -------------------- 入口 --------------------
 
 def handle_mirror(input_string=""):
@@ -233,6 +343,9 @@ def handle_mirror(input_string=""):
         words = words[1:]
     if words and words[0] == "mirror":
         words = words[1:]
+
+    if words and words[0] in WRITE_ACTIONS:
+        handle_write(words[0], words[1:])
 
     options = parse_args(words)
     rows = collect(options["show_password"], options["hide_user"])
@@ -250,6 +363,7 @@ def handle_mirror(input_string=""):
     print()
     print(f"{GREEN}🌊 env = set by MACWAVE_*_DOMAIN, default = built-in address, "
           f"unset = nothing to point at yet{RESET}")
+    print(f"{GREEN}🌊 file = saved by `wave mirror set` ({envfile.path()}){RESET}")
     if any(row["requires_auth"] for row in rows):
         if options["show_password"]:
             print(f"{YELLOW}🌊 Passwords are shown in full (--show-password){RESET}")

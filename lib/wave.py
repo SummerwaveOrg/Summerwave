@@ -138,6 +138,12 @@ def main():
         import consent
         consent.configure(options.assume_yes)
 
+        # 用户级设置文件（`wave mirror set …` 写的那份）在这里补进环境变量：
+        # 之后的每个模块、每个 bash 子脚本、每个 curl 都从环境变量读地址，一处生效。
+        # 真正的环境变量优先 —— apply() 只补空缺。放在分发之前、任何请求之前。
+        import envfile
+        envfile.apply()
+
         # `--skip-ssl` 在这里只**记录**，真正生效要等确认之后（见 net/tls.py）。
         # install / upgrade 会先弹一句安全询问，用户答否时不能跳过校验；
         # 其余命令没有那道询问，直接授权。
