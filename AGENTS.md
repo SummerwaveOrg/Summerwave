@@ -437,6 +437,24 @@ for n in range(4):
 （`phase_flag_matrix`）就是把这几处踩过的假设固化成了常驻断言：以后加命令或加旗标，
 往这两处补一条，不要只靠随机抽样兜底。
 
+## 分支：`1.0` 干活，`main` 是镜像站的工具来源
+
+镜像站的同步工具不是本地副本 —— `mirror-sync.sh` 第 1 步会从远端
+**`Summerwave main`** 拉一份 checkout（`/root/mirror-src/tools`），后面的
+`sync_payloads.py`、`build_versions_index.py`、`audit_min_os.py` 全都从那里跑。
+
+所以：**往 `1.0` 提交完，要快进 `main`**，否则改了的工具永远不上服务器，
+而同步脚本只会「跳过」那一步（它以为工具还没写）：
+
+```bash
+git -c http.version=HTTP/1.1 push origin origin/1.0:refs/heads/main
+```
+
+这个坑踩过一次真实代价：`audit_min_os.py` 加进 `mirror-sync` 第 7 步之后，
+第一次跑显示「工具克隆是旧的，跳过」—— 全绿，但什么也没查。
+
+`push -u` 那种写法不行（本机走 HTTPS 且要求 HTTP/1.1），用上面这一行。
+
 ## 推送（仅限本仓库）
 
 **CircleCI 的额度有限**，每次 push 都要花掉一轮 `quick-feedback`。所以：

@@ -179,6 +179,38 @@ MACWAVE_TEST=/tmp/s1 bash install.sh --ci && MACWAVE_TEST=/tmp/s1 /tmp/s1/opt/ma
 | 同一个 dylib 有两份（`zlib` 与 `libzlib`） | 依赖闭包里有两个提供者，重定位会判「歧义」，得统一到其中一个 |
 | `the payload cannot start on this machine` | 冒烟失败：依赖没装全，或者根本跑不起来 —— 不要上传 |
 
+## 二点六、部署地板：产物到底能跑在哪一版 macOS 上
+
+`minos`（`LC_BUILD_VERSION.minos`）是 dyld 在**加载那一刻**检查的东西。它写错的
+后果不是安装失败，是**装完跑不起来**，而且客户端看不出任何异常。
+
+三条规矩：
+
+1. **我们自己编的包**守地板：`arm64 = 15.0`、`amd64 = 12.0`
+   （`build/ports/scripts/build-env.sh` 的 `MW_DEPLOYMENT_TARGET_*`）。
+2. **上游产物**的部署目标是别人的构建机定的，我们改不了 —— 只能在索引记录里
+   如实写 `min_os`，让客户端在旧系统上给出提示。
+3. `min_os` 缺失而产物实际要更高系统 = **谎报兼容性**，是最该修的一种。
+
+查的办法（在镜像站上跑，读本地归档，不下载）：
+
+```bash
+# 只看有没有问题
+python3 scripts/audit_min_os.py --mirror /www/wwwroot/mirror.repohub.top/Summerwave \
+    --arch arm64 --infosource <镜像>/sealane/HEAD
+
+# 让工具告诉你每条记录该写什么（只提「地板上方」的那类，其余是噪音）
+python3 scripts/audit_min_os.py --mirror <镜像> --arch amd64 \
+    --infosource <镜像>/sealane/HEAD --suggest /tmp/suggest.tsv
+```
+
+`--suggest` 的输出是 `包名<TAB>版本<TAB>平台标签<TAB>需要的 min_os<TAB>当前值`，
+照着回填索引即可。**不要**给「地板上方本来就能跑」的产物加 `min_os` —— 那只会让
+客户端去警告早就停更的系统。
+
+`mirror-sync.sh` 第 7 步会自动跑这一层，有一条不合规就让同步失败。真跑（不只是
+声明对得上）仍然只能靠 CI 的 `min-os-smoke`（钉死 `macos-15`）或在旧机器上装一遍。
+
 ## 三、正确的顺序
 
 ### 第 1 步：查清上游的下载地址
