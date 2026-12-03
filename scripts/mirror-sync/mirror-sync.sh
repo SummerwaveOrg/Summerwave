@@ -559,7 +559,7 @@ else
 fi
 
 hr
-mw_say "第 6/7 步 · 重建 versions 清单"
+mw_say "第 6/7 步 · 重建 versions 清单与 catalog.json"
 if (( DRY_RUN )); then
     note "演练模式：跳过"
 else
@@ -572,6 +572,24 @@ else
         ok "清单" "$(find "$DEST/sealane/HEAD" -name versions -type f | wc -l | tr -d ' ') 个，INDEX.md $([[ -f "$DEST/sealane/HEAD/INDEX.md" ]] && echo 已更新 || echo 未生成)"
     else
         no "清单" "重建失败 —— 客户端会表现为「没有版本可装」"
+    fi
+    # 整棵索引的单文件投影：客户端读它一次之后，search / info / latest / catalog
+    # 全是本地查表。生成失败不算致命 —— 老客户端根本不读它，新客户端会退回逐文件取件，
+    # 但新装的客户端会一直慢，所以还是报出来。
+    if [[ -f "$SRC/tools/scripts/build_catalog.py" ]]; then
+        out=$(python3 "$SRC/tools/scripts/build_catalog.py" \
+                --infosource "$DEST/sealane/HEAD" \
+                --mirror "$MIRROR_ROOT" \
+                --out "$DEST/sealane/HEAD/catalog.json" 2>&1)
+        rc=$?
+        mw_say "$out" | tail -3
+        if (( rc == 0 )); then
+            ok "catalog" "$(du -h "$DEST/sealane/HEAD/catalog.json" | cut -f1)（SHA256 $(cut -c1-12 "$DEST/sealane/HEAD/catalog.sha256")）"
+        else
+            no "catalog" "生成失败 —— 新客户端会退回逐文件取件，功能不受影响但浏览很慢"
+        fi
+    else
+        note "build_catalog.py 还没同步到服务器（工具克隆是旧的）：跳过"
     fi
     # 索引仓库自带的 .git 不该留在站点根下
     rm -rf "$DEST/sealane/HEAD/.git"
