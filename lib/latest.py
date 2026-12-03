@@ -20,6 +20,7 @@ RESET = '\033[0m'
 from configpaths import bin_dir, load_base_dir, payload_root, require_safe_token
 import domains
 import flags
+import platforminfo
 import tls
 from suggest import closest_name
 import steplog
@@ -87,12 +88,19 @@ def fetch_versions(package_name, arch, timeout):
     if response.status_code != 200:
         return [], f"HTTP {response.status_code}", None
 
+    # 只收**本机这个平台**的记录。以前这里把 `name.split("@")[1]` 原样当版本号，
+    # 于是 `_7zz@26.06.linux-amd64` 的标签也进了版本列，`wave latest` 在 macOS 上
+    # 报出「26.06 → 26.06.linux-amd64 可更新」这种假更新（2026-12-03 实测）。
+    # arch 参数一直是收着的、没人用 —— 现在用上了（传进来的就是 arm64 / amd64）。
+    tag = platforminfo.bottle_tag(arch)
     versions = []
     for name in domains.listing_names(response.text):
-        if name.endswith("@common"):
+        if name.endswith("@common") or "@" not in name:
             continue
-        if "@" in name:
-            versions.append(name.split("@")[1])
+        suffix = name.split("@", 1)[1]
+        if not suffix.endswith("." + tag):
+            continue
+        versions.append(suffix[: -(len(tag) + 1)])
     return versions, None, None
 
 

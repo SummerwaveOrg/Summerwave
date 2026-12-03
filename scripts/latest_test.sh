@@ -95,9 +95,15 @@ MIRROR="$WORK/mirror"
 INDEX="$MIRROR"
 mkdir -p "$INDEX"/{jq,bat,tree}
 printf 'bat\njq\ntree\nwget\n' > "$INDEX/versions"
-printf 'jq@1.8.2\njq@1.7.1\njq@common\n' > "$INDEX/jq/versions"
-printf 'bat@0.26.1\nbat@common\n'        > "$INDEX/bat/versions"
-printf 'tree@2.1.0\ntree@common\n'       > "$INDEX/tree/versions"
+# 记录名带平台标签（`<版本>.<os>-<arch>`），这是镜像上 `versions` 的真实形状。
+# 以前这里写成裸版本号 `jq@1.8.2`，于是 `lib/latest.py` 少了一道平台过滤也照样绿 ——
+# 而真机上是 `26.06 → 26.06.linux-amd64 可更新` 这种假更新。
+TAG="$(PYTHONPATH="$REPO_DIR/lib:$REPO_DIR/config:$REPO_DIR/pkg:$REPO_DIR/net:$REPO_DIR/surfboard" \
+       python3 -c 'import platforminfo; print(platforminfo.bottle_tag())' 2>/dev/null)"
+[[ -n "$TAG" ]] || { echo "🌊 Error: cannot determine the bottle tag" >&2; exit 1; }
+printf 'jq@1.8.2.%s\njq@1.7.1.%s\njq@99.0.linux-amd64\njq@common\n' "$TAG" "$TAG" > "$INDEX/jq/versions"
+printf 'bat@0.26.1.%s\nbat@common\n'  "$TAG" > "$INDEX/bat/versions"
+printf 'tree@2.1.0.%s\ntree@common\n' "$TAG" > "$INDEX/tree/versions"
 
 PORT=$(python3 - <<'PY'
 import socket
@@ -145,6 +151,12 @@ echo "--------------------------"
 echo
 
 echo "========== 1. 三种比较结果 =========="
+
+if printf '%s' "$(wave latest jq)" | grep -q "99.0"; then
+    fail "别的平台的版本被当成新版了（假更新）"
+else
+    pass "别的平台的版本不算新版（只认本机平台标签）"
+fi
 
 out=$(wave latest jq)
 ok "有新版：给出当前版本"   "$out" "1.7.1"
