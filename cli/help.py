@@ -154,6 +154,9 @@ OVERVIEW = [
         "rows": [
             ("command", "wave link <name>", "Link a package to its highest installed version"),
             ("command", "wave linkquery <name>", "Show what <name> is linked to (e.g. 🌊 ffmpeg@9.0)"),
+            ("command", "wave relink [<name> ...]",
+             "Link commands that appeared inside an installed tree (mostly what "
+             "`pip install` writes into Shore/python3/<version>/bin/)"),
             ("command", "wave unlink <name>", "Remove that link"),
         ],
     },

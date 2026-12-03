@@ -1,0 +1,18 @@
+.TH WAVE-RELINK 1 "" "Summerwave" "Summerwave Manual"
+
+.SH NAME
+wave-relink \- Create the missing versionless shortcuts for executables that were added to an installed tree after install time — typically the console scripts a `pip install` writes into Shore/python3/<version>/bin/. Existing links are left alone, so `wave unlink` is not undone.
+.SH SYNOPSIS
+.B wave relink [<package> ...]
+.SH DESCRIPTION
+Create the missing versionless shortcuts for executables that were added
+to an installed tree after install time — typically the console scripts
+a `pip install` writes into Shore/python3/<version>/bin/. Existing links
+are left alone, so `wave unlink` is not undone.
+.SH EXAMPLES
+.nf
+wave relink
+wave relink python3
+.fi
+.SH SEE ALSO
+wave(1)

@@ -382,6 +382,7 @@ Commands:
   link        Link installed packages without a version number
   unlink      Remove those unversioned links
   linkquery   Show which version an unversioned link points to
+  relink      Link commands that appeared inside an installed tree (e.g. after pip install)
   mirror      Show which address each kind of data is fetched from
   latest      Show which packages have a newer version available
   basedir     Print Summerwave's install root (fixed at /opt/macwave)
@@ -439,6 +440,8 @@ wave selfupdate --dry-run          Print what would be updated and change nothin
 Unversioned Links:
 wave link <name>                   Link a package to its highest installed version
 wave linkquery <name>              Show what <name> is linked to (e.g. 🌊 ffmpeg@9.0)
+wave relink [<name> ...]           Link commands added to a tree later (pip install writes
+                                   console scripts into Shore/python3/<version>/bin/)
 wave unlink <name>                 Remove that link
 
 Mirror Configuration:

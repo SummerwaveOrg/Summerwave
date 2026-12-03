@@ -42,6 +42,11 @@ store; nothing is compiled on the user's machine.
         name => version. With no package (or with --all) it lists
         every installed package, two columns when the terminal is
         wide enough.
+* relink::	Create the missing versionless shortcuts for executables
+        that were added to an installed tree after install time —
+        typically the console scripts a `pip install` writes into
+        Shore/python3/<version>/bin/. Existing links are left alone,
+        so `wave unlink` is not undone.
 * mirror::	Show the address each kind of data is fetched from,
         including the built-in defaults for anything not overridden
         by an environment variable.
@@ -422,7 +427,7 @@ Examples:
      wave unlink --all
 
 
-File: wave.info, Node: linkquery, Next: mirror, Prev: unlink, Up: Top
+File: wave.info, Node: linkquery, Next: relink, Prev: unlink, Up: Top
 
 
 Show which version the versionless shortcut points at, as name =>
@@ -444,7 +449,21 @@ Examples:
      wave linkquery --raw
 
 
-File: wave.info, Node: mirror, Next: latest, Prev: linkquery, Up: Top
+File: wave.info, Node: relink, Next: mirror, Prev: linkquery, Up: Top
+
+
+Create the missing versionless shortcuts for executables that were added
+to an installed tree after install time — typically the console scripts
+a `pip install` writes into Shore/python3/<version>/bin/. Existing links
+are left alone, so `wave unlink` is not undone.
+
+Examples:
+
+     wave relink
+     wave relink python3
+
+
+File: wave.info, Node: mirror, Next: latest, Prev: relink, Up: Top
 
 
 Show the address each kind of data is fetched from, including the

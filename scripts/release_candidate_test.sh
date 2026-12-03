@@ -13,6 +13,13 @@
 unset MACWAVE_LANG LC_ALL LC_MESSAGES
 export LANG=en_US.UTF-8
 
+# 断言里写的是**默认**地址（api.github.com / github.com）。开发机上通常在
+# .zshrc 里把 SUMMERWAVE_*_DOMAIN 指向镜像站，不清掉就会「本机红、CI 绿」——
+# 反过来也是同一个坑。这条测试要验的是「没人设变量时去哪」，所以一律清掉。
+unset SUMMERWAVE_API_DOMAIN SUMMERWAVE_BOTTLE_DOMAIN SUMMERWAVE_DEPS_DOMAIN \
+      SUMMERWAVE_CORE_DOMAIN SUMMERWAVE_RELEASE_DOMAIN SUMMERWAVE_PYTHON_DOMAIN \
+      SUMMERWAVE_SELFUPDATE_DOMAIN
+
 set -u
 
 RED_BOLD='\033[1;31m'

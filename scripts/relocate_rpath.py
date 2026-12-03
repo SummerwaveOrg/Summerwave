@@ -441,7 +441,21 @@ def plan(root, index):
             mapped = local_lookalike(value, root) if value.startswith("/") else None
             if mapped and os.path.isdir(mapped):
                 rel = os.path.relpath(mapped, dir_name)
-                actions.append((path, "rpath", value, "@loader_path/" + rel))
+                target = "@loader_path/" + rel
+                # 改完和已有的某条指向同一目录时只删不加 —— 否则同一个文件里会出现两条
+                # 等价 LC_RPATH（dyld 会都试一遍，纯浪费，也让 otool 输出难读）。
+                # 比较要按**展开后的目录**来，不能比字符串：`@loader_path/` 与
+                # `@loader_path/.` 是同一个地方，字面量却不相等。
+                def same_place(candidate, want=mapped):
+                    if candidate.startswith("@loader_path/"):
+                        expanded = os.path.join(dir_name, candidate[len("@loader_path/"):])
+                    elif os.path.isabs(candidate):
+                        expanded = candidate
+                    else:
+                        return False
+                    return os.path.normpath(expanded) == os.path.normpath(want)
+                actions.append((path, "rpath", value,
+                                None if any(same_place(old) for old in own_rpaths) else target))
         foreign = [value for value in own_rpaths
                    if is_foreign_rpath(value) and not local_lookalike(value, root)]
         if foreign:
@@ -472,7 +486,11 @@ def apply_actions(actions, sign):
             if kind == "change":
                 argv += ["-change", old, new]
             elif kind == "rpath":
+                # new 为 None = 删掉这条外来 RPATH；有 new = 改写成相对路径。
+                # 改写必须先删后加：同一条路径已经存在时 `-add_rpath` 会失败。
                 argv += ["-delete_rpath", old]
+                if new is not None:
+                    argv += ["-add_rpath", new]
             else:
                 argv += ["-id", new]
         argv.append(file_path)

@@ -216,19 +216,44 @@ PYEOF
     check "引用仍是 @rpath/libfoo.dylib（没被多余改写）" \
         "$(printf '%s\n' "$RP_RESOLVES" | grep '^refs:' | awk '{print $2}')" "@rpath/libfoo.dylib"
 
-    # 只有外来 RPATH 能解析：删掉就是炸，必须拒绝出包
+    # ---- 4a. 「装完之后的绝对路径」不当外来处理，改写成 @loader_path ----
+    #
+    # 源码编的产物（我们的 swipl 就是这样）会把 `--prefix` 写进 LC_RPATH：
+    # `/opt/macwave/Shore/<名>/<版本>/lib/...`。那不是构建机残留，而是**正确的
+    # 运行地址** —— 只是它在 stage 里不存在，于是曾被判成外来、进而拒包。
+    # 现在这类引用应当改写成 @loader_path 相对路径：运行时等价，沙箱里也能跑。
     mkdir -p "$WORK/rp2/Shore/rp2/1.0/lib" "$WORK/rp2/Shore/foo/1.0/lib"
     cp "$WORK/rp/Shore/rp/1.0/lib/libfoo.dylib" "$WORK/rp2/Shore/foo/1.0/lib/libfoo.dylib"
     printf 'int foo(void);\nint baz(void){return foo();}\n' > "$WORK/rp2/m.c"
     clang -arch arm64 -dynamiclib -install_name @rpath/libbaz.dylib \
         -Wl,-headerpad_max_install_names \
-        -Wl,-rpath,"$WORK/rp2/Shore/foo/1.0/lib" \
+        -Wl,-rpath,/opt/macwave/Shore/foo/1.0/lib \
         -L "$WORK/rp2/Shore/foo/1.0/lib" -lfoo \
         -o "$WORK/rp2/Shore/rp2/1.0/lib/libbaz.dylib" "$WORK/rp2/m.c" 2>/dev/null
     RP2_OUT="$("$PYTHON" "$REPO_DIR/scripts/relocate_rpath.py" "$WORK/rp2" 2>&1)"; RP2_RC=$?
-    check "只剩外来 RPATH 可解析时拒绝出包" "$RP2_RC" "1"
-    [[ "$RP2_OUT" == *"foreign LC_RPATH"* ]] \
-        && pass "拒绝时说清了是外来 RPATH" || fail "没说清原因：$RP2_OUT"
+    check "装完之后的绝对 RPATH 不拒包" "$RP2_RC" "0"
+    RP2_ABS="$(otool -l "$WORK/rp2/Shore/rp2/1.0/lib/libbaz.dylib" 2>/dev/null \
+        | grep -A2 LC_RPATH | grep -c '/opt/macwave/')"
+    check "那条绝对 RPATH 已被改写（不再出现 /opt/macwave）" "$RP2_ABS" "0"
+    RP2_REL="$(otool -l "$WORK/rp2/Shore/rp2/1.0/lib/libbaz.dylib" 2>/dev/null \
+        | grep -A2 LC_RPATH | grep -c '@loader_path/')"
+    check "改写成了 @loader_path 相对路径" "$RP2_REL" "1"
+
+    # ---- 4b. 真正的外来 RPATH：删掉就炸，必须拒绝出包 ----
+    #
+    # 判据是「路径里没有 Shore/<名>/<版本> 这一段，或者树里根本没有它」。
+    # 这里用构建机前缀，两种判据都不成立。
+    mkdir -p "$WORK/rp3/Shore/rp3/1.0/lib"
+    printf 'int foo(void);\nint qux(void){return foo();}\n' > "$WORK/rp3/m.c"
+    clang -arch arm64 -dynamiclib -install_name @rpath/libqux.dylib \
+        -Wl,-headerpad_max_install_names \
+        -Wl,-rpath,/Users/runner/build/lib \
+        -L "$WORK/rp2/Shore/foo/1.0/lib" -lfoo \
+        -o "$WORK/rp3/Shore/rp3/1.0/lib/libqux.dylib" "$WORK/rp3/m.c" 2>/dev/null
+    RP3_OUT="$("$PYTHON" "$REPO_DIR/scripts/relocate_rpath.py" "$WORK/rp3" 2>&1)"; RP3_RC=$?
+    check "只剩外来 RPATH 可解析时拒绝出包" "$RP3_RC" "1"
+    [[ "$RP3_OUT" == *"foreign LC_RPATH"* ]] \
+        && pass "拒绝时说清了是外来 RPATH" || fail "没说清原因：$RP3_OUT"
 else
     echo "🌊 SKIP: 没有 clang，跳过编译类断言"
 fi

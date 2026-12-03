@@ -51,6 +51,11 @@ Summerwave 把每个软件包装进安装根目录下、带版本号的独立目
 显示那个不带版本号的快捷方式指向哪个版本，格式是 名字 => 版本。不带包名
 （或加 --all）时列出所有已装包，终端够宽就排成两列。
 .TP
+.B relink
+把树里新冒出来的命令补上不带版本号的链接 —— 典型场景是 `pip install` 把
+脚本写进了 Shore/python3/<版本>/bin/，而 PATH 上只有 <根>/bin。已有的链
+接一律不动，所以它不会撤销 `wave unlink`。
+.TP
 .B mirror
 显示每一类数据实际获取地址，包括仍在使用内置默认值的项。
 .TP
@@ -135,6 +140,7 @@ wave selfupdate
 wave link jq
 wave unlink jq
 wave linkquery jq
+wave relink
 wave mirror
 wave latest jq
 wave basedir

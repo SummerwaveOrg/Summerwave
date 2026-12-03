@@ -1,0 +1,17 @@
+.TH WAVE-RELINK-ZH 1 "" "Summerwave" "Summerwave Manual"
+
+.SH 名称
+wave-relink-zh \- 把树里新冒出来的命令补上不带版本号的链接 —— 典型场景是 `pip install` 把脚本写进了 Shore/python3/<版本>/bin/，而 PATH 上只有 <根>/bin。已有的链接一律不动，所以它不会撤销 `wave unlink`。
+.SH 用法
+.B wave relink [<package> ...]
+.SH 说明
+把树里新冒出来的命令补上不带版本号的链接 —— 典型场景是 `pip install` 把
+脚本写进了 Shore/python3/<版本>/bin/，而 PATH 上只有 <根>/bin。已有的链
+接一律不动，所以它不会撤销 `wave unlink`。
+.SH 示例
+.nf
+wave relink
+wave relink python3
+.fi
+.SH 另见
+wave-zh(1)

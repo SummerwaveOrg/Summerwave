@@ -29,6 +29,10 @@ Summerwave 把每个软件包装进安装根目录下、带版本号的独立目
 * linkquery::	显示那个不带版本号的快捷方式指向哪个版本，格式是 名字 => 版
         本。不带包名（或加 --all）时列出所有已装包，终端够宽就排成两
         列。
+* relink::	把树里新冒出来的命令补上不带版本号的链接 —— 典型场景是 `pip
+        install` 把脚本写进了 Shore/python3/<版本>/bin/，而 PATH 上
+        只有 <根>/bin。已有的链接一律不动，所以它不会撤销 `wave
+        unlink`。
 * mirror::	显示每一类数据实际获取地址，包括仍在使用内置默认值的项。
 * latest::	将本机已装的版本与索引里的最新版本比较，不下载。
 * basedir::	打印 Summerwave 的安装根目录，可执行文件、链接与依赖都在这棵
@@ -369,7 +373,7 @@ Examples:
      wave unlink --all
 
 
-File: wave-zh.info, Node: linkquery, Next: mirror, Prev: unlink, Up: Top
+File: wave-zh.info, Node: linkquery, Next: relink, Prev: unlink, Up: Top
 
 
 显示那个不带版本号的快捷方式指向哪个版本，格式是 名字 => 版本。不带包名
@@ -388,7 +392,20 @@ Examples:
      wave linkquery --raw
 
 
-File: wave-zh.info, Node: mirror, Next: latest, Prev: linkquery, Up: Top
+File: wave-zh.info, Node: relink, Next: mirror, Prev: linkquery, Up: Top
+
+
+把树里新冒出来的命令补上不带版本号的链接 —— 典型场景是 `pip install` 把
+脚本写进了 Shore/python3/<版本>/bin/，而 PATH 上只有 <根>/bin。已有的链
+接一律不动，所以它不会撤销 `wave unlink`。
+
+Examples:
+
+     wave relink
+     wave relink python3
+
+
+File: wave-zh.info, Node: mirror, Next: latest, Prev: relink, Up: Top
 
 
 显示每一类数据实际获取地址，包括仍在使用内置默认值的项。

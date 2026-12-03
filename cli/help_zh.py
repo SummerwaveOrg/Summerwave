@@ -262,6 +262,8 @@ OVERVIEW_DESC = {
         "wave link <name>": "把软件包链接到它已装的最高版本",
         "wave linkquery <name>": "查看 <name> 链接到了哪个版本（例如 🌊 ffmpeg@9.0）",
         "wave unlink <name>": "删掉那个链接",
+        "wave relink [<name> ...]": "给树里新出现的命令补上链接"
+                               "（例如 pip 装的命令，它在树里新写了可执行文件）",
     },
 }
 OVERVIEW_DESC["global"] = GLOBAL_FLAGS_ZH
