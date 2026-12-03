@@ -29,6 +29,25 @@ theoretical floor on Intel — but nothing below 12 has been tested end to end, 
 that is what we promise. Individual packages may declare their own minimum;
 `wave info <package>` shows it, and the installer asks before going ahead.
 
+### Upgrading macOS does not break anything you installed
+
+**Measured, not assumed.** On 2026-12-03 the maintainer upgraded this way:
+macOS Sequoia 15.5 (24F74) → macOS 27.2.1 (26B131), a full installer **across two
+major macOS releases** (15 → 26 Tahoe → 27 Golden Gate), with no package reinstalled. Before and after, all **105**
+unversioned commands in `/opt/macwave/bin` were hashed and verified:
+
+| Check | Result |
+| --- | --- |
+| SHA-256 of the resolved binaries | **105 / 105 identical** — not one byte changed |
+| `codesign --verify` on the same 105 | **unchanged** — every signature still verifies |
+| `python3`, `pip3`, `git`, `compression.zstd` | all run, `zstd` resolves inside the tree |
+
+It falls out of two design choices: every dependency lives inside the package's own
+tree (linked via `@loader_path`, so no Homebrew prefix is involved), and binaries are
+signed at build time and never rewritten afterwards. Full method, the two cases that
+*can* still break, and a copy-paste script to reproduce it on your own machine:
+**[docs/UPGRADING-MACOS.md](docs/UPGRADING-MACOS.md)**.
+
 ## 🌊 Latest Version
 
 0.1.3, released 2026-11-29
