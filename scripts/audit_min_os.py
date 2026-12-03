@@ -21,11 +21,16 @@
 #
 # 判据（**不是**「minos 高于地板就报错」—— 那会把合法的包也判成坏）：
 #
-#   记录里声明了 `min_os` → 产物 minos 不得超过那个值。声明是给用户的契约：
-#                            `min_os: "26.0"` 的包在 15 上装不上，客户端会提示，
-#                            这是**诚实的**，不算问题。
-#   记录里没声明        → 产物 minos 不得超过地板（arm64 15.0 / amd64 12.0）。
-#                            没声明而实际要 26，就是「谎报兼容性」—— 用户装上才炸。
+# 判据只有一条主轴：**产物能不能在我们的地板上跑**（arm64 15.0 / amd64 12.0）。
+#
+#   minos ≤ 地板                     → 通过。这是绝大多数包，也是我们承诺的底线。
+#   minos > 地板，且记录声明 ≥ minos  → 通过。声明是给用户的契约：`min_os: "26.0"`
+#                                      的包在 15 上装不上，客户端会提示，诚实。
+#   minos > 地板，且记录没声明        → 问题。谎报兼容性 —— 用户装上才崩。
+#   minos > 地板，且声明 < minos      → 问题。说的和做的不一致，比没声明更糟。
+#
+# 注意地板以下不许挑刺：记录声明 10.12 而产物要 11.0，只影响 10.13 那批早就
+# 停更的机器，不在我们承诺范围内，报了也只是噪音。
 #
 # 地板与 build/ports/scripts/build-env.sh 同一组值。
 #
@@ -152,10 +157,21 @@ def load_declared(infosource):
     return declared
 
 
-def floor_for(name, version, declared, default_floor):
-    """这个产物该守哪条线：记录声明优先，否则用地板。"""
-    value = declared.get(name, {}).get(version)
-    return (value, "declared") if value else (default_floor, "floor")
+def verdict(minos, floor, declared_min_os):
+    """这个产物的 minos 算不算问题。返回 None（通过）或一句人类可读的理由。
+
+    就三条，按顺序判：
+      1. 我们的地板上能跑              → 通过（地板以下不挑刺）
+      2. 跑不了，但记录声明了真实要求    → 通过（诚实，客户端会提示）
+      3. 跑不了，且没声明或声明低了      → 问题
+    """
+    if not newer_than(minos, floor):
+        return None
+    if not declared_min_os:
+        return f"minos {minos} > floor {floor}，而记录没有 min_os（谎报兼容性）"
+    if version_tuple(declared_min_os) < version_tuple(minos):
+        return f"minos {minos} > 记录声明的 min_os {declared_min_os}（说的和做的不一致）"
+    return None
 
 
 def newer_than(minos, floor):
@@ -281,7 +297,7 @@ def audit_mirror(root, arch, floor, cache_path, verbose, declared=None):
                 # `<名>@<版本>.macos-<arch>.tar.bz2` → 包名与版本
                 package, _, rest = name.partition("@")
                 version = rest.split(".", 1)[0]
-                limit, limit_from = floor_for(package, version, declared or {}, floor)
+                declared_min = (declared or {}).get(package, {}).get(version)
                 path = os.path.join(dirpath, name)
                 try:
                     digest = hashlib.sha256(Path(path).read_bytes()).hexdigest()
@@ -302,13 +318,12 @@ def audit_mirror(root, arch, floor, cache_path, verbose, declared=None):
                         oldest = minos
                     if platform not in (PLATFORM_MACOS,):
                         problems.append((f"{name}/{member}", f"built for another platform ({platform})"))
-                    elif newer_than(minos, limit):
-                        problems.append((f"{name}/{member}",
-                                         f"minos {minos} > {limit_from} {limit}"
-                                         + ("" if limit_from == "declared"
-                                            else "（记录没有 min_os，等于谎报兼容性）")))
-                    elif verbose:
-                        print(f"   ok  {minos}/{limit_from} {limit}  {name}/{member}")
+                    else:
+                        reason = verdict(minos, floor, declared_min)
+                        if reason:
+                            problems.append((f"{name}/{member}", reason))
+                        elif verbose:
+                            print(f"   ok  {minos}  {name}/{member}")
 
     if cache_path:
         try:
