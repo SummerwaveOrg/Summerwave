@@ -162,6 +162,19 @@ mw_verify_sha256() {
 
 # -------------------- 解压与落盘 --------------------
 
+mw_looks_like_program() {
+    # 这个文件像不像一个能直接跑的东西：Mach-O（含瘦/胖）、ELF，或者带 shebang
+    # 的脚本。只看头几个字节 —— 够用来在「产物里有好几个文件、没有一个是
+    # bin_name」时挑出真正那个程序，胜过按 find 的顺序瞎猜。
+    local file="$1"
+    local magic
+    magic=$(head -c 4 "$file" 2>/dev/null | od -An -tx1 | tr -d ' \n')
+    case "$magic" in
+        cffaedfe|cefaedfe|cafebabe|bebafeca|7f454c46) return 0 ;;
+    esac
+    [[ "$(head -c 2 "$file" 2>/dev/null)" == '#!' ]]
+}
+
 mw_extract_binary() {
     # 解压压缩包并输出二进制文件路径（提示信息走 stderr，避免污染返回值）
     local original_file="$1"
@@ -180,43 +193,80 @@ mw_extract_binary() {
                 exit 1
             fi
 
-            local file_count
-            file_count=$(find "$extract_dir" -type f | wc -l | tr -d ' ')
+            # 候选只算**真文件**：重打包留下的 _RELOCATED（内容就是 `@loader_path`
+            # 一行）、macOS 的 ._xxx、.DS_Store 都不是程序。以前它们也算在内，
+            # 于是「只有一个程序 + 一个标记」的产物也被当成「有多个文件」。
+            local -a candidates=()
+            local candidate
+            while IFS= read -r candidate; do
+                candidates+=("$candidate")
+            done < <(find "$extract_dir" -type f \
+                ! -name '_RELOCATED' ! -name '._*' ! -name '.DS_Store')
 
-            if [[ "$file_count" -eq 0 ]]; then
-                echo -e "${RED_BOLD}🌊 Error: No binary found after extraction.${RESET}" >&2
-                rm -rf "$extract_dir"
-                exit 1
-            fi
-
-            # 同名优先：解压结果里 basename 与可执行文件名一致的文件
-            local same_name_file=""
-            same_name_file=$(find "$extract_dir" -type f -name "$bin_name" | head -n 1)
-
-            if [[ -n "$same_name_file" ]]; then
-                echo "$same_name_file"
-                return 0
-            fi
-
-            # 退而求其次也得挑个真二进制：重打包留下的 _RELOCATED（内容就是
-            # `@loader_path` 一行）、macOS 的 ._xxx、.DS_Store 都不是可执行文件。
-            # 以前直接取 find 的第一个，于是把 _RELOCATED 当程序装了上去，
-            # 跑的时候报 `line 1: @loader_path: command not found`。
-            local fallback
-            fallback=$(find "$extract_dir" -type f \
-                ! -name '_RELOCATED' ! -name '._*' ! -name '.DS_Store' | head -n 1)
-
-            if [[ -z "$fallback" ]]; then
+            if [[ ${#candidates[@]} -eq 0 ]]; then
                 echo -e "${RED_BOLD}🌊 Error: No usable binary found after extraction.${RESET}" >&2
                 rm -rf "$extract_dir"
                 exit 1
             fi
 
-            if [[ "$file_count" -gt 1 ]]; then
-                echo -e "${YELLOW}🌊 Warning: No file named '$bin_name' found, using $(basename "$fallback").${RESET}" >&2
+            # 取名按这个顺序走，宁可报错也不许装错东西：
+            #   1. 与 bin_name 完全一致（下游产物都该长这样）；
+            #   2. 只差大小写 —— 上游产物叫 TrollRestore，索引里写的是 trollrestore，
+            #      在大小写不敏感的 macOS 卷上这是同一个名字，用户不该为此买单；
+            #   3. 只有一个候选；4. 候选里恰好一个像程序（见 mw_looks_like_program）。
+            # 四档都不中，说明产物结构变了，这时候乱挑一个就是把不相干的文件当
+            # 程序装上去 —— 报错并列出候选，让人去修产物。
+            local bin_lower same_name_case=""
+            bin_lower=$(printf '%s' "$bin_name" | tr '[:upper:]' '[:lower:]')
+            local chosen=""
+            for candidate in "${candidates[@]}"; do
+                if [[ "$(basename "$candidate")" == "$bin_name" ]]; then
+                    chosen="$candidate"
+                    break
+                fi
+                if [[ -z "$same_name_case" && \
+                      "$(basename "$candidate" | tr '[:upper:]' '[:lower:]')" == "$bin_lower" ]]; then
+                    same_name_case="$candidate"
+                fi
+            done
+            if [[ -z "$chosen" ]]; then
+                chosen="$same_name_case"
             fi
 
-            echo "$fallback"
+            if [[ -n "$chosen" ]]; then
+                echo "$chosen"
+                return 0
+            fi
+
+            if [[ ${#candidates[@]} -eq 1 ]]; then
+                echo -e "${YELLOW}🌊 Warning: No file named '$bin_name' found, using $(basename "${candidates[0]}").${RESET}" >&2
+                echo "${candidates[0]}"
+                return 0
+            fi
+
+            # 候选不止一个（上游把 LICENSE、README 一起发了）：只在**恰好一个**
+            # 候选像程序时用它，两个以上就无从判断，报错交给人。
+            local -a programs=()
+            for candidate in "${candidates[@]}"; do
+                if mw_looks_like_program "$candidate"; then
+                    programs+=("$candidate")
+                fi
+            done
+
+            if [[ ${#programs[@]} -eq 1 ]]; then
+                echo -e "${YELLOW}🌊 Warning: No file named '$bin_name' found, using $(basename "${programs[0]}").${RESET}" >&2
+                echo "${programs[0]}"
+                return 0
+            fi
+
+            echo -e "${RED_BOLD}🌊 Error: Cannot tell which file is '$bin_name' in this package.${RESET}" >&2
+            echo -e "${RED_BOLD}🌊 Candidates:${RESET}" >&2
+            for candidate in "${candidates[@]}"; do
+                echo -e "${RED_BOLD}🌊   ${candidate#"$extract_dir"/}${RESET}" >&2
+            done
+            echo -e "${RED_BOLD}🌊 This is a packaging defect; please report it to the administrator.${RESET}" >&2
+            rm -rf "$extract_dir"
+            exit 1
             ;;
         *)
             # 裸二进制，直接使用下载到的原文件

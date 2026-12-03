@@ -1194,10 +1194,12 @@ def _install_single_locked(input_string):
     version_fields = parse_common_fields(resp.text)
     dep_refs = get_deps(version_fields)
 
-    # 5.1.0 「这份产物构建时就重定位好了」的声明。两种写法都认：
-    #   * 版本记录里写 relocated: "loader_path"（单文件产物没法带标记文件，
-    #     只能用这条）；
-    #   * 产物里带 _RELOCATED 标记（整树包里随之落地，见 scripts/relocate_rpath.py）。
+    # 5.1.0 「这份产物构建时就重定位好了」的声明，只在版本记录里写
+    #   relocated: "loader_path"。
+    # 产物里的 _RELOCATED 标记文件**不认**：它是 4.x 客户端读的东西，0.1.0 起
+    # 打包时就被 scripts/prepare_bottle.py 的 repack() 排除掉了。留着「也认标记」
+    # 这条路的后果很具体：单文件产物的归档根里躺着那个 13 字节的标记时，
+    # 老客户端会把它当程序装上去（`@loader_path: command not found`）。
     # 声明为真时客户端**一个字节都不改**，连扫描都不做 —— 这就是「用户端不再构建」。
     # 声明本身受两个东西保护：索引记录是信任起点，产物字节由 sha256 锁死。
     prebuilt = (get_field(version_fields, "relocated") or "").strip() == "loader_path"
