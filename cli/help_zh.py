@@ -117,6 +117,32 @@ COMMANDS_ZH = {
             "--hide-user": "隐藏用户名",
         },
     },
+    "catalog": {
+        "desc": "把索引整份列出来：包名、本机能装的版本、一句话描述。"
+                "底层是一份本地快照（整个索引的一个文件），`wave info` / `search` / "
+                "`latest` 也用它，六小时后才回去问一次服务器有没有变。"
+                "`--json` 是图形界面的浏览页要的形状，`--refresh` 强制重新下一份。",
+        "flags": {
+            "--json": "给机器读的输出（每个包一个对象）",
+            "--refresh": "就算本地快照还新鲜，也重新下载一份",
+            "--max-time <string>": "单次请求最大时长（40s、1min、1min20s、2h；不输入单位默认 s）",
+            "--connect-timeout <string>": "握手最大时长",
+            "--content-time <string>": "接收数据的最大时长",
+            "-v, --verbose": "详细模式",
+        },
+    },
+    "index": {
+        "desc": "查看、刷新或清空本地那几份索引快照。`wave catalog` 与 `wave info` 之所以"
+                "快，靠的就是它。status 说它在哪、多大岁数、收了多少个包；refresh 重新"
+                "下一次；clear 删掉，下一条命令会自己取新的。",
+        "flags": {
+            "--json": "给机器读的输出",
+            "--max-time <string>": "单次请求最大时长（40s、1min、1min20s、2h；不输入单位默认 s）",
+            "--connect-timeout <string>": "握手最大时长",
+            "--content-time <string>": "接收数据的最大时长",
+            "-v, --verbose": "详细模式",
+        },
+    },
     "latest": {
         "desc": "将本机已装的版本与索引里的最新版本比较，不下载。",
         "flags": {
@@ -271,6 +297,8 @@ OVERVIEW_DESC = {
         "linkquery": "查看不带版本号的链接指向哪个版本",
         "relink": "给树里新出现的命令补上链接（如 pip 装的命令）",
         "mirror": "显示各类数据实际从哪个地址取",
+        "catalog": "列出索引里的所有包（一份本地快照，`--json` 给图形界面）",
+        "index": "查看 / 刷新 / 清空本地的索引快照",
         "latest": "显示哪些软件包有新版本",
         "outdated": "列出能更新的已装包（`--json` 给图形界面）",
         "reinstall": "重装已装的那个版本（不升级）",

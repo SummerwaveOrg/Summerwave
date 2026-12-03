@@ -18,8 +18,10 @@ RESET = '\033[0m'
 # -------------------- 配置加载 --------------------
 
 from configpaths import bin_dir, load_base_dir, payload_root, require_safe_token
+import catalog
 import common
 import domains
+import indexcache
 import indexrecord
 import platforminfo
 import flags
@@ -75,13 +77,40 @@ def get_arch():
         sys.exit(1)
 
 
+def _snapshot(budget=None):
+    # 一份可用的本地快照，彻底没有时返回 None —— 调用方据此退回逐文件取件。
+    # 过期（默认六小时）时 catalog.ensure() 会先试一次条件请求：服务器说没变就
+    # 只更新 mtime，说变了就原子替换，连不上就用旧的。三种情况都不该让命令失败。
+    # 超时与本次命令共用一套：网络不通时不该先等 30 秒、再去逐文件取件时再等一遍。
+    document, source = catalog.ensure(timeout=_to(budget or _fallback()))
+    return None if source == "missing" else document
+
+
+def _snapshot_versions(pkg_name, arch, budget=None):
+    # 本地快照里这个包在本平台的版本（不需要网络）。没有快照就返回 None，
+    # 调用方退回逐文件取件 —— 「没有快照」与「快照里没有这个包」必须分开。
+    document = _snapshot(budget)
+    if document is None:
+        return None
+    entry = indexcache.find(pkg_name, document)
+    if entry is None:
+        return None
+    return sorted(indexcache.versions(pkg_name, arch, document))
+
+
 def fetch_remote_versions(pkg_name, arch, budget=None):
 
     # 通过索引列出可安装版本，返回所有可安装版本号列表。
-    # 默认走 GitHub API 读 infosource，设了索引镜像时读镜像自己的清单
-    # （见 domains.index_list_url）。
+    # 有本地快照（见 config/indexcache.py）就先读它：一次取件之后
+    # `wave info` / `search` / `catalog` 全是本地查表。
+    # 没有快照时照旧：默认走 GitHub API 读 infosource，设了索引镜像时读镜像
+    # 自己的清单（见 domains.index_list_url）。
 
     pkg_name = require_safe_token(pkg_name, "package name")
+    cached = _snapshot_versions(pkg_name, arch, budget)
+    if cached:
+        return cached
+
     api_url = domains.index_list_url(pkg_name)
     try:
         resp = requests.get(api_url, timeout=_to(budget or _fallback()),
@@ -106,21 +135,44 @@ def fetch_remote_versions(pkg_name, arch, budget=None):
         return []
 
 
+def _snapshot_meta(pkg_name, budget=None):
+    document = _snapshot(budget)
+    if document is None:
+        return None
+    entry = indexcache.find(pkg_name, document)
+    if entry is None:
+        return None
+    return indexcache.meta(pkg_name, document)
+
+
+def _snapshot_record(pkg_name, arch, version, budget=None):
+    document = _snapshot(budget)
+    if document is None:
+        return None
+    return indexcache.versions(pkg_name, arch, document).get(version)
+
+
 def parse_record_fields(text):
     # 解析只有一份实现（lib/indexrecord.py）：客户端读单条记录，生成端
     # （scripts/build_catalog.py）把整棵树投影成 catalog.json，两边共用。
     return indexrecord.parse_fields(text)
 
 
-def fetch_remote_info(pkg_name, arch, budget=None):
+def fetch_remote_info(pkg_name, arch, budget=None, want_text=False):
 
     # 从数据仓库拉取 @common 文件，返回 (解析后的字段, 原文)。
+    # 有本地快照时只回字段（原文是 None）：几百个包的浏览不该一次取几百个文件。
     #
     # 原文要留着：`wave info --raw` 输出的就是它 —— 想知道「作者名为什么是这样」时，
     # 看格式化之后的几行没有意义，得看索引里到底写了什么。
     # 拉不到时返回 (None, None)，调用方据此区分「没这条记录」和「有记录但没字段」。
 
     pkg_name = require_safe_token(pkg_name, "package name")
+    # --raw 要的是索引里的原文，快照里只留了字段 —— 那种情况直接走网络。
+    if not want_text:
+        cached = _snapshot_meta(pkg_name, budget)
+        if cached is not None:
+            return cached, None
     common_url = f"{domains.api_domain()}/{pkg_name}/_{pkg_name}@common"
     try:
         resp = requests.get(common_url, timeout=_to(budget or _fallback()),
@@ -143,6 +195,9 @@ def fetch_version_record(pkg_name, arch, version, budget=None):
 
     pkg_name = require_safe_token(pkg_name, "package name")
     version = require_safe_token(version, "version")
+    cached = _snapshot_record(pkg_name, arch, version, budget)
+    if cached is not None:
+        return cached
     version_url = (f"{domains.api_domain()}/{pkg_name}/"
                    f"_{pkg_name}@{version}.{platforminfo.bottle_tag(arch)}")
     try:
@@ -213,6 +268,11 @@ def handle_search(query, budget=None, all_packages=False, as_json=False):
     # 清单只有一份（平台标签在记录名里），所以这里不需要知道架构。
     # all_packages=True 时不看查询词，直接列全部（图形界面的「浏览」页用）。
 
+    document = _snapshot(budget)
+    if document is not None:
+        names = indexcache.names(document)
+        return _emit_search(names, query, all_packages, as_json)
+
     api_url = domains.index_list_url()
 
     try:
@@ -237,6 +297,10 @@ def handle_search(query, budget=None, all_packages=False, as_json=False):
         sys.exit(1)
 
     names = [name for name in domains.listing_names(resp.text, dirs_only=True) if name]
+    return _emit_search(names, query, all_packages, as_json)
+
+
+def _emit_search(names, query, all_packages, as_json):
 
     if all_packages:
         matches = names
@@ -580,7 +644,8 @@ def handle_info(pkg_name, output_format=None, budget=None):
     installed_versions = sort_versions(installed_versions)
 
     # 2. 拉取远程 @common
-    remote, record_text = fetch_remote_info(pkg_name, arch, budget)
+    remote, record_text = fetch_remote_info(pkg_name, arch, budget,
+                                           want_text=(output_format == "raw"))
 
     # 3. 拉取远程所有可安装版本
     available_versions = fetch_remote_versions(pkg_name, arch, budget)

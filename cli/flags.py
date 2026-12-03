@@ -102,6 +102,10 @@ search = {"--all", "--json"}
 # manual 的 --color 只给手册上色；--zh 在 EARLY 里（它不参与分发）。
 doctor = {"--raw", "--list-checks"}
 manual = {"--color"}
+# catalog 列整个索引（读本地快照）；--refresh 强制重下，--json 给图形界面。
+catalog = {"--json", "--refresh"}
+# index 是同一份快照的维护入口：status / refresh / clear 是位置参数，不是旗标。
+index = {"--json"}
 # reinstall 复用 install 的白名单（它最后就是调 install），只多一个 -a/--all
 reinstall = {"-a", "--all", "-F", "--force", "--raw", "--json-progress"} | set(NO_LINK) | silent
 
@@ -119,6 +123,8 @@ COMMAND_FLAGS = {
     "info": info,
     "mirror": mirror,
     "basedir": basedir,
+    "catalog": catalog,
+    "index": index,
     "list": list,
     "status": status,
     "search": search,

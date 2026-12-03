@@ -18,8 +18,10 @@ RESET = '\033[0m'
 # -------------------- 依赖与配置 --------------------
 
 from configpaths import bin_dir, load_base_dir, payload_root, require_safe_token
+import catalog
 import domains
 import flags
+import indexcache
 import platforminfo
 import tls
 from suggest import closest_name
@@ -67,8 +69,28 @@ def headers(url):
     return github_api_headers(url)
 
 
+def _snapshot(timeout=None):
+    """一份可用的本地快照；彻底没有时返回 None。
+
+    有了它，「看一眼有没有更新」是本地查表：几百个包各取一份版本清单要几十秒，
+    读一个文件只要几毫秒。没有就照旧逐文件取 —— 这层降级是**必须**的，因为
+    快照是加速手段，不是功能前提。
+    """
+    # 超时跟调用方共用：网络不通时快照这一跳先等一遍、逐文件取件再等一遍，
+    # 用户会以为命令卡死了。
+    document, source = catalog.ensure(
+        timeout=timeout.request_timeout if timeout is not None else None)
+    return None if source == "missing" else document
+
+
 def fetch_names(arch, timeout):
     """索引里的全部包名，一行一个。列不出来时返回 None，调用方退回「按已装的名字直接查」。"""
+    document = _snapshot(timeout)
+    if document is not None:
+        names = indexcache.names(document)
+        if names:
+            return names
+
     url = domains.index_list_url()
     try:
         response = requests.get(url, timeout=timeout.request_timeout,
@@ -84,6 +106,12 @@ def fetch_names(arch, timeout):
 
 def fetch_versions(package_name, arch, timeout):
     """返回 (版本号列表, 错误说明)。404 时版本列表为空、错误说明为 HTTP 404。"""
+    document = _snapshot(timeout)
+    if document is not None:
+        found = indexcache.versions(package_name, arch, document)
+        if found:
+            return sorted(found), None, None
+
     url = domains.index_list_url(package_name)
     steplog.detail(f"GET {domains.redact_url(url)}")
     try:

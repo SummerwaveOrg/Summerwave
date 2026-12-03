@@ -32,7 +32,9 @@ from configpaths import (
     require_safe_filename,
     require_safe_token,
 )
+import catalog
 import common
+import indexcache
 import platforminfo
 import domains
 import tls
@@ -944,8 +946,27 @@ def _explain_missing_version_list(package_name, api_url, timeout):
               "(see docs/MIRROR-SETUP.md)"])
 
 
-def fetch_max_version(package_name, timeout=DEFAULT_TIMEOUT):
-    # 版本清单：默认走 GitHub API，设了索引镜像时读镜像自己的清单（见 domains.index_list_url）
+def _snapshot_versions(package_name, arch, timeout=DEFAULT_TIMEOUT):
+    # 本地快照里这个包在本平台的版本；没有快照（或快照里没有这个包）时返回 []，
+    # 调用方退回逐文件取件。超时与本次安装共用，网络不通时只等一次。
+    document, source = catalog.ensure(timeout=_as_request_timeout(timeout))
+    if source == "missing":
+        return []
+    return sorted(indexcache.versions(package_name, arch, document))
+
+
+def fetch_max_version(package_name, timeout=DEFAULT_TIMEOUT, arch=None):
+    # 版本清单：有本地快照就先读它（一次取件，之后全是本地查表），没有才逐文件取：
+    # 默认走 GitHub API，设了索引镜像时读镜像自己的清单（见 domains.index_list_url）。
+    arch = arch or detect_arch()
+    snapshot = _snapshot_versions(package_name, arch, timeout)
+    if snapshot:
+        from versioncompare import get_max_version
+        chosen = get_max_version(snapshot)
+        steplog.detail(f"{len(snapshot)} version(s) in the local index, "
+                       f"highest is {chosen}")
+        return chosen
+
     api_url = domains.index_list_url(package_name)
     steplog.detail(f"GET {domains.redact_url(api_url)}")
     try:
@@ -963,11 +984,15 @@ def fetch_max_version(package_name, timeout=DEFAULT_TIMEOUT):
 
         file_list = domains.listing_names(response.text)
         versions = []
+        # 只收本平台的记录：同一个版本有 macos/linux × arm64/amd64 四条，
+        # 不过滤就会把「别的平台上更高的版本」当成可装版本（装下去 404）。
+        wanted = "." + platforminfo.bottle_tag(arch)
         for fname in file_list:
-            if fname.endswith("@common"):
+            if fname.endswith("@common") or "@" not in fname:
                 continue
-            if "@" in fname:
-                versions.append(platforminfo.strip_bottle_tag(fname.split("@", 1)[1]))
+            if not fname.endswith(wanted):
+                continue
+            versions.append(platforminfo.strip_bottle_tag(fname.split("@", 1)[1]))
 
         from versioncompare import get_max_version
         chosen = get_max_version(versions)

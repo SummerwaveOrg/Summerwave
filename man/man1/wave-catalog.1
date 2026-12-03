@@ -1,0 +1,40 @@
+.TH WAVE-CATALOG 1 "" "Summerwave" "Summerwave Manual"
+
+.SH NAME
+wave-catalog \- Print the whole index from a single cached snapshot: name, versions that run on this machine, and the one-line description. The snapshot is downloaded once and reused by `wave info`, `wave search` and `wave latest`; it is revalidated with a conditional request after six hours. --json is the shape GUIs want, --refresh forces a full download.
+.SH SYNOPSIS
+.B wave catalog [\-\-json] [\-\-refresh]
+.SH DESCRIPTION
+Print the whole index from a single cached snapshot: name, versions that
+run on this machine, and the one-line description. The snapshot is
+downloaded once and reused by `wave info`, `wave search` and `wave
+latest`; it is revalidated with a conditional request after six hours.
+--json is the shape GUIs want, --refresh forces a full download.
+.SH OPTIONS
+.TP
+.B \-\-json
+Machine-readable output (one object per package)
+.TP
+.B \-\-refresh
+Download the snapshot even if the cached one looks fresh
+.TP
+.B \-\-max\-time <string>
+Maximum total time for one request (40s, 1min)
+.TP
+.B \-\-connect\-timeout <string>
+Maximum time for the handshake
+.TP
+.B \-\-content\-time <string>
+Maximum time to receive data
+.TP
+.B \-v, \-\-verbose
+Print each request as it is made
+
+.SH EXAMPLES
+.nf
+wave catalog
+wave catalog --json
+wave catalog --refresh
+.fi
+.SH SEE ALSO
+wave(1)

@@ -385,6 +385,8 @@ Commands:
   linkquery   Show which version an unversioned link points to
   relink      Link commands that appeared inside an installed tree (e.g. after pip install)
   mirror      Show which address each kind of data is fetched from
+  catalog     List every package in the index (one cached snapshot)
+  index       Inspect or refresh that cached snapshot
   latest      Show which packages have a newer version available
   outdated    List installed packages that have a newer version (JSON for GUIs)
   basedir     Print Summerwave's install root (fixed at /opt/macwave)
@@ -479,6 +481,15 @@ wave info <name>                   Show one package in a human-readable form
                                    bin_name / url / file / sha256 / deps when
                                    the index has them)
     --raw                          Print the index record exactly as stored
+
+Browsing the index:
+wave catalog                       Every package in the index (name, versions, one line)
+    --json                         One object per package: name / description / kind /
+                                   latest / versions (only the ones for this machine)
+    --refresh                      Download the snapshot even if the cached one is fresh
+wave index                         Where the cached index is, how old it is, how many packages
+wave index refresh                 Fetch it again
+wave index clear                   Delete it; the next command fetches a fresh one
 
 Updates:
 wave latest <name>                 Compare what you have with the newest in the index

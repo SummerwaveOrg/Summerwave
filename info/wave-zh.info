@@ -36,6 +36,15 @@ Summerwave 把每个软件包装进安装根目录下、带版本号的独立目
         只有 <根>/bin。已有的链接一律不动，所以它不会撤销 `wave
         unlink`。
 * mirror::	显示每一类数据实际获取地址，包括仍在使用内置默认值的项。
+* catalog::	把索引整份列出来：包名、本机能装的版本、一句话描述。底层是一
+        份本地快照（整个索引的一个文件），`wave info` / `search` /
+        `latest` 也用它，六小时后才回去问一次服务器有没有变。
+        `--json` 是图形界面的浏览页要的形状，`--refresh` 强制重新下
+        一份。
+* index::	查看、刷新或清空本地那几份索引快照。`wave catalog` 与 `wave
+        info` 之所以快，靠的就是它。status 说它在哪、多大岁数、收了
+        多少个包；refresh 重新下一次；clear 删掉，下一条命令会自己取
+        新的。
 * latest::	将本机已装的版本与索引里的最新版本比较，不下载。
 * outdated::	与 `wave latest --all` 同一次查询，但只报真的能更新的那些。
         不下载任何东西。`--json` 每个包一个对象，字段 name /
@@ -453,7 +462,7 @@ Examples:
      wave relink python3
 
 
-File: wave-zh.info, Node: mirror, Next: latest, Prev: relink, Up: Top
+File: wave-zh.info, Node: mirror, Next: catalog, Prev: relink, Up: Top
 
 
 显示每一类数据实际获取地址，包括仍在使用内置默认值的项。
@@ -488,7 +497,70 @@ Examples:
      wave mirror --show-password
 
 
-File: wave-zh.info, Node: latest, Next: outdated, Prev: mirror, Up: Top
+File: wave-zh.info, Node: catalog, Next: index, Prev: mirror, Up: Top
+
+
+把索引整份列出来：包名、本机能装的版本、一句话描述。底层是一份本地快照（
+整个索引的一个文件），`wave info` / `search` / `latest` 也用它，六小时后
+才回去问一次服务器有没有变。`--json` 是图形界面的浏览页要的形状，
+`--refresh` 强制重新下一份。
+
+  --json
+      给机器读的输出（每个包一个对象）
+
+  --refresh
+      就算本地快照还新鲜，也重新下载一份
+
+  --max-time <string>
+      单次请求最大时长（40s、1min、1min20s、2h；不输入单位默认 s）
+
+  --connect-timeout <string>
+      握手最大时长
+
+  --content-time <string>
+      接收数据的最大时长
+
+  -v, --verbose
+      详细模式
+
+Examples:
+
+     wave catalog
+     wave catalog --json
+     wave catalog --refresh
+
+
+File: wave-zh.info, Node: index, Next: latest, Prev: catalog, Up: Top
+
+
+查看、刷新或清空本地那几份索引快照。`wave catalog` 与 `wave info` 之所以
+快，靠的就是它。status 说它在哪、多大岁数、收了多少个包；refresh 重新下
+一次；clear 删掉，下一条命令会自己取新的。
+
+  --json
+      给机器读的输出
+
+  --max-time <string>
+      单次请求最大时长（40s、1min、1min20s、2h；不输入单位默认 s）
+
+  --connect-timeout <string>
+      握手最大时长
+
+  --content-time <string>
+      接收数据的最大时长
+
+  -v, --verbose
+      详细模式
+
+Examples:
+
+     wave index
+     wave index status --json
+     wave index refresh
+     wave index clear
+
+
+File: wave-zh.info, Node: latest, Next: outdated, Prev: index, Up: Top
 
 
 将本机已装的版本与索引里的最新版本比较，不下载。

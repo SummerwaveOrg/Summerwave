@@ -57,6 +57,17 @@ store; nothing is compiled on the user's machine.
 * mirror::	Show the address each kind of data is fetched from,
         including the built-in defaults for anything not overridden
         by an environment variable.
+* catalog::	Print the whole index from a single cached snapshot: name,
+        versions that run on this machine, and the one-line
+        description. The snapshot is downloaded once and reused by
+        `wave info`, `wave search` and `wave latest`; it is
+        revalidated with a conditional request after six hours.
+        --json is the shape GUIs want, --refresh forces a full
+        download.
+* index::	The local snapshot is what makes `wave catalog` and `wave
+        info` fast. status prints where it is, how old it is and how
+        many packages it holds; refresh downloads it again; clear
+        deletes it so the next command fetches a fresh one.
 * latest::	Compare what you have with the newest version in the index;
         nothing is downloaded.
 * outdated::	Same lookup as `wave latest --all`, but only the packages
@@ -524,7 +535,7 @@ Examples:
      wave relink python3
 
 
-File: wave.info, Node: mirror, Next: latest, Prev: relink, Up: Top
+File: wave.info, Node: mirror, Next: catalog, Prev: relink, Up: Top
 
 
 Show the address each kind of data is fetched from, including the
@@ -562,7 +573,72 @@ Examples:
      wave mirror --show-password
 
 
-File: wave.info, Node: latest, Next: outdated, Prev: mirror, Up: Top
+File: wave.info, Node: catalog, Next: index, Prev: mirror, Up: Top
+
+
+Print the whole index from a single cached snapshot: name, versions that
+run on this machine, and the one-line description. The snapshot is
+downloaded once and reused by `wave info`, `wave search` and `wave
+latest`; it is revalidated with a conditional request after six hours.
+--json is the shape GUIs want, --refresh forces a full download.
+
+  --json
+      Machine-readable output (one object per package)
+
+  --refresh
+      Download the snapshot even if the cached one looks fresh
+
+  --max-time <string>
+      Maximum total time for one request (40s, 1min)
+
+  --connect-timeout <string>
+      Maximum time for the handshake
+
+  --content-time <string>
+      Maximum time to receive data
+
+  -v, --verbose
+      Print each request as it is made
+
+Examples:
+
+     wave catalog
+     wave catalog --json
+     wave catalog --refresh
+
+
+File: wave.info, Node: index, Next: latest, Prev: catalog, Up: Top
+
+
+The local snapshot is what makes `wave catalog` and `wave info` fast.
+status prints where it is, how old it is and how many packages it holds;
+refresh downloads it again; clear deletes it so the next command fetches
+a fresh one.
+
+  --json
+      Machine-readable output
+
+  --max-time <string>
+      Maximum total time for one request (40s, 1min)
+
+  --connect-timeout <string>
+      Maximum time for the handshake
+
+  --content-time <string>
+      Maximum time to receive data
+
+  -v, --verbose
+      Print each request as it is made
+
+Examples:
+
+     wave index
+     wave index status --json
+     wave index refresh
+     wave index clear
+
+
+File: wave.info, Node: latest, Next: outdated, Prev: index, Up: Top
 
 
 Compare what you have with the newest version in the index; nothing is

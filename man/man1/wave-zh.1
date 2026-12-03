@@ -63,6 +63,17 @@ Summerwave 把每个软件包装进安装根目录下、带版本号的独立目
 .B mirror
 显示每一类数据实际获取地址，包括仍在使用内置默认值的项。
 .TP
+.B catalog
+把索引整份列出来：包名、本机能装的版本、一句话描述。底层是一份本地快照（
+整个索引的一个文件），`wave info` / `search` / `latest` 也用它，六小时后
+才回去问一次服务器有没有变。`--json` 是图形界面的浏览页要的形状，
+`--refresh` 强制重新下一份。
+.TP
+.B index
+查看、刷新或清空本地那几份索引快照。`wave catalog` 与 `wave info` 之所以
+快，靠的就是它。status 说它在哪、多大岁数、收了多少个包；refresh 重新下
+一次；clear 删掉，下一条命令会自己取新的。
+.TP
 .B latest
 将本机已装的版本与索引里的最新版本比较，不下载。
 .TP
@@ -154,6 +165,8 @@ wave unlink jq
 wave linkquery jq
 wave relink
 wave mirror
+wave catalog
+wave index
 wave latest jq
 wave outdated
 wave basedir

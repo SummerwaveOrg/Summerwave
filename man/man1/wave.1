@@ -81,6 +81,19 @@ Show the address each kind of data is fetched from, including the
 built-in defaults for anything not overridden by an environment
 variable.
 .TP
+.B catalog
+Print the whole index from a single cached snapshot: name, versions that
+run on this machine, and the one-line description. The snapshot is
+downloaded once and reused by `wave info`, `wave search` and `wave
+latest`; it is revalidated with a conditional request after six hours.
+--json is the shape GUIs want, --refresh forces a full download.
+.TP
+.B index
+The local snapshot is what makes `wave catalog` and `wave info` fast.
+status prints where it is, how old it is and how many packages it holds;
+refresh downloads it again; clear deletes it so the next command fetches
+a fresh one.
+.TP
 .B latest
 Compare what you have with the newest version in the index; nothing is
 downloaded.
@@ -180,6 +193,8 @@ wave unlink jq
 wave linkquery jq
 wave relink
 wave mirror
+wave catalog
+wave index
 wave latest jq
 wave outdated
 wave basedir

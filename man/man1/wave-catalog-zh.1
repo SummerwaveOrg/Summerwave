@@ -1,0 +1,39 @@
+.TH WAVE-CATALOG-ZH 1 "" "Summerwave" "Summerwave Manual"
+
+.SH 名称
+wave-catalog-zh \- 把索引整份列出来：包名、本机能装的版本、一句话描述。底层是一份本地快照（整个索引的一个文件），`wave info` / `search` / `latest` 也用它，六小时后才回去问一次服务器有没有变。`--json` 是图形界面的浏览页要的形状，`--refresh` 强制重新下一份。
+.SH 用法
+.B wave catalog [\-\-json] [\-\-refresh]
+.SH 说明
+把索引整份列出来：包名、本机能装的版本、一句话描述。底层是一份本地快照（
+整个索引的一个文件），`wave info` / `search` / `latest` 也用它，六小时后
+才回去问一次服务器有没有变。`--json` 是图形界面的浏览页要的形状，
+`--refresh` 强制重新下一份。
+.SH 选项
+.TP
+.B \-\-json
+给机器读的输出（每个包一个对象）
+.TP
+.B \-\-refresh
+就算本地快照还新鲜，也重新下载一份
+.TP
+.B \-\-max\-time <string>
+单次请求最大时长（40s、1min、1min20s、2h；不输入单位默认 s）
+.TP
+.B \-\-connect\-timeout <string>
+握手最大时长
+.TP
+.B \-\-content\-time <string>
+接收数据的最大时长
+.TP
+.B \-v, \-\-verbose
+详细模式
+
+.SH 示例
+.nf
+wave catalog
+wave catalog --json
+wave catalog --refresh
+.fi
+.SH 另见
+wave-zh(1)

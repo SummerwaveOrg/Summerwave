@@ -415,6 +415,59 @@ COMMANDS = (
         ],
     ),
     Command(
+        name="catalog",
+        module="catalog",
+        handler="handle_catalog",
+        takes_input=True,
+        listed=True,
+        summary="List every package in the index (one snapshot, no per-package requests)",
+        usage="wave catalog [--json] [--refresh]",
+        desc="Print the whole index from a single cached snapshot: name, versions that "
+             "run on this machine, and the one-line description. The snapshot is "
+             "downloaded once and reused by `wave info`, `wave search` and `wave latest`; "
+             "it is revalidated with a conditional request after six hours. --json is the "
+             "shape GUIs want, --refresh forces a full download.",
+        flags=[
+            ("--json", "Machine-readable output (one object per package)"),
+            ("--refresh", "Download the snapshot even if the cached one looks fresh"),
+            ("--max-time <string>", "Maximum total time for one request (40s, 1min)"),
+            ("--connect-timeout <string>", "Maximum time for the handshake"),
+            ("--content-time <string>", "Maximum time to receive data"),
+            ("-v, --verbose", "Print each request as it is made"),
+        ],
+        examples=[
+            "wave catalog",
+            "wave catalog --json",
+            "wave catalog --refresh",
+        ],
+    ),
+    Command(
+        name="index",
+        module="catalog",
+        handler="handle_index",
+        takes_input=True,
+        listed=True,
+        summary="Inspect or refresh the cached copy of the index",
+        usage="wave index [status|refresh|clear]",
+        desc="The local snapshot is what makes `wave catalog` and `wave info` fast. "
+             "status prints where it is, how old it is and how many packages it holds; "
+             "refresh downloads it again; clear deletes it so the next command fetches "
+             "a fresh one.",
+        flags=[
+            ("--json", "Machine-readable output"),
+            ("--max-time <string>", "Maximum total time for one request (40s, 1min)"),
+            ("--connect-timeout <string>", "Maximum time for the handshake"),
+            ("--content-time <string>", "Maximum time to receive data"),
+            ("-v, --verbose", "Print each request as it is made"),
+        ],
+        examples=[
+            "wave index",
+            "wave index status --json",
+            "wave index refresh",
+            "wave index clear",
+        ],
+    ),
+    Command(
         name="latest",
         module="latest",
         handler="handle_latest",

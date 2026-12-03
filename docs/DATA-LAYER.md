@@ -127,6 +127,38 @@ min_os: "12.1"
 <SUMMERWAVE_API_DOMAIN>/pkg/pkginfo/<包名>/versions       一行一条记录名
 ```
 
+#### 本地索引：`catalog.json`（1.0 起）
+
+上面那两个清单只给名字；`wave info` 回答一个包要取三份文件（`versions`、版本记录、
+`@common`），图形界面的浏览页铺开就是几百次请求。所以索引另外投影成**一个**文件：
+
+```
+<SUMMERWAVE_API_DOMAIN>/catalog.json        整棵索引的投影（183 个包约 400 KB）
+<SUMMERWAVE_API_DOMAIN>/catalog.sha256      `<64 位十六进制>  catalog.json`
+```
+
+```json
+{"schema":1,"generated_at":"2026-12-03T00:00:00Z","index_commit":"…",
+ "packages":{"jq":{"meta":{"des":"…","hom":"…","lic":"…","aut":"…","bin_name":"jq","kind":"pkg"},
+   "versions":{"1.8.2.macos-arm64":{"kind":"pkg","sha256":"…","file":"…","url":"…","min_os":"11.0"},
+               "1.8.2.macos-amd64":{…}},
+   "latest":"1.8.2"}}}
+```
+
+| 项 | 说明 |
+| --- | --- |
+| 生成 | `scripts/build_catalog.py`，镜像同步的第 6 步自动生成（见 `scripts/mirror-sync/mirror-sync.sh`） |
+| 收哪些版本 | 只收**镜像里真的有产物**的版本（`--mirror`），列了却下不到等于把 404 推迟到下载那一步 |
+| 可复现 | 键排序 + 紧凑分隔，同一份索引两次生成逐字节相同 —— 否则 ETag 失效、客户端每次都要重下。`--check` 在 CI 里盯漂移 |
+| 客户端位置 | `<安装根>/var/cache/index/catalog.json`（`config/indexcache.py`） |
+| 新鲜度 | 六小时。过期后一次条件请求：`304` 只更新 mtime，`200` 校验 sha256 后**原子替换** |
+| 失败时 | 有旧快照就用旧的（`wave catalog` 会说明「这是缓存」），彻底没有就退回逐文件取件 —— 快照是加速手段，不是功能前提 |
+| 校验和 | 只防传输损坏（半个文件、代理插了错误页），不做信任判断；对不上就拒绝替换，旧快照留着 |
+| 不认得 | `schema` 比客户端认得的更新时当「没有快照」处理：用旧代码解释新字段比没有快照更危险 |
+| 消费方 | `wave catalog`（浏览）、`wave info`、`wave search`、`wave latest` / `outdated`、`wave install` 的版本解析 |
+
+`catalog.json` 是**派生文件**，不进 `SeaLane` 的 git：它由索引树 + 镜像现算，谁需要谁生成。
+
 ### 3.3 自更新数据（Selfupdate）
 
 ```
@@ -296,7 +328,11 @@ curl -fsSL "$SUMMERWAVE_BOTTLE_DOMAIN/<包名>/<包名>%40<版本>.<架构><扩�
 # 4. 解释器指针
 curl -fsSL "$SUMMERWAVE_PYTHON_DOMAIN/pythondata/latest.toml"
 
-# 5. 首次安装（不碰现有安装）
+# 5. 本地索引快照与校验文件（新客户端靠它一次取全；两份都在才正常）
+curl -fsSL "$SUMMERWAVE_API_DOMAIN/catalog.sha256"
+curl -fsSL "$SUMMERWAVE_API_DOMAIN/catalog.json" | shasum -a 256   # 两个值必须相同
+
+# 6. 首次安装（不碰现有安装）
 SUMMERWAVE_BOTTLE_DOMAIN=... SUMMERWAVE_API_DOMAIN=... \
 SUMMERWAVE_SELFUPDATE_DOMAIN=... SUMMERWAVE_PYTHON_DOMAIN=... SUMMERWAVE_CORE_DOMAIN=... \
   /bin/bash lib/install.sh

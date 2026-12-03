@@ -1,0 +1,37 @@
+.TH WAVE-INDEX 1 "" "Summerwave" "Summerwave Manual"
+
+.SH NAME
+wave-index \- The local snapshot is what makes `wave catalog` and `wave info` fast. status prints where it is, how old it is and how many packages it holds; refresh downloads it again; clear deletes it so the next command fetches a fresh one.
+.SH SYNOPSIS
+.B wave index [status|refresh|clear]
+.SH DESCRIPTION
+The local snapshot is what makes `wave catalog` and `wave info` fast.
+status prints where it is, how old it is and how many packages it holds;
+refresh downloads it again; clear deletes it so the next command fetches
+a fresh one.
+.SH OPTIONS
+.TP
+.B \-\-json
+Machine-readable output
+.TP
+.B \-\-max\-time <string>
+Maximum total time for one request (40s, 1min)
+.TP
+.B \-\-connect\-timeout <string>
+Maximum time for the handshake
+.TP
+.B \-\-content\-time <string>
+Maximum time to receive data
+.TP
+.B \-v, \-\-verbose
+Print each request as it is made
+
+.SH EXAMPLES
+.nf
+wave index
+wave index status --json
+wave index refresh
+wave index clear
+.fi
+.SH SEE ALSO
+wave(1)
