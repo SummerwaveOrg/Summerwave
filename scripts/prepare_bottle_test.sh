@@ -190,6 +190,35 @@ PYEOF
     fi
 fi
 
+# ---- zip 里的执行位必须还原（Python 的 extractall 不还原 mode） ----
+#
+# protoc 36.2 的 zip 里 `bin/protoc` 是 0555，解出来却是 0644，于是静态闸门报
+# 「bin/ 下没有执行位」—— 上游没问题，是我们的解包丢了权限位。
+ZIP="$WORK/zip"; mkdir -p "$ZIP"
+"$PYTHON" - "$ZIP/payload.zip" <<'PYEOF'
+import stat, sys, zipfile
+with zipfile.ZipFile(sys.argv[1], "w") as archive:
+    info = zipfile.ZipInfo("bin/tool")
+    info.external_attr = (stat.S_IFREG | 0o555) << 16
+    archive.writestr(info, "#!/bin/sh\necho hi\n")
+    plain = zipfile.ZipInfo("README")
+    plain.external_attr = (stat.S_IFREG | 0o644) << 16
+    archive.writestr(plain, "text\n")
+PYEOF
+mkdir -p "$ZIP/out"
+"$PYTHON" - "$SCRIPT_DIR" "$ZIP/payload.zip" "$ZIP/out" <<'PYEOF' >/dev/null 2>&1
+import sys, importlib.util, pathlib
+script_dir, payload, dest = sys.argv[1], sys.argv[2], sys.argv[3]
+spec = importlib.util.spec_from_file_location("pb", f"{script_dir}/prepare_bottle.py")
+pb = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(pb)
+pb.extract(pathlib.Path(payload), pathlib.Path(dest))
+PYEOF
+check "zip 里的 0555 还原成可执行" \
+    "$([[ -x "$ZIP/out/bin/tool" ]] && echo yes || echo no)" "yes"
+check "普通文件保持不可执行" \
+    "$([[ -x "$ZIP/out/README" ]] && echo yes || echo no)" "no"
+
 echo ""
 echo "=========================================="
 echo "🌊 Passed: $PASSED"
