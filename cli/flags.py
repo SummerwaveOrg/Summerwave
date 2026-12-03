@@ -67,11 +67,11 @@ silent = {"-s", "--silent", "-S", "--show-error"}
 # 由 cli/silent.py 接管）；info / mirror 上另有含义（原样打印 / 只打值），
 # 各自由自己的模块解析。同一个名字出现在两组里不是笔误，是同一个旗标在不同命令
 # 下做不同的事 —— 就像 -a 在 upgrade 与 link 上都是「所有」。
-install = {"-F", "--force", "--raw"} | set(NO_LINK) | silent
+install = {"-F", "--force", "--raw", "--json-progress"} | set(NO_LINK) | silent
 # -a/--all：这个包的全部版本。与显式版本互斥，uninstaller 里会拒绝混用。
 uninstall = set(NO_LINK) | {"-a", "--all", "-F", "--force"} | silent
 upgrade = {"-X", "--remove-old-version", "--remove-old-versions", "--rov",
-           "-a", "--all", "-F", "--force", "--raw"} | silent
+           "-a", "--all", "-F", "--force", "--raw", "--json-progress"} | silent
 link = {"-a", "--all"} | silent
 unlink = {"-a", "--all"} | silent
 # relink 没有自己的旗标：它只补缺，不重指、不删。
@@ -92,12 +92,18 @@ mirror = {"--show-password", "--hide-user", "--only-set", "--raw"}
 basedir = {"--raw"}
 # list 的 --raw 是「一行一个名字、无 🌊、不对齐」（见 pkginfohelper.handle_list），
 # 给脚本吃。它同样不接 -s：-s 会把列表本身也吞掉。
-list = {"--raw"}
+# --json 是给图形界面与脚本的结构化版本：一个对象，每个包带它的全部已装版本。
+list = {"--raw", "--json"}
+# status 只读本地安装树：--json 给图形界面，--raw 是一行一个 name@version。
+status = {"--json", "--raw"}
+# search 的 --all 不要求关键词（列出索引里的全部包）；--json 输出结构化结果。
+# 与 latest 的 --all 无关：latest 没有 --json，search 没有版本比较语义。
+search = {"--all", "--json"}
 # manual 的 --color 只给手册上色；--zh 在 EARLY 里（它不参与分发）。
 doctor = {"--raw", "--list-checks"}
 manual = {"--color"}
 # reinstall 复用 install 的白名单（它最后就是调 install），只多一个 -a/--all
-reinstall = {"-a", "--all", "-F", "--force", "--raw"} | set(NO_LINK) | silent
+reinstall = {"-a", "--all", "-F", "--force", "--raw", "--json-progress"} | set(NO_LINK) | silent
 
 COMMAND_FLAGS = {
     "install": install,
@@ -114,6 +120,8 @@ COMMAND_FLAGS = {
     "mirror": mirror,
     "basedir": basedir,
     "list": list,
+    "status": status,
+    "search": search,
     "doctor": doctor,
     "manual": manual,
 }

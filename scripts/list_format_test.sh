@@ -253,6 +253,45 @@ else
 fi
 
 echo
+echo "========== 9. --json：按包聚合、版本有序 =========="
+install_fixture "jq@1.7.1" "jq@1.8.2" "yq@4.45.1"
+OUT=$(list_wave --json)
+PROBLEM=$(OUT_JSON="$OUT" "$PYTHON" - <<'PY'
+import json, os
+d = json.loads(os.environ["OUT_JSON"])
+names = [p["name"] for p in d["packages"]]
+versions = {p["name"]: p["installed"] for p in d["packages"]}
+problems = []
+if names != sorted(names):
+    problems.append("包名没有排序")
+if versions.get("jq") != ["1.7.1", "1.8.2"]:
+    problems.append("jq 的多版本没有聚合：%r" % (versions.get("jq"),))
+if versions.get("yq") != ["4.45.1"]:
+    problems.append("yq 的版本不对：%r" % (versions.get("yq"),))
+print("; ".join(problems))
+PY
+)
+if [ -z "$PROBLEM" ]; then
+    pass "--json 可解析、按包聚合、版本有序"
+else
+    fail "$PROBLEM"
+fi
+case "$OUT" in
+    *"🌊"*) fail "--json 输出里还有 🌊" ;;
+    *) pass "--json 里没有 🌊" ;;
+esac
+
+install_fixture
+OUT=$(list_wave --json)
+if [ "$OUT" = '{
+  "packages": []
+}' ] || printf '%s' "$OUT" | "$PYTHON" -c 'import json,sys; sys.exit(0 if json.load(sys.stdin)=={"packages":[]} else 1)'; then
+    pass "空列表 --json 是空数组"
+else
+    fail "空列表 --json 输出不对：$OUT"
+fi
+
+echo
 echo "=========================================="
 echo "🌊 Passed: $PASSED"
 echo "🌊 Failed: $FAILED"

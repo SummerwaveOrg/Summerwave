@@ -186,7 +186,7 @@ macOS 是 `/opt/macwave`，Linux 是 `/home/linuxwave/.linuxwave`。
 
 ```
 BASE_DIR/Shore/<名>/<版本>/                   解开的软件包与依赖（同构）
-BASE_DIR/Shore/<名>/<版本>/Note               收据（JSON；requested 区分包/依赖）
+BASE_DIR/Shore/<名>/<版本>/Note               收据（JSON；requested 区分包/依赖；installed_by_user 记录安装者）
 BASE_DIR/bin/<命令>[@<版本>] -> ../Shore/<名>/<版本>/…   PATH 里唯一要加的目录，只放链接
 BASE_DIR/downloads/tmp/                       下载临时目录（*.partial 表示未下载完）
 BASE_DIR/{lib,pkg,surfboard,cli,config,net}/  程序文件自身
@@ -266,7 +266,7 @@ links/*           → bin/（无版本号的软链接）
    - 卸载时先删掉自己的标记；某依赖已无任何标记，才连同它自己的依赖一起级联删除，多个依赖者共享时不会被误删
 5. **递归**：依赖自身的 `deps` 会被继续安装（先装下层、再装自己）
 6. **动态库路径（构建端完成）**：依赖包里的库不会自动被 dyld 找到（conda 包的 install name 是 `@rpath/xxx.dylib`，自带 rpath 只有 `@loader_path/`，跨目录必然失败）。0.1.0 起这道改写由 `scripts/relocate_rpath.py` 在**打包时**统一做完（先处理依赖再处理软件包，因为声明顺序与实际库依赖顺序未必一致——例如 `wget` 的 `deps` 里 `libidn2` 排在 `libunistring` 前面，而 `libidn2.0.dylib` 恰好引用 `libunistring.5.dylib`），客户端装完不再扫产物。判据与 4.6 的 `transfer.sh --check` 相同：`@rpath/<名>` 不能无条件算数
-7. **收据**：`Shore/<名>/<版本>/Note` 是「这个东西装好了」的唯一凭据，`requested` 区分软件包与依赖
+7. **收据**：`Shore/<名>/<版本>/Note` 是「这个东西装好了」的唯一凭据，`requested` 区分软件包与依赖，`installed_by_user` 记录**是谁装的**（多用户机器上同一棵树可能由不同管理员写）
 8. **网络**：所有请求 30 秒超时；下载超时或连接失败时询问是否重试
 
 ## 七、代码约定

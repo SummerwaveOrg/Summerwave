@@ -79,6 +79,7 @@ COMMANDS = (
                           "still works)"),
             ("-F, --force", "Install anyway when the running macOS is older than the package declares"),
             ("--raw", "Plain output for logs and scripts: no emoji, no colours, ASCII progress bar"),
+            ("--json-progress", "Print the install as NDJSON events on stdout: plan / step / progress / done / error"),
             ("-v, --verbose", "Verbose mode"),
         ],
         examples=[
@@ -111,6 +112,7 @@ COMMANDS = (
             ("--content-time <string>", "Maximum time to receive data"),
             ("-F, --force", "Install anyway when the running macOS is older than the package declares"),
             ("--raw", "Plain output for logs and scripts: no emoji, no colours, ASCII progress bar"),
+            ("--json-progress", "Print the install as NDJSON events on stdout: plan / step / progress / done / error"),
             ("-v, --verbose", "Verbose mode"),
         ],
         examples=[
@@ -145,6 +147,7 @@ COMMANDS = (
                           "still works)"),
             ("-F, --force", "Install anyway when the running macOS is older than the package declares"),
             ("--raw", "Plain output for logs and scripts: no emoji, no colours, ASCII progress bar"),
+            ("--json-progress", "Print the install as NDJSON events on stdout: plan / step / progress / done / error"),
         ],
         examples=[
             "wave reinstall jq",
@@ -213,15 +216,39 @@ COMMANDS = (
         takes_input=True,
         listed=True,
         summary="List installed packages",
-        usage="wave list [--raw]",
+        usage="wave list [--raw|--json]",
         desc="List the packages you have installed, with their versions, in two "
-             "columns.",
+             "columns. --json prints one object instead, with every installed "
+             "version of each package.",
         flags=[
             ("--raw", "Plain output for scripts: one name per line, no emoji, no columns"),
+            ("--json", "Print as JSON: one object with each package and all its installed versions"),
         ],
         examples=[
             "wave list",
             "wave list --raw",
+            "wave list --json",
+        ],
+    ),
+    Command(
+        name="status",
+        module="pkginfohelper",
+        handler="handle_status_command",
+        takes_input=True,
+        listed=True,
+        summary="Show a detailed inventory of installed packages (local only)",
+        usage="wave status [--json|--raw]",
+        desc="Read the install tree and report what is installed, where, how big, "
+             "when it was installed, whether you requested it or it came in as a "
+             "dependency, and which packages depend on it. Nothing is downloaded.",
+        flags=[
+            ("--json", "Print as JSON, one object with every installed package"),
+            ("--raw", "One name@version per line, like list --raw"),
+        ],
+        examples=[
+            "wave status",
+            "wave status --json",
+            "wave status --raw",
         ],
     ),
     Command(
@@ -231,12 +258,17 @@ COMMANDS = (
         takes_input=True,
         listed=True,
         summary="Search for a package in the index",
-        usage="wave search <keyword>",
-        desc="Search the online package index.",
+        usage="wave search <keyword> [--json] | wave search --all [--json]",
+        desc="Search the online package index. With --all, list every package "
+             "without a keyword; --json prints the matches as a structured object.",
         flags=[
+            ("--all", "List every package in the index (no keyword needed)"),
+            ("--json", "Print as JSON: {query, all, packages}"),
         ],
         examples=[
             "wave search json",
+            "wave search --all",
+            "wave search --all --json",
         ],
     ),
     Command(

@@ -251,6 +251,16 @@ jobs:
         run: |
           /bin/bash scripts/info_format_test.sh
 
+      # 离线：假索引 + 假镜像，验 --json-progress 的 NDJSON 事件流
+      - name: Run JSON progress test
+        run: |
+          /bin/bash scripts/json_progress_test.sh
+
+      # 离线：造一棵带收据的安装树，验 status 的字段、kind 判定与凭据打码
+      - name: Run status test
+        run: |
+          /bin/bash scripts/status_test.sh
+
       - name: Run unversioned link test
         run: |
           /bin/bash scripts/link_test.sh

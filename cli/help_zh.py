@@ -48,6 +48,7 @@ COMMANDS_ZH = {
             "--no-link": "不动此软件包不带版本号的软链接（旧写法 --unlink 仍然可用）",
             "-F, --force": "当前 macOS 版本低于软件包声明要求时仍继续安装",
             "--raw": "给日志和脚本用的输出：不带 🌊、不带颜色、进度条用井号刻度",
+            "--json-progress": "把安装过程写成 NDJSON 事件（plan / step / progress / done / error）",
             "-v, --verbose": "详细模式",
         },
     },
@@ -66,6 +67,7 @@ COMMANDS_ZH = {
             "--content-time <string>": "接收数据的最大时长",
             "-F, --force": "当前 macOS 版本低于软件包声明要求时仍继续安装",
             "--raw": "给日志和脚本用的输出：不带 🌊、不带颜色、进度条用井号刻度",
+            "--json-progress": "把安装过程写成 NDJSON 事件（plan / step / progress / done / error）",
             "-v, --verbose": "详细模式",
         },
     },
@@ -85,6 +87,7 @@ COMMANDS_ZH = {
             "--no-link": "不动此软件包不带版本号的软链接（旧写法 --unlink 仍然可用）",
             "-F, --force": "当前 macOS 版本低于软件包声明要求时仍继续安装",
             "--raw": "给日志和脚本用的输出：不带 🌊、不带颜色、进度条用井号刻度",
+            "--json-progress": "把安装过程写成 NDJSON 事件（plan / step / progress / done / error）",
         },
     },
     "basedir": {
@@ -147,11 +150,23 @@ COMMANDS_ZH = {
         "desc": "列出已安装的软件包及其版本，排成两竖列。",
         "flags": {
             "--raw": "给脚本用的纯文本：一行一个，不带 🌊，不分列",
+            "--json": "以 JSON 输出：每个包只出现一次，已装版本收进数组",
+        },
+    },
+    "status": {
+        "desc": "读取安装树，报告装了什么、装在哪、多大、何时装的、是你显式装的还是"
+                "被依赖带进来的，以及哪些软件包依赖它。不下载任何东西。",
+        "flags": {
+            "--json": "以 JSON 输出：一个对象，含每个已装软件包的全部字段",
+            "--raw": "一行一个 name@version，与 list --raw 同形",
         },
     },
     "search": {
-        "desc": "在软件包索引（线上）里搜索。",
-        "flags": {},
+        "desc": "在软件包索引（线上）里搜索。--all 不要求关键词，直接列全部。",
+        "flags": {
+            "--all": "列出索引里的全部软件包（不需要关键词）",
+            "--json": "以 JSON 输出：{query, all, packages}",
+        },
     },
     "info": {
         "desc": "显示作者、简介、主页，以及已安装版本与索引里的可用版本。",
@@ -232,6 +247,7 @@ OVERVIEW_DESC = {
         "uninstall": "卸载软件包，一次可卸多个",
         "doctor": "只读体检：检查安装树有没有坏掉的地方",
         "list": "列出已安装的软件包",
+        "status": "详细列出本机安装情况（只读本地）",
         "search": "在软件包索引（线上）里搜索",
         "info": "显示软件包的详细信息",
         "selfupdate": "把 Summerwave 自身更新到最新版本",

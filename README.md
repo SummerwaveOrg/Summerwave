@@ -376,6 +376,7 @@ Commands:
   reinstall   Reinstall the version(s) already installed
   uninstall   Uninstall a package
   list        List installed packages (two columns; --raw for scripts)
+  status      Detail everything installed, local only (--json for GUIs)
   search      Search for a package in the index
   info        Display detailed information about a package
   selfupdate  Update Summerwave itself
@@ -428,6 +429,9 @@ wave upgrade --all, -a             Take every installed package to the latest ve
     -X                             Same as --remove-old-version
     --raw                          Plain output for logs and scripts (install / upgrade /
                                    basedir): no emoji, no colours, ASCII progress bar
+    --json-progress                Print the install as NDJSON events on stdout
+                                   (plan / step / progress / package / done / error);
+                                   human-readable output is suppressed
     --no-link                      Leave the unversioned link alone (install / uninstall;
                                    the old name --unlink works too)
     --all, -a                      Apply to every installed package (upgrade / link / unlink / linkquery)
@@ -452,9 +456,15 @@ wave mirror                        Show the address each source is fetched from
     --show-password                Print passwords instead of six asterisks
     --hide-user                    Mask the user name too
 
+Search the Index:
+wave search <keyword>              Find packages in the index by name
+wave search --all                  List every package in the index
+    --json                         Print {query, all, packages} — for GUIs and scripts
+
 Installed Packages:
 wave list                          Two columns, one 🌊 per line
 wave list --raw                    One name per line, no 🌊 — for scripts
+wave list --json                   One object: each package and all its installed versions
 wave linkquery                     Where every versionless link points (name => version)
 wave linkquery --raw               The same as name@version lines — for scripts
                                    (diff it against `wave list --raw` to find
@@ -464,7 +474,9 @@ Info Output:
 wave info <name>                   Show one package in a human-readable form
     --json / --yaml / --toml       Print the same fields in that format
                                    (name, author, description, homepage, license,
-                                   installed, available, latest)
+                                   installed, available, latest, plus min_os /
+                                   bin_name / url / file / sha256 / deps when
+                                   the index has them)
     --raw                          Print the index record exactly as stored
 
 Updates:

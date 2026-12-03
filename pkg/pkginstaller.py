@@ -40,6 +40,7 @@ import flags as flags_module
 import timeouts
 import silent
 import steplog
+import progressjson
 from suggest import closest_name, name_examples
 
 
@@ -215,9 +216,10 @@ def confirm_min_os(record_text, pkg_name, pkg_version, force=False):
             print(warning)
         return True
 
-    # -s 问不到答复，直接拒绝，不询问。原因由调用点的 steplog.fail 输出：
-    # 纯 -s 时 fd 已指向 /dev/null（一个字节都不出去），-sS 时才留着错误。
-    if silent.is_silent():
+    # -s / --json-progress 问不到答复，直接拒绝，不询问。原因由调用点的
+    # steplog.fail 输出：纯 -s 时 fd 已指向 /dev/null（一个字节都不出去），
+    # -sS 时才留着错误；--json-progress 时同样没有终端可问。
+    if silent.is_silent() or progressjson.enabled():
         return False
 
     print(warning)
@@ -250,8 +252,8 @@ def confirm_skip_ssl(flags):
         tls.revoke()
         return False
 
-    if silent.is_silent():
-        # 静默模式不提问，也**不**改走「按拒绝处理」那条路：
+    if silent.is_silent() or progressjson.enabled():
+        # 静默 / --json-progress 模式不提问，也**不**改走「按拒绝处理」那条路：
         # 用户已经把旗标写出来了，那就是他的意思（与 -X 同一条原则）。
         # 若这里默默拒绝，装失败时会抛一个 SSL 错误，而用户以为自己已经跳过了。
         tls.grant()
@@ -568,6 +570,59 @@ class _RawProgress:
         print(f"{self._label}: {bar} {percent:3d}%")
 
 
+class _JsonProgress:
+    """`--json-progress` 的下载进度：直接改用事件流，没有文本进度条。
+
+    节流是有意的：一个 30 MB 的包会有几百次 chunk 回调，逐个发事件等于用一个
+    高频日志把 GUI 的队列打满。按 1% 或 250 ms 取其一发出，肉眼与进度条同样
+    平滑，而事件量从几百降到个位数。
+
+    总长度未知时不发进度（只发下载开始那一条 step 事件）—— 报字节数没有百分比
+    可算，而 GUI 拿一个没有分母的数字也没法画。
+    """
+
+    STEP_PERCENT = 1
+    MIN_INTERVAL = 0.25
+
+    def __init__(self, label, total, done=0):
+        self._label = label
+        self._total = total
+        self._done = done
+        self._shown = self._percent(done) if total else None
+        self._last_emit = 0.0
+        # 已经报过的百分比。advance() 走到 100 与 finish() 都会想报 100，
+        # 不记着就会发出两条一模一样的进度事件。
+        self._emitted = None
+
+    def _percent(self, done):
+        return min(100, done * 100 // self._total) if self._total else None
+
+    def _emit(self, force=False):
+        now = time.monotonic()
+        percent = self._percent(self._done)
+        if percent is None:
+            return
+        if not force:
+            if self._shown is not None and percent - self._shown < self.STEP_PERCENT:
+                if now - self._last_emit < self.MIN_INTERVAL:
+                    return
+            elif now - self._last_emit < self.MIN_INTERVAL:
+                return
+        if percent == self._emitted:
+            return
+        self._shown = percent
+        self._emitted = percent
+        self._last_emit = now
+        progressjson.progress("download", self._done, self._total)
+
+    def advance(self, size):
+        self._done += size
+        self._emit()
+
+    def finish(self):
+        self._emit(force=True)
+
+
 def download_file(url, temp_path, config, input_string, display_name):
     request_kwargs = {"stream": True}
 
@@ -642,7 +697,17 @@ def download_file(url, temp_path, config, input_string, display_name):
 
             chunks = _iter_chunks(response, limit_bps)
 
-            if silent.is_raw():
+            if progressjson.enabled():
+                # --json-progress：只发事件，不画任何文本进度条。
+                # 起点事件已由 steplog.begin("download") 发过，这里只补进度与终点。
+                bar = _JsonProgress(display_name, total_size, done=existing_size)
+                with open(temp_path, mode) as f:
+                    for chunk in chunks:
+                        f.write(chunk)
+                        bar.advance(len(chunk))
+                bar.finish()
+                progressjson.step("download", status="ok")
+            elif silent.is_raw():
                 # --raw：井号刻度。放在最前面，因为 rich 与「点号」两路都带
                 # 人类阅读的呈现（重绘 / 无进度），都不适合进日志。
                 bar = _RawProgress(display_name, total_size, done=existing_size)
@@ -977,15 +1042,19 @@ def handle_install(input_string):
 
     for index, spec in enumerate(specs, 1):
         silent.say(f"🌊 [{index}/{total}] {spec}")
+        progressjson.package(spec, "start")
         try:
             _install_single(f"wave install {spec} {flags}".strip())
             installed.append(spec)
+            progressjson.package(spec, "ok")
         except SystemExit as exit_error:
             code = exit_error.code
             if code in (None, 0):
                 installed.append(spec)
+                progressjson.package(spec, "ok")
             else:
                 failed.append(spec)
+                progressjson.package(spec, "failed")
 
     silent.say(f"🌊 Installed {len(installed)} of {total} package(s)")
     for spec in installed:
@@ -1346,6 +1415,10 @@ def _install_single_locked(input_string):
             "install": install_mode,
         },
     )
+
+    # 14. --json-progress 的收尾事件：收据写完才算「这个包真的装好了」，
+    #     所以它放在最后，而不是紧跟着链接那一行。
+    progressjson.done(ParsePkgName, ParsePkgVersion, bin_name=bin_name, linked=linked)
 
 
 if __name__ == "__main__":
