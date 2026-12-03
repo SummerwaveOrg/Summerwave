@@ -219,6 +219,32 @@ check "zip 里的 0555 还原成可执行" \
 check "普通文件保持不可执行" \
     "$([[ -x "$ZIP/out/README" ]] && echo yes || echo no)" "no"
 
+# ---- 构建机绝对路径展开出来的死树要被剪掉（cmake 4.5.1 的形状） ----
+#
+# rattler-build 打的某个包里，share/doc 的符号链接被展成了真实文件，路径是构建机
+# 绝对路径去掉前导 `/`：Users/runner/miniforge3/conda-bld/.../host_env_placehold_.../
+# 解开就是一棵和包内容无关的死树。
+DEAD="$WORK/dead"; mkdir -p "$DEAD/bin" \
+    "$DEAD/Users/runner/miniforge3/conda-bld/bld/x/host_env_placehold_x/share/doc"
+printf '#!/bin/sh\n' > "$DEAD/bin/tool"
+printf 'notice\n' > "$DEAD/Users/runner/miniforge3/conda-bld/bld/x/host_env_placehold_x/share/doc/NOTICE"
+# 真的叫 Users 的目录不该动：下面没有 conda 痕迹就不算死树
+mkdir -p "$DEAD/home/user/notes"; printf 'mine\n' > "$DEAD/home/user/notes/a.txt"
+"$PYTHON" - "$SCRIPT_DIR" "$DEAD" <<'PYEOF' >/dev/null 2>&1
+import sys, importlib.util, pathlib
+script_dir, target = sys.argv[1], pathlib.Path(sys.argv[2])
+spec = importlib.util.spec_from_file_location("pb", f"{script_dir}/prepare_bottle.py")
+pb = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(pb)
+print(pb.prune_build_path_trees(target))
+PYEOF
+check "构建机路径死树被删掉" \
+    "$([[ -d "$DEAD/Users" ]] && echo yes || echo no)" "no"
+check "没有 conda 痕迹的同名目录不动" \
+    "$([[ -f "$DEAD/home/user/notes/a.txt" ]] && echo yes || echo no)" "yes"
+check "正常的 bin/ 不动" \
+    "$([[ -f "$DEAD/bin/tool" ]] && echo yes || echo no)" "yes"
+
 echo ""
 echo "=========================================="
 echo "🌊 Passed: $PASSED"

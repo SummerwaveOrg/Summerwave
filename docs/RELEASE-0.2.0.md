@@ -52,7 +52,7 @@ wave mirror set api https://mirror.example.cn/Summerwave/sealane/HEAD
 
 ```bash
 curl -fsSL https://github.com/SummerwaveOrg/Summerwave/releases/latest/download/install.sh \
-  -o install.sh && bash install.sh
+  -o install.sh && /bin/bash install.sh
 ```
 
 装好的 0.1.x 也可以直接 `wave selfupdate`。

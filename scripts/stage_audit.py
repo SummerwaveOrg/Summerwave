@@ -64,14 +64,20 @@ BUILD_PATH_NEEDLES = (
 FATAL_NEEDLES = (b"_h_env_placehold",)
 
 # `--version` 跑出来这些说明动态链接失败 —— 这才是「装完坏了」的直接证据
+# dyld / AMFI 失败的特征串。**必须写得足够长**：这些是拿整段输出做子串匹配，
+# 短词会命中正常文本 —— `code signature` 就命中了 ICU 的 genbrk 帮助里的
+# "Uni**code signature** byte sequence"，于是一个跑得好好的工具被判成
+# 「起不来」，整个 cmake 打不出来（2026-12-03）。
+# 同理不要用裸 `dyld: `：macOS 12 起格式变成 `dyld[1234]: Library not loaded: …`，
+# 前缀变了，短语没变。
 DYLD_FAILURES = (
     "Library not loaded",
     "Symbol not found",
-    "bad CPU type",
+    "bad CPU type in executable",
     "Killed: 9",
-    "code signature",
-    "dyld: ",
-    "Abort trap",
+    "code signature invalid",
+    "invalid code signature",
+    "Abort trap: 6",
 )
 
 # 重打包标记：内容就是一行 `@loader_path`，13 字节。repack() 必须把它排除掉

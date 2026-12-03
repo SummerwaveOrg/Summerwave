@@ -700,6 +700,26 @@ def graft_payload(target, version, spec, work, source_rel="site-packages"):
         print(f"🌊 graft: bin/{{pip,pip3,pip3.{short}}} → python3 -m pip (+ relink on install)")
 
 
+# 构建机路径留下的目录名。只当它们**下面确实有 conda 的构建痕迹**时才删，
+# 单看名字会误伤（`home/` 可能真的是某个包的内容）。
+BUILD_PATH_HEADS = ("Users", "home", "workspace", "private", "var", "tmp", "opt")
+BUILD_PATH_MARKERS = ("conda-bld", "_placehold", "miniforge", "miniconda", "anaconda3")
+
+
+def prune_build_path_trees(target):
+    """删掉 target 下由构建机绝对路径展开出来的死树，返回删掉的顶层条目数。"""
+    removed = 0
+    for head in target.iterdir():
+        if not head.is_dir() or head.name not in BUILD_PATH_HEADS:
+            continue
+        names = [part.name for part in head.rglob("*") if part.is_dir()]
+        if not any(marker in name for name in names for marker in BUILD_PATH_MARKERS):
+            continue
+        shutil.rmtree(head, ignore_errors=True)
+        removed += 1
+    return removed
+
+
 def prepare(infosource, kind, name, version, arch, out_dir, keep, prune=(), ca_bundle=False,
             source="auto", cache=None, smoke=True, audit=True, os_name=None, graft=None):
     work = Path(tempfile.mkdtemp(prefix=f"prepare-{name}-"))
@@ -749,6 +769,17 @@ def prepare(infosource, kind, name, version, arch, out_dir, keep, prune=(), ca_b
         # `_tkinter` 要整棵 Tcl/Tk，`_zstd` 要 libzstd，都有十几 MB 而且大多数
         # 用户永远用不到）。**必须在重定位之前删**：留着它，relocate 会因为
         # `@rpath/libtk8.6.dylib` 在树里找不到而拒绝打包。
+        # 剪掉「构建机绝对路径」形态的死树。
+        #
+        # 有些 conda 包（cmake 4.5.1 就是这样）把 share/doc 之类的符号链接**展开成
+        # 真实文件**打进了归档，路径是构建机的绝对路径去掉前导 `/`：
+        #     Users/runner/miniforge3/conda-bld/bld/rattler-build_.../host_env_placehold_.../
+        # 解开之后就是一棵和包内容无关的 `Users/…` 死树 —— 白占体积，而且把
+        # 「产物里不许出现构建机路径」这条规矩从内容层面挪到了路径层面。
+        removed = prune_build_path_trees(target)
+        if removed:
+            print(f"🌊 pruned {removed} top-level build-machine path tree(s)")
+
         if prune:
             removed = 0
             for pattern in prune:
@@ -776,7 +807,11 @@ def prepare(infosource, kind, name, version, arch, out_dir, keep, prune=(), ca_b
         # 任何 TLS 校验都会 `unable to get local issuer certificate`。
         # 这一步把依赖里的证书包搬进目标树，让「一棵树自洽」这条规矩成立。
         if ca_bundle:
+            # 两个位置都收：多数 build 是 `ssl/cacert.pem`，而 osx 上有一部分
+            # ca-certificates 的 build 把它放进 `Library/ssl/`（conda 的 osx 布局）。
+            # 只认一种的表现是 cmake 打不出来 —— 它走 openssl，必须有证书。
             bundles = sorted((stage / "Shore").glob("ca-certificates/*/ssl/cacert.pem"))
+            bundles += sorted((stage / "Shore").glob("ca-certificates/*/Library/ssl/cacert.pem"))
             if not bundles:
                 sys.exit("🌊 Error: --ca-bundle found no staged ca-certificates/…/ssl/cacert.pem")
             content = bundles[-1].read_bytes()

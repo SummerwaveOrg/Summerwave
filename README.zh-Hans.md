@@ -567,6 +567,7 @@ choma            by opa334
 circleci         by CircleCI
 cloc             by Al Danial
 cloudflared      by cloudflare
+cmake            by Kitware, Inc.
 columbula        by Sha0huaZhang
 cosign           by Sigstore
 delta            by dandavison
