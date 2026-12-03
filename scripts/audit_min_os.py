@@ -411,6 +411,8 @@ def main():
                     continue
                 if current and version_tuple(current) >= version_tuple(minos):
                     continue        # 声明已经够了，不用动
+                if not newer_than(minos, floor):
+                    continue        # 我们的地板上本来就能跑，补了只是噪音
                 lines.append("\t".join((package, version, os_name, minos, current or "-")))
             Path(args.suggest).write_text("\n".join(lines) + "\n", encoding="utf-8")
             print(f"   suggested {len(lines)} record(s) → {args.suggest}")
