@@ -48,6 +48,7 @@ COMMANDS_ZH = {
             "--no-link": "不动此软件包不带版本号的软链接（旧写法 --unlink 仍然可用）",
             "-F, --force": "当前 macOS 版本低于软件包声明要求时仍继续安装",
             "--raw": "给日志和脚本用的输出：不带 🌊、不带颜色、进度条用井号刻度",
+            "--json-progress": "把安装过程写成 NDJSON 事件（plan / step / progress / done / error）",
             "-v, --verbose": "详细模式",
         },
     },
@@ -66,6 +67,7 @@ COMMANDS_ZH = {
             "--content-time <string>": "接收数据的最大时长",
             "-F, --force": "当前 macOS 版本低于软件包声明要求时仍继续安装",
             "--raw": "给日志和脚本用的输出：不带 🌊、不带颜色、进度条用井号刻度",
+            "--json-progress": "把安装过程写成 NDJSON 事件（plan / step / progress / done / error）",
             "-v, --verbose": "详细模式",
         },
     },
@@ -85,6 +87,7 @@ COMMANDS_ZH = {
             "--no-link": "不动此软件包不带版本号的软链接（旧写法 --unlink 仍然可用）",
             "-F, --force": "当前 macOS 版本低于软件包声明要求时仍继续安装",
             "--raw": "给日志和脚本用的输出：不带 🌊、不带颜色、进度条用井号刻度",
+            "--json-progress": "把安装过程写成 NDJSON 事件（plan / step / progress / done / error）",
         },
     },
     "basedir": {

@@ -59,6 +59,10 @@ SILENT_COMMANDS = {"install", "reinstall", "upgrade", "uninstall",
 # （它的旗标里本来就写着 --raw，此前却会被这里挡下 —— 说明与实际不一致。）
 RAW_COMMANDS = {"install", "reinstall", "upgrade"}
 
+# `--json-progress`：把过程写成 NDJSON 事件流（见 cli/progressjson.py）。
+# 与 --raw 同一组命令 —— 它们才是「有过程可报告」的。
+JSON_PROGRESS_COMMANDS = RAW_COMMANDS
+
 # 这几个命令自己也接受 --raw，但含义不是「机器可读的安装日志」：info 是「按存储
 # 原样打印」，mirror 与 basedir 是「只打值」，list 是「一行一个名字、不分列」。
 # 它们的解析在各自模块里，这里碰都不碰。
@@ -105,7 +109,7 @@ def strip(words):
 
 
 def apply(words, command):
-    """剥掉静默/raw 旗标、把结论落到下面的运行期开关，返回剩下该交给 handler 的 words。
+    """剥掉静默/raw/json-progress 旗标、把结论落到下面的运行期开关，返回剩下该交给 handler 的 words。
 
     位置必须在分发之前，而且必须**从 argv 里拿掉**这些旗标：各 handler 的旗标
     白名单里没有它们（按命令各自校验，加进去要改十几处），留着的话
@@ -113,7 +117,19 @@ def apply(words, command):
 
     静默优先于啰嗦：同时给了 -v，-v 会被各模块的 verbose 判定挡掉。
     静默也优先于 --raw：什么都不打的时候，怎么打已经无所谓了。
+    `--json-progress` 最先处理：它把 fd 1 整体接管，后面两种呈现都不再有观众。
     """
+    if "--json-progress" in words:
+        if command in JSON_PROGRESS_COMMANDS:
+            words = [word for word in words if word != "--json-progress"]
+            import progressjson
+            progressjson.enable()
+        else:
+            misplaced("--json-progress",
+                      flags.describe("--json-progress")
+                      or "--json-progress is not available here")
+            sys.exit(1)
+
     raw = False
     if "--raw" in words:
         if command in RAW_COMMANDS:

@@ -16,6 +16,7 @@ import sys
 from configpaths import require_safe_token
 import flags
 import silent
+import progressjson
 
 
 RED_BOLD = '\033[1;31m'
@@ -80,9 +81,9 @@ def split_input(input_string):
 
 def ask_yes_no(prompt):
     """问一次 Y/n。返回 True / False；读到 EOF（非交互）时返回 None。"""
-    # 静默模式不读 stdin：提示语已被压掉，再 input() 就是卡死。
+    # 静默 / --json-progress 模式不读 stdin：提示语已被压掉，再 input() 就是卡死。
     # 返回 None 让调用方走「非交互」分支 —— 那条分支本来就保留旧版本。
-    if silent.is_silent():
+    if silent.is_silent() or progressjson.enabled():
         return None
     while True:
         try:
@@ -126,10 +127,10 @@ def remove_old_versions(bin_name, keep_version, assume_yes=False):
 
     # 走到这里说明旧版本不止一个，正常要问「全删还是挑几个」。
     #
-    # 静默模式下不给 -X 就不会走到这个函数（调用点有 remove_old 判断），
-    # 所以「静默且到了这里」等价于用户显式写了 -X。既然意图已经明确，
+    # 静默 / --json-progress 模式下不给 -X 就不会走到这个函数（调用点有 remove_old
+    # 判断），所以「到了这里」等价于用户显式写了 -X。既然意图已经明确，
     # 就直接全删 —— 不该因为「问不了」而什么都不做，那是把用户的显式要求丢掉。
-    if silent.is_silent():
+    if silent.is_silent() or progressjson.enabled():
         silent.say(f"🌊 Removing {len(old)} old versions of {bin_name}...")
         uninstall_versions(bin_name, old)
         return
@@ -202,11 +203,15 @@ def upgrade_everything(words, remove_old):
                 continue
         after = set(find_installed_versions(bin_name))
         (upgraded if after - before else unchanged).append(package_name)
+        progressjson.package(package_name, "ok" if after - before else "unchanged")
 
     if len(targets) > 1:
         silent.say(f"🌊 {len(upgraded)} upgraded, {len(unchanged)} already at the latest, "
                   f"{len(failed)} failed.")
+        progressjson.event("summary", upgraded=upgraded, unchanged=unchanged, failed=failed)
     if failed:
+        progressjson.error(f"could not upgrade {', '.join(failed)}",
+                           hint="the other packages were handled; fix the cause and run it again")
         print(f"{RED_BOLD}🌊 Error: could not upgrade {', '.join(failed)}.{RESET}")
         print(f"{YELLOW}🌊 The other packages were handled; fix the cause and run it again.{RESET}")
         sys.exit(1)
@@ -296,13 +301,19 @@ def _handle_upgrade_locked(input_string, assume_yes=False):
         print(f"{YELLOW}🌊 Warning: {bin_name}@{installed[0]} is newer than {latest}, "
               f"the latest version in the index.{RESET}")
         print(f"{YELLOW}🌊 Leaving it in place; nothing was downloaded.{RESET}")
+        progressjson.event("status", package=bin_name, version=installed[0],
+                           state="local-is-newer")
     elif latest in installed:
         keep = latest
         silent.say(f"{GREEN}🌊 {bin_name} is already at the latest version ({latest}).{RESET}")
+        # --json-progress：没有下载时也要有结论，否则 GUI 收到的是空流
+        progressjson.event("status", package=bin_name, version=latest, state="up-to-date")
     else:
         keep = latest
         if installed:
             silent.say(f"🌊 Upgrading {bin_name}: {installed[0]} -> {latest}")
+            progressjson.event("status", package=bin_name, version=latest,
+                               state="upgrading", from_version=installed[0])
         else:
             silent.say(f"🌊 {bin_name} is not installed; installing {latest}.")
         # 整个安装流水线（含依赖、路径重写、建链接）都复用 install，

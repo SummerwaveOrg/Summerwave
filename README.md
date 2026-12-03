@@ -428,6 +428,9 @@ wave upgrade --all, -a             Take every installed package to the latest ve
     -X                             Same as --remove-old-version
     --raw                          Plain output for logs and scripts (install / upgrade /
                                    basedir): no emoji, no colours, ASCII progress bar
+    --json-progress                Print the install as NDJSON events on stdout
+                                   (plan / step / progress / package / done / error);
+                                   human-readable output is suppressed
     --no-link                      Leave the unversioned link alone (install / uninstall;
                                    the old name --unlink works too)
     --all, -a                      Apply to every installed package (upgrade / link / unlink / linkquery)

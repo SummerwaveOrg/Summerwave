@@ -79,6 +79,7 @@ COMMANDS = (
                           "still works)"),
             ("-F, --force", "Install anyway when the running macOS is older than the package declares"),
             ("--raw", "Plain output for logs and scripts: no emoji, no colours, ASCII progress bar"),
+            ("--json-progress", "Print the install as NDJSON events on stdout: plan / step / progress / done / error"),
             ("-v, --verbose", "Verbose mode"),
         ],
         examples=[
@@ -111,6 +112,7 @@ COMMANDS = (
             ("--content-time <string>", "Maximum time to receive data"),
             ("-F, --force", "Install anyway when the running macOS is older than the package declares"),
             ("--raw", "Plain output for logs and scripts: no emoji, no colours, ASCII progress bar"),
+            ("--json-progress", "Print the install as NDJSON events on stdout: plan / step / progress / done / error"),
             ("-v, --verbose", "Verbose mode"),
         ],
         examples=[
@@ -145,6 +147,7 @@ COMMANDS = (
                           "still works)"),
             ("-F, --force", "Install anyway when the running macOS is older than the package declares"),
             ("--raw", "Plain output for logs and scripts: no emoji, no colours, ASCII progress bar"),
+            ("--json-progress", "Print the install as NDJSON events on stdout: plan / step / progress / done / error"),
         ],
         examples=[
             "wave reinstall jq",

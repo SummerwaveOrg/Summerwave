@@ -67,11 +67,11 @@ silent = {"-s", "--silent", "-S", "--show-error"}
 # 由 cli/silent.py 接管）；info / mirror 上另有含义（原样打印 / 只打值），
 # 各自由自己的模块解析。同一个名字出现在两组里不是笔误，是同一个旗标在不同命令
 # 下做不同的事 —— 就像 -a 在 upgrade 与 link 上都是「所有」。
-install = {"-F", "--force", "--raw"} | set(NO_LINK) | silent
+install = {"-F", "--force", "--raw", "--json-progress"} | set(NO_LINK) | silent
 # -a/--all：这个包的全部版本。与显式版本互斥，uninstaller 里会拒绝混用。
 uninstall = set(NO_LINK) | {"-a", "--all", "-F", "--force"} | silent
 upgrade = {"-X", "--remove-old-version", "--remove-old-versions", "--rov",
-           "-a", "--all", "-F", "--force", "--raw"} | silent
+           "-a", "--all", "-F", "--force", "--raw", "--json-progress"} | silent
 link = {"-a", "--all"} | silent
 unlink = {"-a", "--all"} | silent
 # relink 没有自己的旗标：它只补缺，不重指、不删。
@@ -101,7 +101,7 @@ search = {"--all", "--json"}
 doctor = {"--raw", "--list-checks"}
 manual = {"--color"}
 # reinstall 复用 install 的白名单（它最后就是调 install），只多一个 -a/--all
-reinstall = {"-a", "--all", "-F", "--force", "--raw"} | set(NO_LINK) | silent
+reinstall = {"-a", "--all", "-F", "--force", "--raw", "--json-progress"} | set(NO_LINK) | silent
 
 COMMAND_FLAGS = {
     "install": install,
