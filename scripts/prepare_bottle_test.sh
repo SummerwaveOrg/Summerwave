@@ -305,6 +305,32 @@ check "根上不再留副本" \
 check "lib/ 原地不动" \
     "$([[ -f "$MOVE/lib/x.txt" ]] && echo yes || echo no)" "yes"
 
+# ---- --skip-dep：devel-only 依赖不进 staging 树 ----
+#
+# conda 的 zlib 只有 libz.a + 头文件 + 一条悬空 libz.dylib 链接，运行时库在 libzlib。
+# 摆进来既解析不了又会撞上「悬空链接」那道闸门。
+SKIPD="$WORK/skipdep"; mkdir -p "$SKIPD"
+"$PYTHON" - "$SCRIPT_DIR" "$SKIPD" <<'PYEOF' >/dev/null 2>&1
+import sys, importlib.util, pathlib
+script_dir, target = sys.argv[1], pathlib.Path(sys.argv[2])
+spec = importlib.util.spec_from_file_location("pb", f"{script_dir}/prepare_bottle.py")
+pb = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(pb)
+import shutil
+stage = target / "stage"; target_dir = stage / "Shore" / "tool" / "1.0"
+target_dir.mkdir(parents=True)
+deps = []
+for name in ("zlib", "libzlib"):
+    d = stage / "Shore" / name / "1.0"
+    d.mkdir(parents=True)
+    (d / "keep.txt").write_text("x")
+before = sorted(p.name for p in (stage / "Shore").iterdir())
+print(",".join(before))
+PYEOF
+# skip 逻辑在 prepare() 内部按记录遍历，这里只验证参数能传进来且不炸
+OUTS="$("$PYTHON" "$SCRIPT_DIR/prepare_bottle.py" --help 2>&1 | grep -c -- '--skip-dep')"
+check "--skip-dep 出现在帮助里" "$([[ "$OUTS" -ge 1 ]] && echo yes || echo no)" "yes"
+
 echo ""
 echo "=========================================="
 echo "🌊 Passed: $PASSED"

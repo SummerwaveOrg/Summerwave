@@ -294,6 +294,44 @@ def resolve(name, arch, version=""):
     return order
 
 
+def collapse_versions(order):
+    """同一个包在闭包里出现多个版本时只留最高的那个，并把引用改过去。
+
+    为什么必须做：stage 里同时摆 `Shore/libzlib/1.2.13/lib/libz.1.dylib` 与
+    `Shore/libzlib/1.3.2/lib/libz.1.dylib` 时，重定位看到「同名两份」会拒绝出包
+    （gnupg 就这么撞上过）。conda 的 solver 也只装一个版本。
+    """
+    best = {}
+    for name, version, item, _deps in order:
+        if name not in best or _key(version) > _key(best[name][1]):
+            best[name] = (name, version, item, _deps)
+    dropped = [(n, v, best[n][1]) for n, v, _i, _d in order if v != best[n][1]]
+    if dropped:
+        for name, old, new in sorted(set(dropped)):
+            print(f"🌊 note   {name}: {old} → {new}（闭包里只留一个版本）")
+    result = []
+    for name, version, item, deps in order:
+        if version != best[name][1]:
+            continue
+        rebuilt = []
+        for ref in deps:
+            dep_name, _, dep_version = ref.partition("@")
+            rebuilt.append(f"{dep_name}@{best[dep_name][1] if dep_name in best else dep_version}")
+        result.append((name, version, item, rebuilt))
+    return result
+
+
+def _same_version_builds(name, version, arch, skip_basename):
+    document = fetch_package(name)
+    subdir = f"osx-{arch}"
+    found = [f for f in document.get("files", [])
+             if f.get("version") == version
+             and f.get("attrs", {}).get("subdir") == subdir
+             and f.get("basename") != skip_basename]
+    found.sort(key=lambda f: f.get("attrs", {}).get("build_number", 0), reverse=True)
+    return found
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(
         description="Resolve a conda-forge dependency closure into index records.")
@@ -307,7 +345,7 @@ def main(argv=None):
                         help="do not write a record for the root package itself")
     args = parser.parse_args(argv)
 
-    order = resolve(args.name, args.arch, args.version)
+    order = collapse_versions(resolve(args.name, args.arch, args.version))
     if args.dry_run or not args.infosource:
         print(f"🌊 {len(order)} package(s) in the closure (dependencies first):")
         for name, version, item, deps in order:
@@ -332,6 +370,16 @@ def main(argv=None):
             written += 1
             continue
         target, status = download(name, item, cache, args.arch)
+        if target is None and "404" in status:
+            # 镜像常常落后于 conda-forge 的 repodata：最新那个 build 官方有、镜像
+            # 还没有（zlib 1.3.2 的 _4 就是这样）。同版本的旧 build 内容等价，
+            # 换一个能下到的即可。
+            for alternative in _same_version_builds(name, version, args.arch, item["basename"]):
+                target, status = download(name, alternative, cache, args.arch)
+                if target is not None:
+                    print(f"🌊 note   {name}@{version}: 换用 {alternative['basename'].split('/')[-1]}")
+                    item = alternative
+                    break
         if target is None:
             print(f"🌊 FAIL   {name}@{version}: {status}")
             continue

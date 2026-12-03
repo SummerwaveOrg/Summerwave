@@ -621,6 +621,7 @@ gitui            by gitui-org
 glow             by charmbracelet
 golangci-lint    by golangci
 gpatch           by Free Software Foundation
+gpg              by The GnuPG Project
 gping            by orf
 grpcurl          by fullstorydev
 gtar             by Free Software Foundation

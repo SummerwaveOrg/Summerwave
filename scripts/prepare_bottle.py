@@ -847,7 +847,7 @@ def prune_build_path_trees(target):
 
 
 def prepare(infosource, kind, name, version, arch, out_dir, keep, prune=(), ca_bundle=False,
-            wrap_scripts_for=(), bundle_deps=(), move_to_bin_names=(),
+            wrap_scripts_for=(), bundle_deps=(), move_to_bin_names=(), skip_deps=(),
             source="auto", cache=None, smoke=True, audit=True, os_name=None, graft=None):
     work = Path(tempfile.mkdtemp(prefix=f"prepare-{name}-"))
     try:
@@ -887,6 +887,12 @@ def prepare(infosource, kind, name, version, arch, out_dir, keep, prune=(), ca_b
                     "下加一个整树端口（照 zlib/build.sh），再把产物当 prebuilt 回填。")
             for ref in dep_list(fields):
                 dep_name, _, dep_version = ref.partition("@")
+                if dep_name in skip_deps:
+                    # devel-only 依赖（zlib 只有 libz.a + headers + 一条悬空链接）：
+                    # 摆进来既没有运行时库可解析，又会让「悬空链接」那道闸门拒包。
+                    # 真正提供 libz.1.dylib 的是 libzlib，它本来就在闭包里。
+                    print(f"🌊 skip   {dep_name}@{dep_version}（--skip-dep：devel-only）")
+                    continue
                 todo.append(("deps", dep_name, dep_version))
 
         # 2. 重定位整棵 stage，并确认真的位置无关了
@@ -1193,6 +1199,10 @@ def main():
                         help="which subtree of the graft payload to copy "
                              "(empty string = the archive root)")
     parser.add_argument("--graft-dest", default="lib/python{pyver}/site-packages")
+    parser.add_argument("--skip-dep", default="",
+                        help="comma separated dependency names to leave out of the staging "
+                             "tree. Use it for devel-only conda packages (zlib: libz.a plus a "
+                             "dangling libz.dylib); the runtime library comes from libzlib")
     parser.add_argument("--move-to-bin", default="",
                         help="comma separated executables sitting at the version root that "
                              "belong in bin/ (tree packages must ship bin/<name>; zig keeps "
@@ -1234,12 +1244,13 @@ def main():
     wrap_scripts_for = tuple(x.strip() for x in args.wrap_script.split(",") if x.strip())
     bundle_deps = tuple(x.strip() for x in args.bundle_dep.split(",") if x.strip())
     move_names = tuple(x.strip() for x in args.move_to_bin.split(",") if x.strip())
+    skip_deps = tuple(x.strip() for x in args.skip_dep.split(",") if x.strip())
     graft = ((args.graft, args.graft_sha256, args.graft_dest, args.graft_from)
              if args.graft else None)
     prepare(Path(args.infosource), args.kind, args.name, args.version,
             args.arch, Path(args.out), args.keep, prune=prune, ca_bundle=args.ca_bundle,
             wrap_scripts_for=wrap_scripts_for, bundle_deps=bundle_deps,
-            move_to_bin_names=move_names,
+            move_to_bin_names=move_names, skip_deps=skip_deps,
             source=args.source, graft=graft,
             cache=cache, smoke=not args.no_smoke, audit=not args.no_audit, os_name=args.os)
     return 0
