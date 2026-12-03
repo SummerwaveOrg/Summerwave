@@ -298,7 +298,7 @@ def scan_archive(path):
     return found
 
 
-def audit_mirror(root, arch, floor, cache_path, verbose, declared=None):
+def audit_mirror(root, arch, floor, cache_path, verbose, declared=None, observed=None):
     """只查 `*.macos-<arch>.tar.*`。linux 的 ELF 没有 Mach-O 头。"""
     wanted = f".macos-{arch}."
     problems, checked, oldest, seen = [], 0, None, 0
@@ -321,6 +321,7 @@ def audit_mirror(root, arch, floor, cache_path, verbose, declared=None):
                 # `<名>@<版本>.macos-<arch>.tar.bz2` → 包名与版本
                 package, version = split_package_version(name)
                 declared_min = (declared or {}).get(package, {}).get(version)
+                os_name = ("macos" if ".macos-" in name else "linux") + "-" + arch
                 path = os.path.join(dirpath, name)
                 try:
                     digest = hashlib.sha256(Path(path).read_bytes()).hexdigest()
@@ -332,6 +333,14 @@ def audit_mirror(root, arch, floor, cache_path, verbose, declared=None):
                 else:
                     entries = scan_archive(path)
                     cache[key] = entries
+                # 记下这个产物实际要的最高 minos（--suggest 用它回填 min_os）
+                for member, platform, minos in entries:
+                    if minos.startswith("unreadable"):
+                        continue
+                    if observed is not None:
+                        key = (package, version, os_name)
+                        if key not in observed or version_tuple(minos) > version_tuple(observed[key]):
+                            observed[key] = minos
                 for member, platform, minos in entries:
                     if minos.startswith("unreadable"):
                         problems.append((f"{name}/{member}", minos))
@@ -371,6 +380,9 @@ def main():
                              "声明了就以声明为准，没声明才守地板")
     parser.add_argument("--cache", default=None,
                         help="镜像模式的缓存文件（默认 <mirror>/.min-os-cache.json）")
+    parser.add_argument("--suggest", default=None,
+                        help="把「每条记录应该写什么 min_os」写成 TSV"
+                             "（包名, 版本, 平台标签, 需要的 min_os）")
     parser.add_argument("--verbose", action="store_true", help="每个文件都打一行")
     args = parser.parse_args()
 
@@ -388,8 +400,20 @@ def main():
         declared = load_declared(args.infosource) if args.infosource else {}
         if args.infosource and not declared:
             print(f"   ⚠️  {args.infosource} 里没有读到 min_os，全部按地板判")
+        observed = {} if args.suggest else None
         problems, _checked, _oldest = audit_mirror(
-            args.mirror, args.arch, floor, args.cache, args.verbose, declared)
+            args.mirror, args.arch, floor, args.cache, args.verbose, declared, observed)
+        if args.suggest and observed:
+            lines = []
+            for (package, version, os_name), minos in sorted(observed.items()):
+                current = (declared or {}).get(package, {}).get(version)
+                if current == minos:
+                    continue
+                if current and version_tuple(current) >= version_tuple(minos):
+                    continue        # 声明已经够了，不用动
+                lines.append("\t".join((package, version, os_name, minos, current or "-")))
+            Path(args.suggest).write_text("\n".join(lines) + "\n", encoding="utf-8")
+            print(f"   suggested {len(lines)} record(s) → {args.suggest}")
         total_problems += len(problems)
         for path, detail in problems[:40]:
             print(f"   ❌ {path}: {detail}")
