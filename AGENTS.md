@@ -437,17 +437,41 @@ for n in range(4):
 （`phase_flag_matrix`）就是把这几处踩过的假设固化成了常驻断言：以后加命令或加旗标，
 往这两处补一条，不要只靠随机抽样兜底。
 
-## 分支：`1.0` 干活，`main` 是镜像站的工具来源
+## 分支：`0.1` 是已发布线，`1.0` 是开发线，`main` 跟已发布线
+
+| 分支 | 角色 | 谁能动 |
+| --- | --- | --- |
+| `0.1` | **已发布线**（当前 0.1.x）。tag 从这里切；线上出问题只往这里修 | 热修 |
+| `1.0` | **开发线**。本地索引、下一批功能都在这里，允许长时间不发版 | 日常干活 |
+| `main` | **镜像站的工具来源**，内容跟 `0.1` | 只随已发布线走 |
+
+（2026-12-03 切的分线：`0.1` 从当时的 `1.0` 拉出来当已发布线，
+`1.0` 继续做本地索引与后续更新。）
+
+## 镜像站的工具从 `main` 拉，所以 main 不能跑没发布的代码
 
 镜像站的同步工具不是本地副本 —— `mirror-sync.sh` 第 1 步会从远端
 **`Summerwave main`** 拉一份 checkout（`/root/mirror-src/tools`），后面的
 `sync_payloads.py`、`build_versions_index.py`、`audit_min_os.py` 全都从那里跑。
 
-所以：**往 `1.0` 提交完，要快进 `main`**，否则改了的工具永远不上服务器，
-而同步脚本只会「跳过」那一步（它以为工具还没写）：
+所以：**`main` 落后于已发布线时，改了的那几个工具永远不上服务器**，而同步脚本
+只会「跳过」那一步（它以为工具还没写）。
+
+工具改动要区分来源：
+
+- 从 `0.1` 出来的（随版本发布）→ 快进 `main`，一条命令：
 
 ```bash
-git -c http.version=HTTP/1.1 push origin origin/1.0:refs/heads/main
+git -c http.version=HTTP/1.1 push origin origin/0.1:refs/heads/main
+```
+
+- 只在 `1.0` 上、但服务器现在就需要（例如本地索引要的 `build_catalog.py`
+  得先让 `mirror-sync.sh` 生成 `catalog.json`）→ **只挑那几个文件过去**，
+  不要整条线快进，否则服务器会跑未发布的客户端代码：
+
+```bash
+git switch main && git checkout 1.0 -- scripts/build_catalog.py scripts/mirror-sync/mirror-sync.sh
+git commit -m "tools: 在 main 上先落 generate catalog 这一步（0.1 的客户端不读它）"
 ```
 
 这个坑踩过一次真实代价：`audit_min_os.py` 加进 `mirror-sync` 第 7 步之后，
@@ -547,4 +571,6 @@ git push origin 4.1
 
 **发版前第一件事永远是快进 `main`**（`git switch main && git merge --ff-only <版本分支>`）：
 tag 打在版本分支上、别人 clone 到的是 `main`，两者不同提交就等于同一版本有两份代码。
-见 RELEASE-CHECKLIST 第 3.5 步。
+版本分支指的是**已发布线** `0.1`；从 `1.0` 发版时要先把 `1.0` 合进 `0.1`（或让 `0.1`
+直接快进到 `1.0` 的那个发布提交），再快进 `main` —— 顺序反了就会出现
+「`main` 上是未发布的代码」。见 RELEASE-CHECKLIST 第 3.5 步。
