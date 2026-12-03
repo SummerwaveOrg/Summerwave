@@ -584,6 +584,9 @@ mw_say "第 7/7 步 · 部署地板审计（产物能不能在声明的最低 ma
 # 这一步读每个 Mach-O 的 LC_BUILD_VERSION.minos，只要有一条超过地板就算失败 ——
 # 宁可让同步报错（每天 cron 会提醒），也不要让用户装到一个跑不起来的包。
 #
+# 判据（不传 --infosource 时就是「比地板」）：
+#   记录声明了 min_os → 产物不得超过声明（声明诚实就不算问题）
+#   记录没声明        → 产物不得超过地板（超了就是谎报兼容性）
 # 地板与 build/ports/scripts/build-env.sh 是同一组值：arm64 = 15.0、amd64 = 12.0。
 # **在服务器上对本地目录跑**：几千个文件的解压与读取都在本机，不用下载，几十秒。
 if (( DRY_RUN )); then
@@ -600,6 +603,7 @@ else
         AUDIT_CACHE="${AUDIT_CACHE:-/root/mirror-sync/.min-os-cache.json}"
         for arch in arm64 amd64; do
             out=$(python3 "$AUDIT" --mirror "$MIRROR_ROOT" --arch "$arch" \
+                    --infosource "$DEST/sealane/HEAD" \
                     --cache "$AUDIT_CACHE" 2>&1)
             rc=$?
             summary=$(printf '%s\n' "$out" | grep -E 'Mach-O slice' | tail -1)

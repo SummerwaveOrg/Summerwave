@@ -19,8 +19,15 @@
 #   2. 对着一个解开的包目录跑（检查单个产物，开发时最方便）
 #        python3 scripts/audit_min_os.py --tree /tmp/x/Shore/python3/3.15.2
 #
-# 判据：mos 高于地板就是问题。地板按架构取（与 build/ports/scripts/build-env.sh 一致）：
-#   arm64 = 15.0   x86_64 = 12.0
+# 判据（**不是**「minos 高于地板就报错」—— 那会把合法的包也判成坏）：
+#
+#   记录里声明了 `min_os` → 产物 minos 不得超过那个值。声明是给用户的契约：
+#                            `min_os: "26.0"` 的包在 15 上装不上，客户端会提示，
+#                            这是**诚实的**，不算问题。
+#   记录里没声明        → 产物 minos 不得超过地板（arm64 15.0 / amd64 12.0）。
+#                            没声明而实际要 26，就是「谎报兼容性」—— 用户装上才炸。
+#
+# 地板与 build/ports/scripts/build-env.sh 同一组值。
 #
 # 注意：minos ≤ 地板只是**必要条件**。它能证明「没声明要更新的系统」，
 # 但证明不了「在旧系统上真的能跑」—— 那需要真机（或 CI 的固定版本 runner）。
@@ -118,6 +125,37 @@ def minos_of_slice(chunk):
 
 def version_tuple(text):
     return tuple(int(part) for part in text.split(".") if part.isdigit())
+
+
+def load_declared(infosource):
+    """<包名> -> {版本 -> min_os}，从索引记录里读。
+
+    索引是扁平命名空间：<名>/_<名>@<版本>.<os>-<arch>，字段是 `key: "value"` 行。
+    只读 `min_os`，其余字段不关心。
+    """
+    declared = {}
+    root = Path(infosource)
+    if not root.is_dir():
+        return declared
+    for record in root.glob("*/_*@*"):
+        name = record.parent.name
+        stem = record.name[1:]                      # 去掉开头的下划线
+        version = stem.split("@", 1)[1].split(".", 1)[0] if "@" in stem else ""
+        try:
+            text = record.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        for line in text.splitlines():
+            if line.startswith("min_os:"):
+                declared.setdefault(name, {})[version] = line.split('"')[1]
+                break
+    return declared
+
+
+def floor_for(name, version, declared, default_floor):
+    """这个产物该守哪条线：记录声明优先，否则用地板。"""
+    value = declared.get(name, {}).get(version)
+    return (value, "declared") if value else (default_floor, "floor")
 
 
 def newer_than(minos, floor):
@@ -220,7 +258,7 @@ def scan_archive(path):
     return found
 
 
-def audit_mirror(root, arch, floor, cache_path, verbose):
+def audit_mirror(root, arch, floor, cache_path, verbose, declared=None):
     """只查 `*.macos-<arch>.tar.*`。linux 的 ELF 没有 Mach-O 头。"""
     wanted = f".macos-{arch}."
     problems, checked, oldest, seen = [], 0, None, 0
@@ -240,6 +278,10 @@ def audit_mirror(root, arch, floor, cache_path, verbose):
                 if not is_archive(name) or wanted not in name:
                     continue
                 seen += 1
+                # `<名>@<版本>.macos-<arch>.tar.bz2` → 包名与版本
+                package, _, rest = name.partition("@")
+                version = rest.split(".", 1)[0]
+                limit, limit_from = floor_for(package, version, declared or {}, floor)
                 path = os.path.join(dirpath, name)
                 try:
                     digest = hashlib.sha256(Path(path).read_bytes()).hexdigest()
@@ -260,10 +302,13 @@ def audit_mirror(root, arch, floor, cache_path, verbose):
                         oldest = minos
                     if platform not in (PLATFORM_MACOS,):
                         problems.append((f"{name}/{member}", f"built for another platform ({platform})"))
-                    elif newer_than(minos, floor):
-                        problems.append((f"{name}/{member}", f"minos {minos} > floor {floor}"))
+                    elif newer_than(minos, limit):
+                        problems.append((f"{name}/{member}",
+                                         f"minos {minos} > {limit_from} {limit}"
+                                         + ("" if limit_from == "declared"
+                                            else "（记录没有 min_os，等于谎报兼容性）")))
                     elif verbose:
-                        print(f"   ok  {minos}  {name}/{member}")
+                        print(f"   ok  {minos}/{limit_from} {limit}  {name}/{member}")
 
     if cache_path:
         try:
@@ -283,6 +328,9 @@ def main():
     parser.add_argument("--arch", default="arm64", choices=("arm64", "amd64"))
     parser.add_argument("--floor", default=None,
                         help="覆盖地板（默认 arm64=15.0 / amd64=12.0，与 build-env.sh 一致）")
+    parser.add_argument("--infosource", default=None,
+                        help="索引检出（用它读每条记录的 min_os）："
+                             "声明了就以声明为准，没声明才守地板")
     parser.add_argument("--cache", default=None,
                         help="镜像模式的缓存文件（默认 <mirror>/.min-os-cache.json）")
     parser.add_argument("--verbose", action="store_true", help="每个文件都打一行")
@@ -299,8 +347,11 @@ def main():
     total_problems = 0
     if args.mirror:
         print(f"🌊 scanning archives under {args.mirror} (macos-{args.arch} only)")
+        declared = load_declared(args.infosource) if args.infosource else {}
+        if args.infosource and not declared:
+            print(f"   ⚠️  {args.infosource} 里没有读到 min_os，全部按地板判")
         problems, _checked, _oldest = audit_mirror(
-            args.mirror, args.arch, floor, args.cache, args.verbose)
+            args.mirror, args.arch, floor, args.cache, args.verbose, declared)
         total_problems += len(problems)
         for path, detail in problems[:40]:
             print(f"   ❌ {path}: {detail}")
@@ -320,9 +371,10 @@ def main():
             print(f"   … 另有 {len(problems) - 40} 条")
 
     if total_problems:
-        print(f"\n🌊 {total_problems} problem(s). 这些产物在 macOS {floor} 上会拒跑。")
-        print("   修法：重打时显式给部署目标（见 build/ports/scripts/build-env.sh），"
-              "或者在索引里用 min_os 声明真实要求。")
+        print(f"\n🌊 {total_problems} problem(s)。两类都要修，但修法不同：")
+        print("   · 「记录没有 min_os」→ 产物实际要更高系统，等于谎报兼容性；"
+              "要么重打时压低部署目标，要么在记录里补 min_os。")
+        print("   · 「> declared」→ 记录说的和产物不符，改记录或重打。")
         return 1
     print(f"\n🌊 全部通过：没有产物的 minos 超过 macOS {floor}。")
     print("   注意这只是**必要条件** —— 真能不能跑要在那台系统上实跑一次。")
