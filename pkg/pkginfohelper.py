@@ -7,7 +7,6 @@ import json
 import os
 import sys
 import platform
-import re
 
 # -------------------- 颜色定义 --------------------
 
@@ -21,6 +20,7 @@ RESET = '\033[0m'
 from configpaths import bin_dir, load_base_dir, payload_root, require_safe_token
 import common
 import domains
+import indexrecord
 import platforminfo
 import flags
 import steplog
@@ -107,33 +107,9 @@ def fetch_remote_versions(pkg_name, arch, budget=None):
 
 
 def parse_record_fields(text):
-
-    # 把索引记录里客户端认识的标量与列表解析成字典。
-    #
-    # @common 与版本记录是同一种格式（`key: "value"`；deps 是一段缩进的引号串），
-    # 所以一个解析器两处共用。只挑 info / 图形界面要展示的字段，其余原文由
-    # --raw 原样保留 —— 「索引里到底写了什么」仍然有地方可查。
-
-    fields = {}
-    for key in ("des", "hom", "lic", "aut", "bin_name",
-                "sha256", "file", "url", "min_os", "relocated", "install"):
-        match = re.search(rf'^{key}:\s*"([^"]*)"', text, re.M)
-        if match:
-            fields[key] = match.group(1)
-
-    # deps 的写法：第一项跟在 deps: 后面，其余各行缩进后各一个引号串。
-    # 遇到第一条不是引号串的非空行就停 —— 那是下一个字段（relocated/install…）。
-    match = re.search(r'^deps:\s*"([^"]*)"', text, re.M)
-    if match:
-        deps = [match.group(1)] if match.group(1) else []
-        for line in text[match.end():].splitlines():
-            stripped = line.strip()
-            if len(stripped) >= 2 and stripped.startswith('"') and stripped.endswith('"'):
-                deps.append(stripped[1:-1])
-            elif stripped:
-                break
-        fields["deps"] = deps
-    return fields
+    # 解析只有一份实现（lib/indexrecord.py）：客户端读单条记录，生成端
+    # （scripts/build_catalog.py）把整棵树投影成 catalog.json，两边共用。
+    return indexrecord.parse_fields(text)
 
 
 def fetch_remote_info(pkg_name, arch, budget=None):
