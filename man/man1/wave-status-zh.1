@@ -1,0 +1,25 @@
+.TH WAVE-STATUS-ZH 1 "" "Summerwave" "Summerwave Manual"
+
+.SH 名称
+wave-status-zh \- 读取安装树，报告装了什么、装在哪、多大、何时装的、是你显式装的还是被依赖带进来的，以及哪些软件包依赖它。不下载任何东西。
+.SH 用法
+.B wave status [\-\-json|\-\-raw]
+.SH 说明
+读取安装树，报告装了什么、装在哪、多大、何时装的、是你显式装的还是被依赖
+带进来的，以及哪些软件包依赖它。不下载任何东西。
+.SH 选项
+.TP
+.B \-\-json
+以 JSON 输出：一个对象，含每个已装软件包的全部字段
+.TP
+.B \-\-raw
+一行一个 name@version，与 list --raw 同形
+
+.SH 示例
+.nf
+wave status
+wave status --json
+wave status --raw
+.fi
+.SH 另见
+wave-zh(1)

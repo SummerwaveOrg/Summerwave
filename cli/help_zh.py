@@ -48,7 +48,9 @@ COMMANDS_ZH = {
             "--no-link": "不动此软件包不带版本号的软链接（旧写法 --unlink 仍然可用）",
             "-F, --force": "当前 macOS 版本低于软件包声明要求时仍继续安装",
             "--raw": "给日志和脚本用的输出：不带 🌊、不带颜色、进度条用井号刻度",
+            "--json-progress": "把安装过程写成 NDJSON 事件（plan / step / progress / done / error）",
             "-v, --verbose": "详细模式",
+            "-y, --yes": "所有询问都按「同意」处理：低于声明版本照装、跳过 --skip-ssl 的提醒、删掉旧版本",
         },
     },
     "upgrade": {
@@ -66,7 +68,9 @@ COMMANDS_ZH = {
             "--content-time <string>": "接收数据的最大时长",
             "-F, --force": "当前 macOS 版本低于软件包声明要求时仍继续安装",
             "--raw": "给日志和脚本用的输出：不带 🌊、不带颜色、进度条用井号刻度",
+            "--json-progress": "把安装过程写成 NDJSON 事件（plan / step / progress / done / error）",
             "-v, --verbose": "详细模式",
+            "-y, --yes": "所有询问都按「同意」处理：低于声明版本照装、跳过 --skip-ssl 的提醒、删掉旧版本",
         },
     },
     "reinstall": {
@@ -85,6 +89,8 @@ COMMANDS_ZH = {
             "--no-link": "不动此软件包不带版本号的软链接（旧写法 --unlink 仍然可用）",
             "-F, --force": "当前 macOS 版本低于软件包声明要求时仍继续安装",
             "--raw": "给日志和脚本用的输出：不带 🌊、不带颜色、进度条用井号刻度",
+            "--json-progress": "把安装过程写成 NDJSON 事件（plan / step / progress / done / error）",
+            "-y, --yes": "所有询问都按「同意」处理：低于声明版本照装、跳过 --skip-ssl 的提醒、删掉旧版本",
         },
     },
     "basedir": {
@@ -102,7 +108,11 @@ COMMANDS_ZH = {
         "flags": {},
     },
     "mirror": {
-        "desc": "显示每一类数据实际获取地址，包括仍在使用内置默认值的项。",
+        "desc": "显示每一类数据实际获取地址，包括仍在使用内置默认值的项。"
+                "`set` 与 `unset` 把这些设置写进用户级文件，每条 wave 命令都会读它"
+                "（macOS：`~/Library/Application Support/Summerwave/env.sh`，Linux："
+                "`~/.config/summerwave/env.sh`）—— 从 Finder 启动的图形界面因此也拿得到"
+                "镜像地址，不必先去改 shell 配置。真正的环境变量仍然优先于这个文件。",
         "flags": {
             "--json": "以 JSON 格式输出配置",
             "--yaml": "以 YAML 格式输出配置",
@@ -114,10 +124,51 @@ COMMANDS_ZH = {
             "--hide-user": "隐藏用户名",
         },
     },
+    "catalog": {
+        "desc": "把索引整份列出来：包名、本机能装的版本、一句话描述。"
+                "底层是一份本地快照（整个索引的一个文件），`wave info` / `search` / "
+                "`latest` 也用它，六小时后才回去问一次服务器有没有变。"
+                "`--json` 是图形界面的浏览页要的形状，`--refresh` 强制重新下一份。",
+        "flags": {
+            "--json": "给机器读的输出（每个包一个对象）",
+            "--refresh": "就算本地快照还新鲜，也重新下载一份",
+            "--max-time <string>": "单次请求最大时长（40s、1min、1min20s、2h；不输入单位默认 s）",
+            "--connect-timeout <string>": "握手最大时长",
+            "--content-time <string>": "接收数据的最大时长",
+            "-v, --verbose": "详细模式",
+        },
+    },
+    "index": {
+        "desc": "查看、刷新或清空本地那几份索引快照。`wave catalog` 与 `wave info` 之所以"
+                "快，靠的就是它。status 说它在哪、多大岁数、收了多少个包；refresh 重新"
+                "下一次；clear 删掉，下一条命令会自己取新的。",
+        "flags": {
+            "--json": "给机器读的输出",
+            "--max-time <string>": "单次请求最大时长（40s、1min、1min20s、2h；不输入单位默认 s）",
+            "--connect-timeout <string>": "握手最大时长",
+            "--content-time <string>": "接收数据的最大时长",
+            "-v, --verbose": "详细模式",
+        },
+    },
     "latest": {
         "desc": "将本机已装的版本与索引里的最新版本比较，不下载。",
         "flags": {
             "-a, --all": "检查每个已装软件包",
+            "--json": "给机器读的输出（每个包一个对象）",
+            "--max-time <string>": "单次请求最大时长（40s、1min、1min20s、2h；不输入单位默认 s）",
+            "--connect-timeout <string>": "握手最大时长",
+            "--content-time <string>": "接收数据的最大时长",
+            "-v, --verbose": "详细模式",
+        },
+    },
+    "outdated": {
+        "desc": "与 `wave latest --all` 同一次查询，但只报真的能更新的那些。不下载任何东西。"
+                "`--json` 每个包一个对象，字段 name / installed / latest / status；status 取值："
+                "update-available、up-to-date、local-is-newer、not-installed、not-in-index、"
+                "no-version-list、index-unreadable。`--all` 连已最新的也列出来。",
+        "flags": {
+            "--json": "给机器读的输出（对象数组）",
+            "--all": "连已经是最新的包也列出来",
             "--max-time <string>": "单次请求最大时长（40s、1min、1min20s、2h；不输入单位默认 s）",
             "--connect-timeout <string>": "握手最大时长",
             "--content-time <string>": "接收数据的最大时长",
@@ -147,11 +198,23 @@ COMMANDS_ZH = {
         "desc": "列出已安装的软件包及其版本，排成两竖列。",
         "flags": {
             "--raw": "给脚本用的纯文本：一行一个，不带 🌊，不分列",
+            "--json": "以 JSON 输出：每个包只出现一次，已装版本收进数组",
+        },
+    },
+    "status": {
+        "desc": "读取安装树，报告装了什么、装在哪、多大、何时装的、是你显式装的还是"
+                "被依赖带进来的，以及哪些软件包依赖它。不下载任何东西。",
+        "flags": {
+            "--json": "以 JSON 输出：一个对象，含每个已装软件包的全部字段",
+            "--raw": "一行一个 name@version，与 list --raw 同形",
         },
     },
     "search": {
-        "desc": "在软件包索引（线上）里搜索。",
-        "flags": {},
+        "desc": "在软件包索引（线上）里搜索。--all 不要求关键词，直接列全部。",
+        "flags": {
+            "--all": "列出索引里的全部软件包（不需要关键词）",
+            "--json": "以 JSON 输出：{query, all, packages}",
+        },
     },
     "info": {
         "desc": "显示作者、简介、主页，以及已安装版本与索引里的可用版本。",
@@ -199,8 +262,12 @@ COMMANDS_ZH = {
         "flags": {},
     },
     "version": {
-        "desc": "打印当前安装的 Summerwave 版本。",
-        "flags": {},
+        "desc": "打印当前安装的 Summerwave 版本。`--json` 另加协议号与这份 CLI 能做的事"
+                "（capabilities）—— 图形界面据此判断对面是老版本还是新版本，"
+                "不必等某条命令失败再猜。",
+        "flags": {
+            "--json": "给机器读的输出（version / protocol / capabilities）",
+        },
     },
     "manual": {
         "desc": "显示完整手册（与 man / info 里的是同一份内容），可按命令名只看一节。",
@@ -232,6 +299,7 @@ OVERVIEW_DESC = {
         "uninstall": "卸载软件包，一次可卸多个",
         "doctor": "只读体检：检查安装树有没有坏掉的地方",
         "list": "列出已安装的软件包",
+        "status": "详细列出本机安装情况（只读本地）",
         "search": "在软件包索引（线上）里搜索",
         "info": "显示软件包的详细信息",
         "selfupdate": "把 Summerwave 自身更新到最新版本",
@@ -240,7 +308,10 @@ OVERVIEW_DESC = {
         "linkquery": "查看不带版本号的链接指向哪个版本",
         "relink": "给树里新出现的命令补上链接（如 pip 装的命令）",
         "mirror": "显示各类数据实际从哪个地址取",
+        "catalog": "列出索引里的所有包（一份本地快照，`--json` 给图形界面）",
+        "index": "查看 / 刷新 / 清空本地的索引快照",
         "latest": "显示哪些软件包有新版本",
+        "outdated": "列出能更新的已装包（`--json` 给图形界面）",
         "reinstall": "重装已装的那个版本（不升级）",
         "transfer": "让已装的软件包不再依赖安装目录的绝对路径",
         "shellenv": "打印把 Summerwave 加进 PATH 的 shell 代码",

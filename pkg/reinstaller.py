@@ -19,6 +19,8 @@
 
 import sys
 
+import progressjson
+
 
 def _strip_all_flag(flag_words):
     """把 -a/--all 从要透传给 install 的旗标里拿掉 —— install 不认它。"""
@@ -135,8 +137,10 @@ def handle_reinstall(input_string):
     flag_words = set(words[2:])
 
     if "--ver" in flag_words:
-        print("🌊 Error: reinstall keeps the version you already have; --ver is not "
-              "accepted.")
+        reason = "reinstall keeps the version you already have; --ver is not accepted."
+        progressjson.error(reason, hint="name the version on the package instead: "
+                                       "wave reinstall jq@1.8.2")
+        print(f"🌊 Error: {reason}")
         print("🌊 Name the version on the package instead: wave reinstall jq@1.8.2")
         sys.exit(1)
 
@@ -145,8 +149,9 @@ def handle_reinstall(input_string):
     if all_packages:
         # -a 与显式包名混用说不清谁说了算，直接拒绝，别猜（与 uninstall 一致）
         if package_specs(input_string):
-            print("🌊 Error: -a/--all reinstalls every installed package; it cannot "
-                  "be combined with package names.")
+            reason = "-a/--all reinstalls every installed package; it cannot be combined with package names."
+            progressjson.error(reason, hint="use wave reinstall --all, or name the packages without -a")
+            print(f"🌊 Error: {reason}")
             print("🌊 Use wave reinstall --all, or name the packages without -a.")
             sys.exit(1)
         specs = installed_bin_names()
@@ -156,6 +161,8 @@ def handle_reinstall(input_string):
     else:
         specs = package_specs(input_string)
         if not specs:
+            progressjson.error("Missing package name.",
+                               hint="try wave reinstall <package>, or wave reinstall --all")
             print("🌊 Error: Missing package name.")
             print("🌊 Try: wave reinstall <package>, or wave reinstall --all")
             sys.exit(1)
@@ -171,17 +178,21 @@ def handle_reinstall(input_string):
         label = f"{name}@{version}"
         if total > 1:
             print(f"🌊 [{index}/{total}] {label}")
+        progressjson.package(label, "start")
         try:
             if is_dependency:
                 _reinstall_dependency(name, version, passthrough)
             else:
                 _install_single(f"wave install {label} {passthrough}".strip())
             done.append(label)
+            progressjson.package(label, "ok")
         except SystemExit as exit_error:
             if exit_error.code in (None, 0):
                 done.append(label)
+                progressjson.package(label, "ok")
             else:
                 failed.append(label)
+                progressjson.package(label, "failed")
 
     if total > 1:
         print(f"🌊 Reinstalled {len(done)} of {total} package(s)")
@@ -191,8 +202,10 @@ def handle_reinstall(input_string):
             print(f"🌊   failed {label}")
 
     if failed:
-        print(f"🌊 Error: {len(failed)} of {total} package(s) failed to reinstall: "
-              f"{', '.join(failed)}")
+        reason = f"{len(failed)} of {total} package(s) failed to reinstall: {', '.join(failed)}"
+        progressjson.error(reason,
+                           hint="the packages listed as ok above are installed and usable")
+        print(f"🌊 Error: {reason}")
         print("🌊 The packages listed as ok above are installed and usable.")
         sys.exit(1)
 

@@ -49,7 +49,7 @@ macOS 12.7.6（Intel）上端到端实测通过——也就是说 12 技术上�
 
 ## 🌊 最新版本
 
-0.1.4，发布于 2026-12-03
+0.2.0，发布于 2026-12-03
 
 ## 🌊 关于Summerwave
 
@@ -210,6 +210,19 @@ export SUMMERWAVE_DEPS_DOMAIN=https://mirror.example.cn/Summerwave/deps
 ```
 其余地址继续用官方源，所以镜像站只需要镜像它承载的那部分内容。
 
+地址也可以存在你自己的设置文件里，命令行每条命令都会读它：
+
+```bash
+wave mirror set api https://mirror.example.cn/Summerwave/sealane/HEAD
+wave mirror set bottle https://mirror.example.cn/Summerwave/bottle
+wave mirror                          # 来源一栏会写 file
+```
+
+文件在 `~/Library/Application Support/Summerwave/env.sh`（macOS）或
+`~/.config/summerwave/env.sh`（Linux），权限 0600（里面可能有凭据）。**从 Finder 双击
+启动的图形界面读不到 shell 环境变量**，这正是这份文件存在的理由。真正的环境变量仍然
+优先——`SUMMERWAVE_API_DOMAIN=… wave install jq` 那一行照旧按它自己的值走。
+
 路径里的 `Summerwave/` 是为了让一个镜像域名能共用：同一台机器可以给多个产品的镜像各留一个顶级目录，谁都不独占域名根。
 
 ### 全量镜像
@@ -361,6 +374,7 @@ Commands:
   reinstall   Reinstall the version(s) already installed
   uninstall   Uninstall a package
   list        List installed packages (two columns; --raw for scripts)
+  status      Detail everything installed, local only (--json for GUIs)
   search      Search for a package in the index
   info        Display detailed information about a package
   selfupdate  Update Summerwave itself
@@ -369,7 +383,10 @@ Commands:
   linkquery   Show which version an unversioned link points to
   relink      Link commands that appeared inside an installed tree (e.g. after pip install)
   mirror      Show which address each kind of data is fetched from
+  catalog     List every package in the index (one cached snapshot)
+  index       Inspect or refresh that cached snapshot
   latest      Show which packages have a newer version available
+  outdated    List installed packages that have a newer version (JSON for GUIs)
   basedir     Print Summerwave's install root (fixed at /opt/macwave)
   doctor      Check the install tree for problems (read-only)
   shellenv    Print the shell code that puts Summerwave on your PATH
@@ -377,7 +394,9 @@ Commands:
 
 Flags:
   -h, --help              Show help for any command
-  -V, --version           Print version information
+  -V, --version           打印版本信息
+                          （`--json` 另加协议号与 capabilities：这份 CLI 能做什么，
+                          图形界面据此判断对面是老版本还是新版本）
   -v, --verbose           Enable verbose output (show detailed logs)
 
 Global Flags (can be used with any command):
@@ -415,6 +434,9 @@ wave upgrade --all, -a             把所有已装的软件包更新到最新版
     --no-link                      Leave the unversioned link alone (install / uninstall;
                                    the old name --unlink works too)
     --all, -a                      Apply to every installed package (upgrade / link / unlink / linkquery)
+    -y, --yes                      所有询问都提前答「是」（install / upgrade / reinstall）：
+                                   低于声明的 macOS 照装、--skip-ssl 直接跳过提示、
+                                   -X 直接删掉旧版本
 
 Self Update:
 wave selfupdate                    Update Summerwave itself
@@ -430,15 +452,24 @@ wave unlink <name>                 Remove that link
 
 Mirror Configuration:
 wave mirror                        Show the address each source is fetched from
+wave mirror get --json             Same information, for scripts and GUIs
+wave mirror set api https://…      Save an address in your own settings file
+wave mirror unset api              Remove it again
     --json / --yaml / --toml       Print the same information in that format
     --raw                          Print ready-to-paste export lines
     --only-set                     With --raw: export only the sources you overrode
     --show-password                Print passwords instead of six asterisks
     --hide-user                    Mask the user name too
 
+Search the Index:
+wave search <keyword>              Find packages in the index by name
+wave search --all                  List every package in the index
+    --json                         Print {query, all, packages} — for GUIs and scripts
+
 Installed Packages:
 wave list                          Two columns, one 🌊 per line
 wave list --raw                    One name per line, no 🌊 — for scripts
+wave list --json                   One object: each package and all its installed versions
 wave linkquery                     Where every versionless link points (name => version)
 wave linkquery --raw               The same as name@version lines — for scripts
                                    (diff it against `wave list --raw` to find
@@ -448,18 +479,59 @@ Info Output:
 wave info <name>                   Show one package in a human-readable form
     --json / --yaml / --toml       Print the same fields in that format
                                    (name, author, description, homepage, license,
-                                   installed, available, latest)
+                                   installed, available, latest, plus min_os /
+                                   bin_name / url / file / sha256 / deps when
+                                   the index has them)
     --raw                          Print the index record exactly as stored
+
+浏览索引：
+wave catalog                       索引里的每个包（名字、本机能装的版本、一句话描述）
+    --json                         每个包一个对象：name / description / kind /
+                                   latest / versions（只列本机能装的那些）
+    --refresh                      就算本地快照还新鲜，也重新下载一份
+wave index                         本地快照在哪、多大岁数、收了多少个包
+wave index refresh                 重新下载一份
+wave index clear                   删掉它，下一条命令会自己取新的
 
 Updates:
 wave latest <name>                 Compare what you have with the newest in the index
 wave latest --all                  Same, for every installed package
+    --json                         Machine-readable output (one object per package)
     --max-time string              Timeout for each request
+wave outdated                      Only the installed packages that have an update
+    --json                         Array of {name, installed, latest, status}
+    --all                          Keep the up-to-date rows too
 
 ```
 
+**没有终端时的询问。** 安装过程中最多会问三件事：包声明的 macOS 比本机新、你写了
+`--skip-ssl`、`-X` 会删掉旧版本。`-y / --yes` 一次回答这三件。没有它时，问不到人的
+运行（`-s`、`--json-progress`、压根没有 tty）把每个问题都当作**否**，走安全的那条路：
+什么都不装、证书校验保持开启、旧版本留着。这是相对 0.1 的有意改动 —— 那时问不到人就
+把旧版本全删了，而删除不可撤销，多留一个版本只是多占磁盘。
+
 卸载某个版本会把链接改指向次高版本，没有版本剩余时则删除该链接。`uninstall --no-link`
 保持链接原样，但**拒绝执行**会让链接指向“你正在卸载的那个版本”的操作。
+**错误码。** 通过 `--json-progress` 报出来的每个失败，其 `error` 事件都带一个稳定的
+`code`，图形界面按它分支，不必去匹配会跟着翻译变的英文句子：
+
+```
+E_NETWORK     连不上（网络、DNS、超时、代理）
+E_TLS         证书被拒（过期、自签、主机名不符）
+E_HTTP        对端回了错误状态码
+E_NOT_FOUND   索引或镜像里没有这个名字
+E_DATA        索引记录本身有缺陷（缺字段、校验和不对）
+E_PERMISSION  没有写安装树的权限
+E_DISK        空间不足或写盘失败
+E_LOCKED      另一个 wave 正持有锁
+E_DECLINED    在询问里答否，或没有终端可问
+E_USAGE       命令行本身写错
+E_FAILED      失败，且不属于以上任何一类
+```
+
+码只加不改；含义变了就换新码。`wave version --json` 会列出这份 CLI 支持的
+capabilities，界面据此判断对面是老版本还是新版本。
+
 ## 🌊 演示图片
 
 <p align="center">

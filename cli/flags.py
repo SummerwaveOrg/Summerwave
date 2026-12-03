@@ -60,6 +60,11 @@ GLOBAL = {
 silent = {"-s", "--silent", "-S", "--show-error"}
 
 # 单条命令独有的
+# -y/--yes：三处询问（min_os / --skip-ssl / -X 删旧版本）统一按「同意」处理，
+# 不提问。语义只有一处解释，在 cli/consent.py。只给会提问的那几条命令 ——
+# 其余命令没有询问可跳过，写上去是不存在的承诺。
+yes = {"-y", "--yes"}
+
 # -F/--force：索引声明的最低系统版本高于本机时，跳过询问直接装。upgrade 复用
 # install 那份白名单，所以两组都要列，describe() 才能把用错命令指到正确的地方。
 #
@@ -67,11 +72,11 @@ silent = {"-s", "--silent", "-S", "--show-error"}
 # 由 cli/silent.py 接管）；info / mirror 上另有含义（原样打印 / 只打值），
 # 各自由自己的模块解析。同一个名字出现在两组里不是笔误，是同一个旗标在不同命令
 # 下做不同的事 —— 就像 -a 在 upgrade 与 link 上都是「所有」。
-install = {"-F", "--force", "--raw"} | set(NO_LINK) | silent
+install = {"-F", "--force", "--raw", "--json-progress"} | set(NO_LINK) | silent | yes
 # -a/--all：这个包的全部版本。与显式版本互斥，uninstaller 里会拒绝混用。
 uninstall = set(NO_LINK) | {"-a", "--all", "-F", "--force"} | silent
 upgrade = {"-X", "--remove-old-version", "--remove-old-versions", "--rov",
-           "-a", "--all", "-F", "--force", "--raw"} | silent
+           "-a", "--all", "-F", "--force", "--raw", "--json-progress"} | silent | yes
 link = {"-a", "--all"} | silent
 unlink = {"-a", "--all"} | silent
 # relink 没有自己的旗标：它只补缺，不重指、不删。
@@ -92,12 +97,24 @@ mirror = {"--show-password", "--hide-user", "--only-set", "--raw"}
 basedir = {"--raw"}
 # list 的 --raw 是「一行一个名字、无 🌊、不对齐」（见 pkginfohelper.handle_list），
 # 给脚本吃。它同样不接 -s：-s 会把列表本身也吞掉。
-list = {"--raw"}
+# --json 是给图形界面与脚本的结构化版本：一个对象，每个包带它的全部已装版本。
+list = {"--raw", "--json"}
+# status 只读本地安装树：--json 给图形界面，--raw 是一行一个 name@version。
+status = {"--json", "--raw"}
+# search 的 --all 不要求关键词（列出索引里的全部包）；--json 输出结构化结果。
+# 与 latest 的 --all 无关：latest 没有 --json，search 没有版本比较语义。
+search = {"--all", "--json"}
 # manual 的 --color 只给手册上色；--zh 在 EARLY 里（它不参与分发）。
 doctor = {"--raw", "--list-checks"}
 manual = {"--color"}
+# catalog 列整个索引（读本地快照）；--refresh 强制重下，--json 给图形界面。
+catalog = {"--json", "--refresh"}
+# index 是同一份快照的维护入口：status / refresh / clear 是位置参数，不是旗标。
+index = {"--json"}
+# version 的 --json 带 capabilities：图形界面据此判断对面这份 CLI 会不会某条命令。
+version_cmd = {"--json"}
 # reinstall 复用 install 的白名单（它最后就是调 install），只多一个 -a/--all
-reinstall = {"-a", "--all", "-F", "--force", "--raw"} | set(NO_LINK) | silent
+reinstall = {"-a", "--all", "-F", "--force", "--raw", "--json-progress"} | set(NO_LINK) | silent | yes
 
 COMMAND_FLAGS = {
     "install": install,
@@ -113,7 +130,12 @@ COMMAND_FLAGS = {
     "info": info,
     "mirror": mirror,
     "basedir": basedir,
+    "catalog": catalog,
+    "index": index,
+    "version": version_cmd,
     "list": list,
+    "status": status,
+    "search": search,
     "doctor": doctor,
     "manual": manual,
 }

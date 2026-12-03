@@ -50,7 +50,7 @@ signed at build time and never rewritten afterwards. Full method, the two cases 
 
 ## 🌊 Latest Version
 
-0.1.4, released 2026-12-03
+0.2.0, released 2026-12-03
 
 ## 🌊 About Summerwave 
 
@@ -222,6 +222,20 @@ export SUMMERWAVE_DEPS_DOMAIN=https://mirror.example.cn/Summerwave/deps
 ```
 Everything else keeps using the official addresses, so a mirror only needs to carry what it mirrors.
 
+Addresses can also live in your own settings file, which every command reads:
+
+```bash
+wave mirror set api https://mirror.example.cn/Summerwave/sealane/HEAD
+wave mirror set bottle https://mirror.example.cn/Summerwave/bottle
+wave mirror                          # the source column then says file
+```
+
+The file is `~/Library/Application Support/Summerwave/env.sh` on macOS and
+`~/.config/summerwave/env.sh` on Linux, mode 0600 (credentials may be in there).
+**A GUI started from the Finder sees no shell environment at all**, which is exactly why
+this file exists. A real environment variable still wins: `SUMMERWAVE_API_DOMAIN=… wave
+install jq` uses the value on that line.
+
 The `Summerwave/` segment keeps a mirror's domain shareable: one host can serve several products' mirrors under distinct top-level paths without any of them owning the root.
 
 ### Mirror everything
@@ -376,6 +390,7 @@ Commands:
   reinstall   Reinstall the version(s) already installed
   uninstall   Uninstall a package
   list        List installed packages (two columns; --raw for scripts)
+  status      Detail everything installed, local only (--json for GUIs)
   search      Search for a package in the index
   info        Display detailed information about a package
   selfupdate  Update Summerwave itself
@@ -384,7 +399,10 @@ Commands:
   linkquery   Show which version an unversioned link points to
   relink      Link commands that appeared inside an installed tree (e.g. after pip install)
   mirror      Show which address each kind of data is fetched from
+  catalog     List every package in the index (one cached snapshot)
+  index       Inspect or refresh that cached snapshot
   latest      Show which packages have a newer version available
+  outdated    List installed packages that have a newer version (JSON for GUIs)
   basedir     Print Summerwave's install root (fixed at /opt/macwave)
   doctor      Check the install tree for problems (read-only)
   shellenv    Print the shell code that puts Summerwave on your PATH
@@ -393,6 +411,8 @@ Commands:
 Flags:
   -h, --help              Show help for any command
   -V, --version           Print version information
+                          (--json adds protocol and capabilities: what this build
+                          can do, so a GUI can tell an old CLI from a new one)
   -v, --verbose           Enable verbose output (show detailed logs)
 
 Global Flags (can be used with any command):
@@ -428,9 +448,15 @@ wave upgrade --all, -a             Take every installed package to the latest ve
     -X                             Same as --remove-old-version
     --raw                          Plain output for logs and scripts (install / upgrade /
                                    basedir): no emoji, no colours, ASCII progress bar
+    --json-progress                Print the install as NDJSON events on stdout
+                                   (plan / step / progress / package / done / error);
+                                   human-readable output is suppressed
     --no-link                      Leave the unversioned link alone (install / uninstall;
                                    the old name --unlink works too)
     --all, -a                      Apply to every installed package (upgrade / link / unlink / linkquery)
+    -y, --yes                      Answer yes up front to every question (install / upgrade /
+                                   reinstall): install below the declared macOS, go ahead
+                                   with --skip-ssl, remove the old versions with -X
 
 Self Update:
 wave selfupdate                    Update Summerwave itself
@@ -446,15 +472,24 @@ wave unlink <name>                 Remove that link
 
 Mirror Configuration:
 wave mirror                        Show the address each source is fetched from
+wave mirror get --json             Same information, for scripts and GUIs
+wave mirror set api https://…      Save an address in your own settings file
+wave mirror unset api              Remove it again
     --json / --yaml / --toml       Print the same information in that format
     --raw                          Print ready-to-paste export lines
     --only-set                     With --raw: export only the sources you overrode
     --show-password                Print passwords instead of six asterisks
     --hide-user                    Mask the user name too
 
+Search the Index:
+wave search <keyword>              Find packages in the index by name
+wave search --all                  List every package in the index
+    --json                         Print {query, all, packages} — for GUIs and scripts
+
 Installed Packages:
 wave list                          Two columns, one 🌊 per line
 wave list --raw                    One name per line, no 🌊 — for scripts
+wave list --json                   One object: each package and all its installed versions
 wave linkquery                     Where every versionless link points (name => version)
 wave linkquery --raw               The same as name@version lines — for scripts
                                    (diff it against `wave list --raw` to find
@@ -464,19 +499,62 @@ Info Output:
 wave info <name>                   Show one package in a human-readable form
     --json / --yaml / --toml       Print the same fields in that format
                                    (name, author, description, homepage, license,
-                                   installed, available, latest)
+                                   installed, available, latest, plus min_os /
+                                   bin_name / url / file / sha256 / deps when
+                                   the index has them)
     --raw                          Print the index record exactly as stored
+
+Browsing the index:
+wave catalog                       Every package in the index (name, versions, one line)
+    --json                         One object per package: name / description / kind /
+                                   latest / versions (only the ones for this machine)
+    --refresh                      Download the snapshot even if the cached one is fresh
+wave index                         Where the cached index is, how old it is, how many packages
+wave index refresh                 Fetch it again
+wave index clear                   Delete it; the next command fetches a fresh one
 
 Updates:
 wave latest <name>                 Compare what you have with the newest in the index
 wave latest --all                  Same, for every installed package
+    --json                         Machine-readable output (one object per package)
     --max-time string              Timeout for each request
+wave outdated                      Only the installed packages that have an update
+    --json                         Array of {name, installed, latest, status}
+    --all                          Keep the up-to-date rows too
 
 ```
+
+**Questions without a terminal.** Installing asks up to three things: the package declares
+a newer macOS than yours, you passed `--skip-ssl`, and `-X` would delete old versions.
+`-y / --yes` answers all three with yes. Without it, a run that cannot ask (`-s`,
+`--json-progress`, no tty at all) treats every question as **no** and takes the safe path:
+nothing is installed, certificate verification stays on, old versions are kept. That is a
+deliberate change from 0.1, where `-X` used to delete everything when nobody could be
+asked — deleting is not undoable, keeping a version is.
 
 Uninstalling a version re-points the link to the next highest one, and removes the link
 when no version is left. `uninstall --no-link` keeps the link as-is, and **refuses to run**
 when that would leave the link pointing at the version you are removing.
+**Error codes.** Every failure reported through `--json-progress` carries a stable `code`
+on its `error` event, so a GUI can branch without matching English sentences:
+
+```
+E_NETWORK     cannot reach the server (network, DNS, timeout, proxy)
+E_TLS         the certificate was rejected (expired, self-signed, wrong host)
+E_HTTP        the server answered with an error status
+E_NOT_FOUND   the index or the mirror does not have this name
+E_DATA        the index record is broken (missing field, bad checksum)
+E_PERMISSION  not allowed to write where the install tree lives
+E_DISK        out of space, or the write failed
+E_LOCKED      another wave process holds the lock
+E_DECLINED    declined at a prompt, or there was no terminal to ask
+E_USAGE       the command line itself is wrong
+E_FAILED      failed, and it does not fit any other code
+```
+
+Codes are added, never renamed; a changed meaning gets a new code. `wave version --json`
+lists the capabilities this build has, so a GUI can tell an old CLI from a new one.
+
 ## 🌊 Demo Pictures
 
 <p align="center">
@@ -736,7 +814,8 @@ the network.
 Every branch is merged through a pull request with at least one approval; force
 pushes and branch deletion are blocked. Run the scripts above before opening
 one, and state which you ran. A bug report is most useful with the output of
-`wave --version`, `sw_vers`, and `uname -m`.
+`wave --version`, `sw_vers`, and `uname -m`. If something is scripted around the CLI,
+`wave version --json` also reports the protocol number and the list of capabilities.
 
 ## ☕️ Donation
 

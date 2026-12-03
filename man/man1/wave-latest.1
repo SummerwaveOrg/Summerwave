@@ -12,6 +12,9 @@ downloaded.
 .B \-a, \-\-all
 Check every installed package
 .TP
+.B \-\-json
+Machine-readable output (one object per package)
+.TP
 .B \-\-max\-time <string>
 Maximum total time for one request (40s, 1min)
 .TP
@@ -28,6 +31,7 @@ Print each request as it is made
 .nf
 wave latest jq
 wave latest --all
+wave latest --all --json
 wave latest -a --max-time=1min
 .fi
 .SH SEE ALSO

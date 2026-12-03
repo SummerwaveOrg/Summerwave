@@ -1,0 +1,41 @@
+.TH WAVE-OUTDATED 1 "" "Summerwave" "Summerwave Manual"
+
+.SH NAME
+wave-outdated \- Same lookup as `wave latest --all`, but only the packages that actually have an update. Nothing is downloaded. --json prints one object per package with name / installed / latest / status, where status is one of update-available, up-to-date, local-is-newer, not-installed, not-in-index, no-version-list, index-unreadable. --all keeps the up-to-date rows too.
+.SH SYNOPSIS
+.B wave outdated [\-\-json] [\-\-all]
+.SH DESCRIPTION
+Same lookup as `wave latest --all`, but only the packages that actually
+have an update. Nothing is downloaded. --json prints one object per
+package with name / installed / latest / status, where status is one of
+update-available, up-to-date, local-is-newer, not-installed,
+not-in-index, no-version-list, index-unreadable. --all keeps the
+up-to-date rows too.
+.SH OPTIONS
+.TP
+.B \-\-json
+Machine-readable output (array of objects)
+.TP
+.B \-\-all
+Also list the packages that are already up to date
+.TP
+.B \-\-max\-time <string>
+Maximum total time for one request (40s, 1min)
+.TP
+.B \-\-connect\-timeout <string>
+Maximum time for the handshake
+.TP
+.B \-\-content\-time <string>
+Maximum time to receive data
+.TP
+.B \-v, \-\-verbose
+Print each request as it is made
+
+.SH EXAMPLES
+.nf
+wave outdated
+wave outdated --json
+wave outdated --all --json
+.fi
+.SH SEE ALSO
+wave(1)

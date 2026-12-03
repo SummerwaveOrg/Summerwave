@@ -61,6 +61,13 @@ def _holder_description(path):
 
 def _report_busy(path):
     holder = _holder_description(path)
+    # --json-progress 下 fd 1 被指到 /dev/null，下面这些 print 它一个都收不到：
+    # 先发一条带码的事件，界面才分得清「被锁住」和「装失败」。
+    import errorcode
+    import progressjson
+    progressjson.error("another wave is running on this install tree",
+                       hint=["wait for it to finish, then run this again"],
+                       code=errorcode.LOCKED)
     print("🌊 Error: another wave is running on this install tree", file=sys.stderr)
     if holder:
         print(f"🌊        {holder}", file=sys.stderr)

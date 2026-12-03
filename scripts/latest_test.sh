@@ -95,9 +95,15 @@ MIRROR="$WORK/mirror"
 INDEX="$MIRROR"
 mkdir -p "$INDEX"/{jq,bat,tree}
 printf 'bat\njq\ntree\nwget\n' > "$INDEX/versions"
-printf 'jq@1.8.2\njq@1.7.1\njq@common\n' > "$INDEX/jq/versions"
-printf 'bat@0.26.1\nbat@common\n'        > "$INDEX/bat/versions"
-printf 'tree@2.1.0\ntree@common\n'       > "$INDEX/tree/versions"
+# 记录名带平台标签（`<版本>.<os>-<arch>`），这是镜像上 `versions` 的真实形状。
+# 以前这里写成裸版本号 `jq@1.8.2`，于是 `lib/latest.py` 少了一道平台过滤也照样绿 ——
+# 而真机上是 `26.06 → 26.06.linux-amd64 可更新` 这种假更新。
+TAG="$(PYTHONPATH="$REPO_DIR/lib:$REPO_DIR/config:$REPO_DIR/pkg:$REPO_DIR/net:$REPO_DIR/surfboard" \
+       python3 -c 'import platforminfo; print(platforminfo.bottle_tag())' 2>/dev/null)"
+[[ -n "$TAG" ]] || { echo "🌊 Error: cannot determine the bottle tag" >&2; exit 1; }
+printf 'jq@1.8.2.%s\njq@1.7.1.%s\njq@99.0.linux-amd64\njq@common\n' "$TAG" "$TAG" > "$INDEX/jq/versions"
+printf 'bat@0.26.1.%s\nbat@common\n'  "$TAG" > "$INDEX/bat/versions"
+printf 'tree@2.1.0.%s\ntree@common\n' "$TAG" > "$INDEX/tree/versions"
 
 PORT=$(python3 - <<'PY'
 import socket
@@ -145,6 +151,12 @@ echo "--------------------------"
 echo
 
 echo "========== 1. 三种比较结果 =========="
+
+if printf '%s' "$(wave latest jq)" | grep -q "99.0"; then
+    fail "别的平台的版本被当成新版了（假更新）"
+else
+    pass "别的平台的版本不算新版（只认本机平台标签）"
+fi
 
 out=$(wave latest jq)
 ok "有新版：给出当前版本"   "$out" "1.7.1"
@@ -240,6 +252,61 @@ ok "说明写清了用途"        "$out" "newer version available"
 out=$(wave latest --help)
 ok "latest --help 有用法" "$out" "wave latest <package> | wave latest --all"
 ok "latest --help 列出 -a" "$out" "-a, --all"
+
+echo "========== 8. --json =========="
+
+# 夹具里：jq 已装 1.7.1、索引 1.8.2（有新版）；bat 两边都是 0.26.1；
+# tree 已装 2.2.1、索引 2.1.0（本地更新）。
+doc=$(wave latest --all --json)
+python3 -c "
+import json,sys
+rows = json.loads(sys.argv[1])
+by = {r['name']: r for r in rows}
+assert set(by) == {'jq', 'bat', 'tree'}, by
+assert by['jq']['status'] == 'update-available', by['jq']
+assert by['jq']['installed'] == '1.7.1' and by['jq']['latest'] == '1.8.2', by['jq']
+assert by['bat']['status'] == 'up-to-date', by['bat']
+assert by['tree']['status'] == 'local-is-newer', by['tree']
+print('OK')
+" "$doc" >/dev/null 2>&1 \
+    && pass "--all --json 的三行状态与字段都对" \
+    || fail "--all --json 结构不对：$doc"
+
+echo "========== 9. outdated =========="
+
+out=$(wave outdated)
+ok "只列有新版的那个"     "$out" "jq"
+if printf '%s' "$out" | grep -q "up to date"; then
+    fail "outdated 把 up-to-date 的行也列出来了"
+else
+    pass "outdated 滤掉了已最新的行"
+fi
+
+doc=$(wave outdated --json)
+python3 -c "
+import json,sys
+rows = json.loads(sys.argv[1])
+assert [r['name'] for r in rows] == ['jq'], rows
+assert rows[0]['status'] == 'update-available', rows[0]
+print('OK')
+" "$doc" >/dev/null 2>&1 \
+    && pass "outdated --json 只有一条 update-available" \
+    || fail "outdated --json 不对：$doc"
+
+# 全部最新时要给明确的空数组，而不是沉默 —— GUI 靠它区分「没事」和「没跑」
+printf 'jq@1.7.1.%s\n' "$TAG" > "$INDEX/jq/versions"
+doc=$(wave outdated --json)
+if [[ "$(printf '%s' "$doc" | tr -d '[:space:]')" == "[]" ]]; then
+    pass "没有可更新的时候输出空数组"
+else
+    fail "没有可更新时输出不是 []：$doc"
+fi
+out=$(wave outdated)
+ok "文字模式下也说清「都是最新」" "$out" "Everything is up to date"
+
+out=$(wave outdated --help)
+ok "outdated --help 有用法"      "$out" "wave outdated [--json] [--all]"
+ok "outdated --help 说明状态取值" "$out" "update-available"
 
 echo
 echo "=========================================="

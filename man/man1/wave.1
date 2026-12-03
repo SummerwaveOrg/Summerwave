@@ -37,10 +37,17 @@ remaining version, and goes away with the last one.
 .TP
 .B list
 List the packages you have installed, with their versions, in two
-columns.
+columns. --json prints one object instead, with every installed version
+of each package.
+.TP
+.B status
+Read the install tree and report what is installed, where, how big, when
+it was installed, whether you requested it or it came in as a
+dependency, and which packages depend on it. Nothing is downloaded.
 .TP
 .B search
-Search the online package index.
+Search the online package index. With --all, list every package without
+a keyword; --json prints the matches as a structured object.
 .TP
 .B info
 Show author, description, homepage and the installed / available
@@ -71,12 +78,37 @@ are left alone, so `wave unlink` is not undone.
 .TP
 .B mirror
 Show the address each kind of data is fetched from, including the
-built-in defaults for anything not overridden by an environment
-variable.
+built-in defaults for anything not overridden. `set` and `unset` write
+those settings into a per-user file that every wave command reads
+(macOS: ~/Library/Application Support/Summerwave/env.sh, Linux:
+~/.config/summerwave/env.sh), which is what makes a mirror reachable
+from a GUI started by the Finder — no shell environment involved. A real
+environment variable still wins over the file.
+.TP
+.B catalog
+Print the whole index from a single cached snapshot: name, versions that
+run on this machine, and the one-line description. The snapshot is
+downloaded once and reused by `wave info`, `wave search` and `wave
+latest`; it is revalidated with a conditional request after six hours.
+--json is the shape GUIs want, --refresh forces a full download.
+.TP
+.B index
+The local snapshot is what makes `wave catalog` and `wave info` fast.
+status prints where it is, how old it is and how many packages it holds;
+refresh downloads it again; clear deletes it so the next command fetches
+a fresh one.
 .TP
 .B latest
 Compare what you have with the newest version in the index; nothing is
 downloaded.
+.TP
+.B outdated
+Same lookup as `wave latest --all`, but only the packages that actually
+have an update. Nothing is downloaded. --json prints one object per
+package with name / installed / latest / status, where status is one of
+update-available, up-to-date, local-is-newer, not-installed,
+not-in-index, no-version-list, index-unreadable. --all keeps the
+up-to-date rows too.
 .TP
 .B basedir
 Print Summerwave's install root, which is where the binaries, the links
@@ -98,7 +130,9 @@ Print the shell code that prepends Summerwave's directories to PATH. You
 eval it once from your shell profile; it does nothing on its own.
 .TP
 .B version
-Print the installed Summerwave version.
+Print the installed Summerwave version. --json adds the protocol number
+and the list of things this build can do, so a GUI can tell an old CLI
+from a new one instead of guessing from a failed command.
 .TP
 .B manual
 Show the full manual — the same text that ships as man pages and info
@@ -156,6 +190,7 @@ wave upgrade jq
 wave reinstall jq
 wave uninstall jq
 wave list
+wave status
 wave search json
 wave info jq
 wave selfupdate
@@ -164,7 +199,10 @@ wave unlink jq
 wave linkquery jq
 wave relink
 wave mirror
+wave catalog
+wave index
 wave latest jq
+wave outdated
 wave basedir
 wave doctor
 eval "$(~/.local/macwave/lib/wave shellenv)"

@@ -1,14 +1,25 @@
 .TH WAVE-SEARCH 1 "" "Summerwave" "Summerwave Manual"
 
 .SH NAME
-wave-search \- Search the online package index.
+wave-search \- Search the online package index. With --all, list every package without a keyword; --json prints the matches as a structured object.
 .SH SYNOPSIS
-.B wave search <keyword>
+.B wave search <keyword> [\-\-json] | wave search \-\-all [\-\-json]
 .SH DESCRIPTION
-Search the online package index.
+Search the online package index. With --all, list every package without
+a keyword; --json prints the matches as a structured object.
+.SH OPTIONS
+.TP
+.B \-\-all
+List every package in the index (no keyword needed)
+.TP
+.B \-\-json
+Print as JSON: {query, all, packages}
+
 .SH EXAMPLES
 .nf
 wave search json
+wave search --all
+wave search --all --json
 .fi
 .SH SEE ALSO
 wave(1)

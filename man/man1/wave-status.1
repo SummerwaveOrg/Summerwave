@@ -1,0 +1,26 @@
+.TH WAVE-STATUS 1 "" "Summerwave" "Summerwave Manual"
+
+.SH NAME
+wave-status \- Read the install tree and report what is installed, where, how big, when it was installed, whether you requested it or it came in as a dependency, and which packages depend on it. Nothing is downloaded.
+.SH SYNOPSIS
+.B wave status [\-\-json|\-\-raw]
+.SH DESCRIPTION
+Read the install tree and report what is installed, where, how big, when
+it was installed, whether you requested it or it came in as a
+dependency, and which packages depend on it. Nothing is downloaded.
+.SH OPTIONS
+.TP
+.B \-\-json
+Print as JSON, one object with every installed package
+.TP
+.B \-\-raw
+One name@version per line, like list --raw
+
+.SH EXAMPLES
+.nf
+wave status
+wave status --json
+wave status --raw
+.fi
+.SH SEE ALSO
+wave(1)

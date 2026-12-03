@@ -23,6 +23,25 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
+
+def installing_user():
+
+    # 这次安装是谁做的。天生支持多用户：/opt/macwave 是 root:<管理员组>、775，
+    # 同机若干个管理员都能往里装，所以「谁装的」必须落到收据里，而不是假定
+    # 就是当前用户。
+    #
+    # 取 euid 而不是 LOGNAME：sudo 会保留 LOGNAME 为原始用户，而真正写盘的是
+    # root —— 收据要记的是「谁有权改这棵树」的那个人。
+    try:
+        import pwd
+        return pwd.getpwuid(os.geteuid()).pw_name
+    except (ImportError, KeyError, OSError):
+        import getpass
+        try:
+            return getpass.getuser()
+        except Exception:
+            return None
+
 from configpaths import (RECEIPT_NAME, STATE_DIR_NAME, STATE_FILE_NAME,
                          internal_state_dir, load_base_dir, read_state_values)
 
@@ -99,6 +118,7 @@ def write_note(target_dir, name, version, arch,
         "bottle": bottle or {},
         "installed_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "installed_by": client_version(),
+        "installed_by_user": installing_user(),
     }
 
     path = path_for(target_dir)

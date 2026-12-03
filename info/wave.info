@@ -27,8 +27,15 @@ store; nothing is compiled on the user's machine.
         unversioned link falls back to the highest remaining
         version, and goes away with the last one.
 * list::	List the packages you have installed, with their versions,
-        in two columns.
-* search::	Search the online package index.
+        in two columns. --json prints one object instead, with every
+        installed version of each package.
+* status::	Read the install tree and report what is installed, where,
+        how big, when it was installed, whether you requested it or
+        it came in as a dependency, and which packages depend on it.
+        Nothing is downloaded.
+* search::	Search the online package index. With --all, list every
+        package without a keyword; --json prints the matches as a
+        structured object.
 * info::	Show author, description, homepage and the installed /
         available versions.
 * selfupdate::	Update Summerwave itself to the version published in the
@@ -48,10 +55,34 @@ store; nothing is compiled on the user's machine.
         Shore/python3/<version>/bin/. Existing links are left alone,
         so `wave unlink` is not undone.
 * mirror::	Show the address each kind of data is fetched from,
-        including the built-in defaults for anything not overridden
-        by an environment variable.
+        including the built-in defaults for anything not overridden.
+        `set` and `unset` write those settings into a per-user file
+        that every wave command reads (macOS: ~/Library/Application
+        Support/Summerwave/env.sh, Linux:
+        ~/.config/summerwave/env.sh), which is what makes a mirror
+        reachable from a GUI started by the Finder — no shell
+        environment involved. A real environment variable still wins
+        over the file.
+* catalog::	Print the whole index from a single cached snapshot: name,
+        versions that run on this machine, and the one-line
+        description. The snapshot is downloaded once and reused by
+        `wave info`, `wave search` and `wave latest`; it is
+        revalidated with a conditional request after six hours.
+        --json is the shape GUIs want, --refresh forces a full
+        download.
+* index::	The local snapshot is what makes `wave catalog` and `wave
+        info` fast. status prints where it is, how old it is and how
+        many packages it holds; refresh downloads it again; clear
+        deletes it so the next command fetches a fresh one.
 * latest::	Compare what you have with the newest version in the index;
         nothing is downloaded.
+* outdated::	Same lookup as `wave latest --all`, but only the packages
+        that actually have an update. Nothing is downloaded. --json
+        prints one object per package with name / installed / latest
+        / status, where status is one of update-available,
+        up-to-date, local-is-newer, not-installed, not-in-index,
+        no-version-list, index-unreadable. --all keeps the
+        up-to-date rows too.
 * basedir::	Print Summerwave's install root, which is where the
         binaries, the links and the dependencies live. It is fixed:
         /opt/macwave on macOS and /home/linuxwave/.linuxwave on
@@ -68,7 +99,10 @@ store; nothing is compiled on the user's machine.
 * shellenv::	Print the shell code that prepends Summerwave's directories
         to PATH. You eval it once from your shell profile; it does
         nothing on its own.
-* version::	Print the installed Summerwave version.
+* version::	Print the installed Summerwave version. --json adds the
+        protocol number and the list of things this build can do, so
+        a GUI can tell an old CLI from a new one instead of guessing
+        from a failed command.
 * manual::	Show the full manual — the same text that ships as man pages
         and info files — or just one command's section.
 
@@ -168,6 +202,14 @@ be given at once, separated by commas; each may carry its own @version.
       Plain output for logs and scripts: no emoji, no colours, ASCII
       progress bar
 
+  --json-progress
+      Print the install as NDJSON events on stdout: plan / step /
+      progress / done / error
+
+  -y, --yes
+      Assume yes for every question: install below the declared macOS,
+      skip the --skip-ssl warning, remove old versions
+
   -v, --verbose
       Verbose mode
 
@@ -224,6 +266,14 @@ in the same run.
   --raw
       Plain output for logs and scripts: no emoji, no colours, ASCII
       progress bar
+
+  --json-progress
+      Print the install as NDJSON events on stdout: plan / step /
+      progress / done / error
+
+  -y, --yes
+      Assume yes for every question: install below the declared macOS,
+      skip the --skip-ssl warning, remove old versions
 
   -v, --verbose
       Verbose mode
@@ -283,6 +333,14 @@ upgrading.
       Plain output for logs and scripts: no emoji, no colours, ASCII
       progress bar
 
+  --json-progress
+      Print the install as NDJSON events on stdout: plan / step /
+      progress / done / error
+
+  -y, --yes
+      Assume yes for every question: install below the declared macOS,
+      skip the --skip-ssl warning, remove old versions
+
 Examples:
 
      wave reinstall jq
@@ -319,29 +377,64 @@ Examples:
      wave uninstall jq -a
 
 
-File: wave.info, Node: list, Next: search, Prev: uninstall, Up: Top
+File: wave.info, Node: list, Next: status, Prev: uninstall, Up: Top
 
 
 List the packages you have installed, with their versions, in two
-columns.
+columns. --json prints one object instead, with every installed version
+of each package.
 
   --raw
       Plain output for scripts: one name per line, no emoji, no columns
+
+  --json
+      Print as JSON: one object with each package and all its installed
+      versions
 
 Examples:
 
      wave list
      wave list --raw
+     wave list --json
 
 
-File: wave.info, Node: search, Next: info, Prev: list, Up: Top
+File: wave.info, Node: status, Next: search, Prev: list, Up: Top
 
 
-Search the online package index.
+Read the install tree and report what is installed, where, how big, when
+it was installed, whether you requested it or it came in as a
+dependency, and which packages depend on it. Nothing is downloaded.
+
+  --json
+      Print as JSON, one object with every installed package
+
+  --raw
+      One name@version per line, like list --raw
+
+Examples:
+
+     wave status
+     wave status --json
+     wave status --raw
+
+
+File: wave.info, Node: search, Next: info, Prev: status, Up: Top
+
+
+Search the online package index. With --all, list every package without
+a keyword; --json prints the matches as a structured object.
+
+  --all
+      List every package in the index (no keyword needed)
+
+  --json
+      Print as JSON: {query, all, packages}
 
 Examples:
 
      wave search json
+     wave search --all
+     wave search --all --json
 
 
 File: wave.info, Node: info, Next: selfupdate, Prev: search, Up: Top
@@ -463,12 +556,16 @@ Examples:
      wave relink python3
 
 
-File: wave.info, Node: mirror, Next: latest, Prev: relink, Up: Top
+File: wave.info, Node: mirror, Next: catalog, Prev: relink, Up: Top
 
 
 Show the address each kind of data is fetched from, including the
-built-in defaults for anything not overridden by an environment
-variable.
+built-in defaults for anything not overridden. `set` and `unset` write
+those settings into a per-user file that every wave command reads
+(macOS: ~/Library/Application Support/Summerwave/env.sh, Linux:
+~/.config/summerwave/env.sh), which is what makes a mirror reachable
+from a GUI started by the Finder — no shell environment involved. A real
+environment variable still wins over the file.
 
   --json
       Print the configuration as JSON
@@ -501,7 +598,72 @@ Examples:
      wave mirror --show-password
 
 
-File: wave.info, Node: latest, Next: basedir, Prev: mirror, Up: Top
+File: wave.info, Node: catalog, Next: index, Prev: mirror, Up: Top
+
+
+Print the whole index from a single cached snapshot: name, versions that
+run on this machine, and the one-line description. The snapshot is
+downloaded once and reused by `wave info`, `wave search` and `wave
+latest`; it is revalidated with a conditional request after six hours.
+--json is the shape GUIs want, --refresh forces a full download.
+
+  --json
+      Machine-readable output (one object per package)
+
+  --refresh
+      Download the snapshot even if the cached one looks fresh
+
+  --max-time <string>
+      Maximum total time for one request (40s, 1min)
+
+  --connect-timeout <string>
+      Maximum time for the handshake
+
+  --content-time <string>
+      Maximum time to receive data
+
+  -v, --verbose
+      Print each request as it is made
+
+Examples:
+
+     wave catalog
+     wave catalog --json
+     wave catalog --refresh
+
+
+File: wave.info, Node: index, Next: latest, Prev: catalog, Up: Top
+
+
+The local snapshot is what makes `wave catalog` and `wave info` fast.
+status prints where it is, how old it is and how many packages it holds;
+refresh downloads it again; clear deletes it so the next command fetches
+a fresh one.
+
+  --json
+      Machine-readable output
+
+  --max-time <string>
+      Maximum total time for one request (40s, 1min)
+
+  --connect-timeout <string>
+      Maximum time for the handshake
+
+  --content-time <string>
+      Maximum time to receive data
+
+  -v, --verbose
+      Print each request as it is made
+
+Examples:
+
+     wave index
+     wave index status --json
+     wave index refresh
+     wave index clear
+
+
+File: wave.info, Node: latest, Next: outdated, Prev: index, Up: Top
 
 
 Compare what you have with the newest version in the index; nothing is
@@ -509,6 +671,9 @@ downloaded.
 
   -a, --all
       Check every installed package
+
+  --json
+      Machine-readable output (one object per package)
 
   --max-time <string>
       Maximum total time for one request (40s, 1min)
@@ -526,10 +691,46 @@ Examples:
 
      wave latest jq
      wave latest --all
+     wave latest --all --json
      wave latest -a --max-time=1min
 
 
-File: wave.info, Node: basedir, Next: doctor, Prev: latest, Up: Top
+File: wave.info, Node: outdated, Next: basedir, Prev: latest, Up: Top
+
+
+Same lookup as `wave latest --all`, but only the packages that actually
+have an update. Nothing is downloaded. --json prints one object per
+package with name / installed / latest / status, where status is one of
+update-available, up-to-date, local-is-newer, not-installed,
+not-in-index, no-version-list, index-unreadable. --all keeps the
+up-to-date rows too.
+
+  --json
+      Machine-readable output (array of objects)
+
+  --all
+      Also list the packages that are already up to date
+
+  --max-time <string>
+      Maximum total time for one request (40s, 1min)
+
+  --connect-timeout <string>
+      Maximum time for the handshake
+
+  --content-time <string>
+      Maximum time to receive data
+
+  -v, --verbose
+      Print each request as it is made
+
+Examples:
+
+     wave outdated
+     wave outdated --json
+     wave outdated --all --json
+
+
+File: wave.info, Node: basedir, Next: doctor, Prev: outdated, Up: Top
 
 
 Print Summerwave's install root, which is where the binaries, the links
@@ -589,7 +790,12 @@ Examples:
 File: wave.info, Node: version, Next: manual, Prev: shellenv, Up: Top
 
 
-Print the installed Summerwave version.
+Print the installed Summerwave version. --json adds the protocol number
+and the list of things this build can do, so a GUI can tell an old CLI
+from a new one instead of guessing from a failed command.
+
+  --json
+      Machine-readable output (version, protocol, capabilities)
 
 Examples:
 

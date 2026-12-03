@@ -112,8 +112,10 @@ def main():
             from help import print_custom_help
             print_custom_help(lang)
         elif FirstWord in ("-V", "--version"):
+            # `wave -V --json` 与 `wave version --json` 是同一份输出：
+            # 图形界面多半是拿 `-V` 探活的，它也该能一次问全。
             from help import print_version
-            print_version()
+            print_version(" ".join(words))
         sys.exit(0)
 
     # 3. 命令分发
@@ -130,6 +132,17 @@ def main():
         # urllib 与 bash 子脚本里的 curl 都读环境变量 —— 一处生效，全部覆盖。
         # 这一步放在分发之前：任何 handler 及其子进程都继承这份环境。
         common.apply_proxy(options)
+
+        # `-y / --yes`：三处询问统一按「同意」处理。设置点只有这里一处，
+        # 各 handler 一律问 cli/consent.py，不自己再看命令行（见那个模块的说明）。
+        import consent
+        consent.configure(options.assume_yes)
+
+        # 用户级设置文件（`wave mirror set …` 写的那份）在这里补进环境变量：
+        # 之后的每个模块、每个 bash 子脚本、每个 curl 都从环境变量读地址，一处生效。
+        # 真正的环境变量优先 —— apply() 只补空缺。放在分发之前、任何请求之前。
+        import envfile
+        envfile.apply()
 
         # `--skip-ssl` 在这里只**记录**，真正生效要等确认之后（见 net/tls.py）。
         # install / upgrade 会先弹一句安全询问，用户答否时不能跳过校验；

@@ -151,6 +151,19 @@ def index_list_url(package_name=None):
     return url
 
 
+def catalog_url():
+    # 整棵索引的**单文件**投影（scripts/build_catalog.py 生成）。默认的 api 域名是
+    # raw.githubusercontent.com 的索引仓库，它本来就能直接发文件，所以不设镜像也取得到；
+    # 设了镜像就是镜像根下的同名文件。
+    return f"{api_domain()}/catalog.json"
+
+
+def catalog_sha256_url():
+    # 同一次生成写出的校验文件，内容形如 `<64 位十六进制>  catalog.json`。
+    # 只防传输损坏（半个文件、代理插了一行错误页），不做信任判断。
+    return f"{api_domain()}/catalog.sha256"
+
+
 def listing_names(text, dirs_only=False):
     # 上面两种来源的返回形式不同：GitHub API 是 JSON 数组，镜像是纯文本一行一条。
     # 统一成「名字列表」，具体怎么解读（去掉 @common、取 @ 后面当版本号）交给调用方。

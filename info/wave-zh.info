@@ -20,7 +20,9 @@ Summerwave 把每个软件包装进安装根目录下、带版本号的独立目
         的链接会自动退到剩下的最高版本，并在最后一个版本被卸载时一起
         消失。
 * list::	列出已安装的软件包及其版本，排成两竖列。
-* search::	在软件包索引（线上）里搜索。
+* status::	读取安装树，报告装了什么、装在哪、多大、何时装的、是你显式装
+        的还是被依赖带进来的，以及哪些软件包依赖它。不下载任何东西。
+* search::	在软件包索引（线上）里搜索。--all 不要求关键词，直接列全部。
 * info::	显示作者、简介、主页，以及已安装版本与索引里的可用版本。
 * selfupdate::	把 Summerwave 自身更新到自更新仓库里发布的版本。
 * link::	创建一个不带版本号的快捷方式，或把它改指到另一个已安装版本。
@@ -34,7 +36,28 @@ Summerwave 把每个软件包装进安装根目录下、带版本号的独立目
         只有 <根>/bin。已有的链接一律不动，所以它不会撤销 `wave
         unlink`。
 * mirror::	显示每一类数据实际获取地址，包括仍在使用内置默认值的项。
+        `set` 与 `unset` 把这些设置写进用户级文件，每条 wave 命令都
+        会读它（macOS：`~/Library/Application
+        Support/Summerwave/env.sh`，Linux：
+        `~/.config/summerwave/env.sh`）—— 从 Finder 启动的图形界面因
+        此也拿得到镜像地址，不必先去改 shell 配置。真正的环境变量仍
+        然优先于这个文件。
+* catalog::	把索引整份列出来：包名、本机能装的版本、一句话描述。底层是一
+        份本地快照（整个索引的一个文件），`wave info` / `search` /
+        `latest` 也用它，六小时后才回去问一次服务器有没有变。
+        `--json` 是图形界面的浏览页要的形状，`--refresh` 强制重新下
+        一份。
+* index::	查看、刷新或清空本地那几份索引快照。`wave catalog` 与 `wave
+        info` 之所以快，靠的就是它。status 说它在哪、多大岁数、收了
+        多少个包；refresh 重新下一次；clear 删掉，下一条命令会自己取
+        新的。
 * latest::	将本机已装的版本与索引里的最新版本比较，不下载。
+* outdated::	与 `wave latest --all` 同一次查询，但只报真的能更新的那些。
+        不下载任何东西。`--json` 每个包一个对象，字段 name /
+        installed / latest / status；status 取值：update-available、
+        up-to-date、local-is-newer、not-installed、not-in-index、
+        no-version-list、index-unreadable。`--all` 连已最新的也列出
+        来。
 * basedir::	打印 Summerwave 的安装根目录，可执行文件、链接与依赖都在这棵
         树下。这个路径是写死的（macOS 是 /opt/macwave，Linux 是
         /home/linuxwave/.linuxwave），没有配置文件，也搬不动。家目录
@@ -45,7 +68,9 @@ Summerwave 把每个软件包装进安装根目录下、带版本号的独立目
         哪条命令；退出码是发现的问题数，可以进脚本。
 * shellenv::	打印一段把 Summerwave 的目录加到 PATH 前面的 shell 代码。在
         shell 配置里 eval 一次即可；它自己什么也不改。
-* version::	打印当前安装的 Summerwave 版本。
+* version::	打印当前安装的 Summerwave 版本。`--json` 另加协议号与这份
+        CLI 能做的事（capabilities）—— 图形界面据此判断对面是老版本
+        还是新版本，不必等某条命令失败再猜。
 * manual::	显示完整手册（与 man / info 里的是同一份内容），可按命令名只
         看一节。
 
@@ -136,8 +161,15 @@ File: wave-zh.info, Node: install, Next: upgrade, Up: Top
   --raw
       给日志和脚本用的输出：不带 🌊、不带颜色、进度条用井号刻度
 
+  --json-progress
+      把安装过程写成 NDJSON 事件（plan / step / progress / done / error）
+
   -v, --verbose
       详细模式
+
+  -y, --yes
+      所有询问都按「同意」处理：低于声明版本照装、跳过 --skip-ssl 的提醒、
+      删掉旧版本
 
 Examples:
 
@@ -188,8 +220,15 @@ File: wave-zh.info, Node: upgrade, Next: reinstall, Prev: install, Up: Top
   --raw
       给日志和脚本用的输出：不带 🌊、不带颜色、进度条用井号刻度
 
+  --json-progress
+      把安装过程写成 NDJSON 事件（plan / step / progress / done / error）
+
   -v, --verbose
       详细模式
+
+  -y, --yes
+      所有询问都按「同意」处理：低于声明版本照装、跳过 --skip-ssl 的提醒、
+      删掉旧版本
 
 Examples:
 
@@ -238,6 +277,13 @@ File: wave-zh.info, Node: reinstall, Next: uninstall, Prev: upgrade, Up: Top
   --raw
       给日志和脚本用的输出：不带 🌊、不带颜色、进度条用井号刻度
 
+  --json-progress
+      把安装过程写成 NDJSON 事件（plan / step / progress / done / error）
+
+  -y, --yes
+      所有询问都按「同意」处理：低于声明版本照装、跳过 --skip-ssl 的提醒、
+      删掉旧版本
+
 Examples:
 
      wave reinstall jq
@@ -271,7 +317,7 @@ Examples:
      wave uninstall jq -a
 
 
-File: wave-zh.info, Node: list, Next: search, Prev: uninstall, Up: Top
+File: wave-zh.info, Node: list, Next: status, Prev: uninstall, Up: Top
 
 
 列出已安装的软件包及其版本，排成两竖列。
@@ -279,20 +325,51 @@ File: wave-zh.info, Node: list, Next: search, Prev: uninstall, Up: Top
   --raw
       给脚本用的纯文本：一行一个，不带 🌊，不分列
 
+  --json
+      以 JSON 输出：每个包只出现一次，已装版本收进数组
+
 Examples:
 
      wave list
      wave list --raw
+     wave list --json
 
 
-File: wave-zh.info, Node: search, Next: info, Prev: list, Up: Top
+File: wave-zh.info, Node: status, Next: search, Prev: list, Up: Top
 
 
-在软件包索引（线上）里搜索。
+读取安装树，报告装了什么、装在哪、多大、何时装的、是你显式装的还是被依赖
+带进来的，以及哪些软件包依赖它。不下载任何东西。
+
+  --json
+      以 JSON 输出：一个对象，含每个已装软件包的全部字段
+
+  --raw
+      一行一个 name@version，与 list --raw 同形
+
+Examples:
+
+     wave status
+     wave status --json
+     wave status --raw
+
+
+File: wave-zh.info, Node: search, Next: info, Prev: status, Up: Top
+
+
+在软件包索引（线上）里搜索。--all 不要求关键词，直接列全部。
+
+  --all
+      列出索引里的全部软件包（不需要关键词）
+
+  --json
+      以 JSON 输出：{query, all, packages}
 
 Examples:
 
      wave search json
+     wave search --all
+     wave search --all --json
 
 
 File: wave-zh.info, Node: info, Next: selfupdate, Prev: search, Up: Top
@@ -405,10 +482,14 @@ Examples:
      wave relink python3
 
 
-File: wave-zh.info, Node: mirror, Next: latest, Prev: relink, Up: Top
+File: wave-zh.info, Node: mirror, Next: catalog, Prev: relink, Up: Top
 
 
-显示每一类数据实际获取地址，包括仍在使用内置默认值的项。
+显示每一类数据实际获取地址，包括仍在使用内置默认值的项。`set` 与 `unset`
+把这些设置写进用户级文件，每条 wave 命令都会读它（macOS：
+`~/Library/Application Support/Summerwave/env.sh`，Linux：
+`~/.config/summerwave/env.sh`）—— 从 Finder 启动的图形界面因此也拿得到镜
+像地址，不必先去改 shell 配置。真正的环境变量仍然优先于这个文件。
 
   --json
       以 JSON 格式输出配置
@@ -440,13 +521,79 @@ Examples:
      wave mirror --show-password
 
 
-File: wave-zh.info, Node: latest, Next: basedir, Prev: mirror, Up: Top
+File: wave-zh.info, Node: catalog, Next: index, Prev: mirror, Up: Top
+
+
+把索引整份列出来：包名、本机能装的版本、一句话描述。底层是一份本地快照（
+整个索引的一个文件），`wave info` / `search` / `latest` 也用它，六小时后
+才回去问一次服务器有没有变。`--json` 是图形界面的浏览页要的形状，
+`--refresh` 强制重新下一份。
+
+  --json
+      给机器读的输出（每个包一个对象）
+
+  --refresh
+      就算本地快照还新鲜，也重新下载一份
+
+  --max-time <string>
+      单次请求最大时长（40s、1min、1min20s、2h；不输入单位默认 s）
+
+  --connect-timeout <string>
+      握手最大时长
+
+  --content-time <string>
+      接收数据的最大时长
+
+  -v, --verbose
+      详细模式
+
+Examples:
+
+     wave catalog
+     wave catalog --json
+     wave catalog --refresh
+
+
+File: wave-zh.info, Node: index, Next: latest, Prev: catalog, Up: Top
+
+
+查看、刷新或清空本地那几份索引快照。`wave catalog` 与 `wave info` 之所以
+快，靠的就是它。status 说它在哪、多大岁数、收了多少个包；refresh 重新下
+一次；clear 删掉，下一条命令会自己取新的。
+
+  --json
+      给机器读的输出
+
+  --max-time <string>
+      单次请求最大时长（40s、1min、1min20s、2h；不输入单位默认 s）
+
+  --connect-timeout <string>
+      握手最大时长
+
+  --content-time <string>
+      接收数据的最大时长
+
+  -v, --verbose
+      详细模式
+
+Examples:
+
+     wave index
+     wave index status --json
+     wave index refresh
+     wave index clear
+
+
+File: wave-zh.info, Node: latest, Next: outdated, Prev: index, Up: Top
 
 
 将本机已装的版本与索引里的最新版本比较，不下载。
 
   -a, --all
       检查每个已装软件包
+
+  --json
+      给机器读的输出（每个包一个对象）
 
   --max-time <string>
       单次请求最大时长（40s、1min、1min20s、2h；不输入单位默认 s）
@@ -464,10 +611,45 @@ Examples:
 
      wave latest jq
      wave latest --all
+     wave latest --all --json
      wave latest -a --max-time=1min
 
 
-File: wave-zh.info, Node: basedir, Next: doctor, Prev: latest, Up: Top
+File: wave-zh.info, Node: outdated, Next: basedir, Prev: latest, Up: Top
+
+
+与 `wave latest --all` 同一次查询，但只报真的能更新的那些。不下载任何东
+西。`--json` 每个包一个对象，字段 name / installed / latest / status；
+status 取值：update-available、up-to-date、local-is-newer、not-installed、
+not-in-index、no-version-list、index-unreadable。`--all` 连已最新的也列
+出来。
+
+  --json
+      给机器读的输出（对象数组）
+
+  --all
+      连已经是最新的包也列出来
+
+  --max-time <string>
+      单次请求最大时长（40s、1min、1min20s、2h；不输入单位默认 s）
+
+  --connect-timeout <string>
+      握手最大时长
+
+  --content-time <string>
+      接收数据的最大时长
+
+  -v, --verbose
+      详细模式
+
+Examples:
+
+     wave outdated
+     wave outdated --json
+     wave outdated --all --json
+
+
+File: wave-zh.info, Node: basedir, Next: doctor, Prev: outdated, Up: Top
 
 
 打印 Summerwave 的安装根目录，可执行文件、链接与依赖都在这棵树下。这个路
@@ -522,7 +704,12 @@ Examples:
 File: wave-zh.info, Node: version, Next: manual, Prev: shellenv, Up: Top
 
 
-打印当前安装的 Summerwave 版本。
+打印当前安装的 Summerwave 版本。`--json` 另加协议号与这份 CLI 能做的事（
+capabilities）—— 图形界面据此判断对面是老版本还是新版本，不必等某条命令
+失败再猜。
+
+  --json
+      给机器读的输出（version / protocol / capabilities）
 
 Examples:
 

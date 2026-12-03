@@ -18,8 +18,12 @@ RESET = '\033[0m'
 # -------------------- 依赖与配置 --------------------
 
 from configpaths import bin_dir, load_base_dir, payload_root, require_safe_token
+import catalog
 import domains
+import errorcode
 import flags
+import indexcache
+import platforminfo
 import tls
 from suggest import closest_name
 import steplog
@@ -46,6 +50,17 @@ UNKNOWN = "not in the index"
 NO_LIST = "no version list"
 READ_FAIL = "cannot read the index"
 
+# `--json` 用的机器可读状态。**只加不改**：GUI 按这些值分支，改字符串等于破坏契约。
+STATUS_CODES = {
+    UPDATE: "update-available",
+    CURRENT: "up-to-date",
+    AHEAD: "local-is-newer",
+    MISSING: "not-installed",
+    UNKNOWN: "not-in-index",
+    NO_LIST: "no-version-list",
+    READ_FAIL: "index-unreadable",
+}
+
 
 # -------------------- 查询 --------------------
 
@@ -55,8 +70,28 @@ def headers(url):
     return github_api_headers(url)
 
 
+def _snapshot(timeout=None):
+    """一份可用的本地快照；彻底没有时返回 None。
+
+    有了它，「看一眼有没有更新」是本地查表：几百个包各取一份版本清单要几十秒，
+    读一个文件只要几毫秒。没有就照旧逐文件取 —— 这层降级是**必须**的，因为
+    快照是加速手段，不是功能前提。
+    """
+    # 超时跟调用方共用：网络不通时快照这一跳先等一遍、逐文件取件再等一遍，
+    # 用户会以为命令卡死了。
+    document, source = catalog.ensure(
+        timeout=timeout.request_timeout if timeout is not None else None)
+    return None if source == "missing" else document
+
+
 def fetch_names(arch, timeout):
     """索引里的全部包名，一行一个。列不出来时返回 None，调用方退回「按已装的名字直接查」。"""
+    document = _snapshot(timeout)
+    if document is not None:
+        names = indexcache.names(document)
+        if names:
+            return names
+
     url = domains.index_list_url()
     try:
         response = requests.get(url, timeout=timeout.request_timeout,
@@ -72,6 +107,12 @@ def fetch_names(arch, timeout):
 
 def fetch_versions(package_name, arch, timeout):
     """返回 (版本号列表, 错误说明)。404 时版本列表为空、错误说明为 HTTP 404。"""
+    document = _snapshot(timeout)
+    if document is not None:
+        found = indexcache.versions(package_name, arch, document)
+        if found:
+            return sorted(found), None, None
+
     url = domains.index_list_url(package_name)
     steplog.detail(f"GET {domains.redact_url(url)}")
     try:
@@ -87,12 +128,19 @@ def fetch_versions(package_name, arch, timeout):
     if response.status_code != 200:
         return [], f"HTTP {response.status_code}", None
 
+    # 只收**本机这个平台**的记录。以前这里把 `name.split("@")[1]` 原样当版本号，
+    # 于是 `_7zz@26.06.linux-amd64` 的标签也进了版本列，`wave latest` 在 macOS 上
+    # 报出「26.06 → 26.06.linux-amd64 可更新」这种假更新（2026-12-03 实测）。
+    # arch 参数一直是收着的、没人用 —— 现在用上了（传进来的就是 arm64 / amd64）。
+    tag = platforminfo.bottle_tag(arch)
     versions = []
     for name in domains.listing_names(response.text):
-        if name.endswith("@common"):
+        if name.endswith("@common") or "@" not in name:
             continue
-        if "@" in name:
-            versions.append(name.split("@")[1])
+        suffix = name.split("@", 1)[1]
+        if not suffix.endswith("." + tag):
+            continue
+        versions.append(suffix[: -(len(tag) + 1)])
     return versions, None, None
 
 
@@ -254,6 +302,35 @@ def render(rows, arch):
         print(f"🌊 {name}  {current}  {marker}  {color}{row['status']}{RESET}{note}")
 
 
+def as_document(rows):
+    """`--json` 的形状。字段名与 WaveUI 的约定一致：name / installed / latest / status。
+
+    多带 `linked` 与 `problem`：前者是「真正在跑的那个版本」，后者是读不出来的原因
+    （`problem` 只在失败时出现）。GUI 用不到可以忽略，但它们没法从别处推出来。
+    """
+    document = []
+    for row in rows:
+        item = {
+            "name": row["name"],
+            "installed": row["current"],
+            "latest": row["latest"],
+            "status": STATUS_CODES.get(row["status"], row["status"]),
+            "linked": row["linked"],
+        }
+        if row["problem"]:
+            item["problem"] = row["problem"]
+        document.append(item)
+    return document
+
+
+def emit(rows, arch, as_json):
+    if as_json:
+        import json
+        print(json.dumps(as_document(rows), indent=2, ensure_ascii=False))
+        return
+    render(rows, arch)
+
+
 def summarize(rows):
     outdated = [row["name"] for row in rows if row["status"] == UPDATE]
     total = len(rows)
@@ -291,6 +368,7 @@ def split_arguments(input_string):
     everything = False
     names = []
     verbose = False
+    as_json = False
 
     position = 0
     while position < len(words):
@@ -312,6 +390,8 @@ def split_arguments(input_string):
                     position += 1
             elif flag == "--all":
                 everything = True
+            elif flag == "--json":
+                as_json = True
             elif flag == "--verbose":
                 verbose = True
             else:
@@ -327,7 +407,7 @@ def split_arguments(input_string):
             else:
                 reject_flag(f"-{letter}")
 
-    return everything, names, verbose
+    return everything, names, verbose, as_json
 
 
 def resolve_timeout(input_string):
@@ -338,10 +418,38 @@ def resolve_timeout(input_string):
     return budget
 
 
+def collect_rows(pairs, arch, timeout):
+    """把 (显示名, 包名) 列表查成 rows。并发，但单个包时保持串行 ——
+    「一个包的失败信息」比省那点时间重要。"""
+    def task(pair):
+        display_name, package_name = pair
+        versions, problem, advice = fetch_versions(package_name, arch, timeout)
+        return build_row(display_name, highest(versions), problem), advice
+
+    if len(pairs) == 1:
+        results = [task(pairs[0])]
+    else:
+        with futures.ThreadPoolExecutor(max_workers=min(MAX_WORKERS, len(pairs))) as pool:
+            results = list(pool.map(task, pairs))
+    rows = [row for row, _advice in results]
+    advice = results[0][1] if len(results) == 1 else None
+    return rows, advice
+
+
+def installed_pairs(arch, timeout):
+    """已装包 → (显示名, 包名)。没有装任何东西时返回空列表。"""
+    targets = installed_bin_names()
+    if not targets:
+        return [], None
+    index_names = fetch_names(arch, timeout)
+    packages = [resolve_package_name(bin_name, index_names) for bin_name in targets]
+    return list(zip(targets, packages)), index_names
+
+
 # -------------------- 入口 --------------------
 
 def handle_latest(input_string):
-    everything, names, verbose = split_arguments(input_string)
+    everything, names, verbose, as_json = split_arguments(input_string)
     steplog.set_verbose(verbose)
     timeout = resolve_timeout(input_string)
 
@@ -357,13 +465,16 @@ def handle_latest(input_string):
                      hint=["wave latest <name>", "wave latest --all"])
 
     if everything:
-        targets = installed_bin_names()
-        if not targets:
-            print("🌊 No packages installed yet.")
-            return 0
         # 名称清单一次就够：既用来把 bin_name 对到包名，也用来解释查不到的那些
-        index_names = fetch_names(arch, timeout)
-        packages = [resolve_package_name(bin_name, index_names) for bin_name in targets]
+        pairs, index_names = installed_pairs(arch, timeout)
+        if not pairs:
+            if as_json:
+                print("[]")
+            else:
+                print("🌊 No packages installed yet.")
+            return 0
+        targets = [display for display, _package in pairs]
+        packages = [package for _display, package in pairs]
     else:
         raw = names[0]
         if "@" in raw:
@@ -375,28 +486,15 @@ def handle_latest(input_string):
         packages = [package_name]
         index_names = None
 
-    def task(pair):
-        display_name, package_name = pair
-        versions, problem, advice = fetch_versions(package_name, arch, timeout)
-        return build_row(display_name, highest(versions), problem), advice
-
     pairs = list(zip(targets, packages))
-    advice = None
-    if len(pairs) == 1:
-        results = [task(pairs[0])]
-    else:
-        with futures.ThreadPoolExecutor(max_workers=min(MAX_WORKERS, len(pairs))) as pool:
-            results = list(pool.map(task, pairs))
-    rows = [row for row, _advice in results]
-    if len(results) == 1:
-        advice = results[0][1]
+    rows, advice = collect_rows(pairs, arch, timeout)
 
     if not everything:
         # 单个包：查不到就是错，先把话说清楚，不必先打一行全是破折号的表
         row = rows[0]
-        if row["status"] in (UNKNOWN, NO_LIST, READ_FAIL):
+        if row["status"] in (UNKNOWN, NO_LIST, READ_FAIL) and not as_json:
             report_failure(row, arch, timeout, advice)
-        render(rows, arch)
+        emit(rows, arch, as_json)
         return 0
 
     # --all：名字清单在手，可以分清「索引里没这个名字」和「有名字但没出清单」。
@@ -406,8 +504,56 @@ def handle_latest(input_string):
         if row["status"] == UNKNOWN and row["name"].casefold() in folded:
             row["status"] = NO_LIST
 
-    render(rows, arch)
-    summarize(rows)
+    emit(rows, arch, as_json)
+    if not as_json:
+        summarize(rows)
+    return 0
+
+
+def handle_outdated(input_string):
+    """`wave outdated`：只报「有新版」的已装包。
+
+    与 `wave latest --all` 同一个查询，区别只有两点：默认把 up-to-date 的滤掉，
+    以及空结果不是沉默而是明确一句（GUI 要能确定「确实都最新」）。
+    `--all` 保留全部行（想连「已最新」一起看时用）。
+    """
+    everything, names, verbose, as_json = split_arguments(input_string)
+    if names:
+        steplog.fail("wave outdated takes no package name",
+                     hint=["wave outdated", "wave outdated --json", "wave latest <name>"])
+    steplog.set_verbose(verbose)
+    timeout = resolve_timeout(input_string)
+
+    from pkginstaller import detect_arch
+    arch = detect_arch()
+
+    pairs, index_names = installed_pairs(arch, timeout)
+    if not pairs:
+        if as_json:
+            import json
+            print(json.dumps([], indent=2))
+        else:
+            print("🌊 Nothing is installed yet.")
+        return 0
+
+    rows, _advice = collect_rows(pairs, arch, timeout)
+    # 「索引里没这个名字」「有名字但没出清单」这两种要分清（与 --all 同一套判据）
+    folded = {name.casefold() for name in index_names or []}
+    for row in rows:
+        if row["status"] == UNKNOWN and row["name"].casefold() in folded:
+            row["status"] = NO_LIST
+
+    if not everything:
+        rows = [row for row in rows if row["status"] == UPDATE]
+
+    if not rows:
+        if as_json:
+            print("[]")
+        else:
+            print("🌊 Everything is up to date.")
+        return 0
+
+    emit(rows, arch, as_json)
     return 0
 
 
@@ -424,18 +570,21 @@ def report_failure(row, arch, timeout, advice=None):
             if close:
                 hint.append(f"did you mean `{close}`?  try: wave latest {close}")
             hint.append("search the index by part of the name: wave search <词>")
-            steplog.fail(f"{name} is not in the index", hint=hint)
+            steplog.fail(f"{name} is not in the index", hint=hint,
+                 code=errorcode.NOT_FOUND)
         # 名字在清单里，却读不到它的版本清单 —— 问题在清单本身，不在拼写
         steplog.fail(f"the index has no version list for {name}",
                      response=row["problem"] or "empty list",
                      hint=["if every package is like this, the mirror has no versions "
-                           "lists yet (see docs/MIRROR-SETUP.md)"])
+                           "lists yet (see docs/MIRROR-SETUP.md)"],
+                 code=errorcode.NOT_FOUND)
 
     # 连名字清单都拿不到：只能是网络 / 证书 / 地址问题，别再猜包名。
     # 证书问题的那几行（过期、自签、链不完整、主机名）由 fetch_versions 带回来。
     steplog.fail(f"cannot read the version list for {name}",
                  response=row["problem"] or "empty list",
-                 hint=advice or "check the network and any --proxy setting, then retry")
+                 hint=advice or "check the network and any --proxy setting, then retry",
+                 code=errorcode.NETWORK)
 
 
 def main():

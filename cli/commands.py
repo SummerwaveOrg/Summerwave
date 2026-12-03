@@ -79,6 +79,8 @@ COMMANDS = (
                           "still works)"),
             ("-F, --force", "Install anyway when the running macOS is older than the package declares"),
             ("--raw", "Plain output for logs and scripts: no emoji, no colours, ASCII progress bar"),
+            ("--json-progress", "Print the install as NDJSON events on stdout: plan / step / progress / done / error"),
+            ("-y, --yes", "Assume yes for every question: install below the declared macOS, skip the --skip-ssl warning, remove old versions"),
             ("-v, --verbose", "Verbose mode"),
         ],
         examples=[
@@ -111,6 +113,8 @@ COMMANDS = (
             ("--content-time <string>", "Maximum time to receive data"),
             ("-F, --force", "Install anyway when the running macOS is older than the package declares"),
             ("--raw", "Plain output for logs and scripts: no emoji, no colours, ASCII progress bar"),
+            ("--json-progress", "Print the install as NDJSON events on stdout: plan / step / progress / done / error"),
+            ("-y, --yes", "Assume yes for every question: install below the declared macOS, skip the --skip-ssl warning, remove old versions"),
             ("-v, --verbose", "Verbose mode"),
         ],
         examples=[
@@ -145,6 +149,8 @@ COMMANDS = (
                           "still works)"),
             ("-F, --force", "Install anyway when the running macOS is older than the package declares"),
             ("--raw", "Plain output for logs and scripts: no emoji, no colours, ASCII progress bar"),
+            ("--json-progress", "Print the install as NDJSON events on stdout: plan / step / progress / done / error"),
+            ("-y, --yes", "Assume yes for every question: install below the declared macOS, skip the --skip-ssl warning, remove old versions"),
         ],
         examples=[
             "wave reinstall jq",
@@ -213,15 +219,39 @@ COMMANDS = (
         takes_input=True,
         listed=True,
         summary="List installed packages",
-        usage="wave list [--raw]",
+        usage="wave list [--raw|--json]",
         desc="List the packages you have installed, with their versions, in two "
-             "columns.",
+             "columns. --json prints one object instead, with every installed "
+             "version of each package.",
         flags=[
             ("--raw", "Plain output for scripts: one name per line, no emoji, no columns"),
+            ("--json", "Print as JSON: one object with each package and all its installed versions"),
         ],
         examples=[
             "wave list",
             "wave list --raw",
+            "wave list --json",
+        ],
+    ),
+    Command(
+        name="status",
+        module="pkginfohelper",
+        handler="handle_status_command",
+        takes_input=True,
+        listed=True,
+        summary="Show a detailed inventory of installed packages (local only)",
+        usage="wave status [--json|--raw]",
+        desc="Read the install tree and report what is installed, where, how big, "
+             "when it was installed, whether you requested it or it came in as a "
+             "dependency, and which packages depend on it. Nothing is downloaded.",
+        flags=[
+            ("--json", "Print as JSON, one object with every installed package"),
+            ("--raw", "One name@version per line, like list --raw"),
+        ],
+        examples=[
+            "wave status",
+            "wave status --json",
+            "wave status --raw",
         ],
     ),
     Command(
@@ -231,12 +261,17 @@ COMMANDS = (
         takes_input=True,
         listed=True,
         summary="Search for a package in the index",
-        usage="wave search <keyword>",
-        desc="Search the online package index.",
+        usage="wave search <keyword> [--json] | wave search --all [--json]",
+        desc="Search the online package index. With --all, list every package "
+             "without a keyword; --json prints the matches as a structured object.",
         flags=[
+            ("--all", "List every package in the index (no keyword needed)"),
+            ("--json", "Print as JSON: {query, all, packages}"),
         ],
         examples=[
             "wave search json",
+            "wave search --all",
+            "wave search --all --json",
         ],
     ),
     Command(
@@ -364,8 +399,14 @@ COMMANDS = (
         takes_input=True,
         listed=True,
         summary="Show which addresses packages are fetched from",
-        usage="wave mirror [flags]",
-        desc="Show the address each kind of data is fetched from, including the built-in defaults for anything not overridden by an environment variable.",
+        usage="wave mirror | wave mirror get [<name>] | wave mirror set <name> <value> | wave mirror unset <name>",
+        desc="Show the address each kind of data is fetched from, including the built-in "
+             "defaults for anything not overridden. `set` and `unset` write those settings "
+             "into a per-user file that every wave command reads (macOS: "
+             "~/Library/Application Support/Summerwave/env.sh, Linux: "
+             "~/.config/summerwave/env.sh), which is what makes a mirror reachable from a "
+             "GUI started by the Finder — no shell environment involved. A real environment "
+             "variable still wins over the file.",
         flags=[
             ("--json", "Print the configuration as JSON"),
             ("--yaml", "Print the configuration as YAML"),
@@ -383,6 +424,59 @@ COMMANDS = (
         ],
     ),
     Command(
+        name="catalog",
+        module="catalog",
+        handler="handle_catalog",
+        takes_input=True,
+        listed=True,
+        summary="List every package in the index (one snapshot, no per-package requests)",
+        usage="wave catalog [--json] [--refresh]",
+        desc="Print the whole index from a single cached snapshot: name, versions that "
+             "run on this machine, and the one-line description. The snapshot is "
+             "downloaded once and reused by `wave info`, `wave search` and `wave latest`; "
+             "it is revalidated with a conditional request after six hours. --json is the "
+             "shape GUIs want, --refresh forces a full download.",
+        flags=[
+            ("--json", "Machine-readable output (one object per package)"),
+            ("--refresh", "Download the snapshot even if the cached one looks fresh"),
+            ("--max-time <string>", "Maximum total time for one request (40s, 1min)"),
+            ("--connect-timeout <string>", "Maximum time for the handshake"),
+            ("--content-time <string>", "Maximum time to receive data"),
+            ("-v, --verbose", "Print each request as it is made"),
+        ],
+        examples=[
+            "wave catalog",
+            "wave catalog --json",
+            "wave catalog --refresh",
+        ],
+    ),
+    Command(
+        name="index",
+        module="catalog",
+        handler="handle_index",
+        takes_input=True,
+        listed=True,
+        summary="Inspect or refresh the cached copy of the index",
+        usage="wave index [status|refresh|clear]",
+        desc="The local snapshot is what makes `wave catalog` and `wave info` fast. "
+             "status prints where it is, how old it is and how many packages it holds; "
+             "refresh downloads it again; clear deletes it so the next command fetches "
+             "a fresh one.",
+        flags=[
+            ("--json", "Machine-readable output"),
+            ("--max-time <string>", "Maximum total time for one request (40s, 1min)"),
+            ("--connect-timeout <string>", "Maximum time for the handshake"),
+            ("--content-time <string>", "Maximum time to receive data"),
+            ("-v, --verbose", "Print each request as it is made"),
+        ],
+        examples=[
+            "wave index",
+            "wave index status --json",
+            "wave index refresh",
+            "wave index clear",
+        ],
+    ),
+    Command(
         name="latest",
         module="latest",
         handler="handle_latest",
@@ -393,6 +487,7 @@ COMMANDS = (
         desc="Compare what you have with the newest version in the index; nothing is downloaded.",
         flags=[
             ("-a, --all", "Check every installed package"),
+            ("--json", "Machine-readable output (one object per package)"),
             ("--max-time <string>", "Maximum total time for one request (40s, 1min)"),
             ("--connect-timeout <string>", "Maximum time for the handshake"),
             ("--content-time <string>", "Maximum time to receive data"),
@@ -401,7 +496,35 @@ COMMANDS = (
         examples=[
             "wave latest jq",
             "wave latest --all",
+            "wave latest --all --json",
             "wave latest -a --max-time=1min",
+        ],
+    ),
+    Command(
+        name="outdated",
+        module="latest",
+        handler="handle_outdated",
+        takes_input=True,
+        listed=True,
+        summary="List installed packages that have a newer version (JSON for GUIs)",
+        usage="wave outdated [--json] [--all]",
+        desc="Same lookup as `wave latest --all`, but only the packages that actually have "
+             "an update. Nothing is downloaded. --json prints one object per package with "
+             "name / installed / latest / status, where status is one of update-available, "
+             "up-to-date, local-is-newer, not-installed, not-in-index, no-version-list, "
+             "index-unreadable. --all keeps the up-to-date rows too.",
+        flags=[
+            ("--json", "Machine-readable output (array of objects)"),
+            ("--all", "Also list the packages that are already up to date"),
+            ("--max-time <string>", "Maximum total time for one request (40s, 1min)"),
+            ("--connect-timeout <string>", "Maximum time for the handshake"),
+            ("--content-time <string>", "Maximum time to receive data"),
+            ("-v, --verbose", "Print each request as it is made"),
+        ],
+        examples=[
+            "wave outdated",
+            "wave outdated --json",
+            "wave outdated --all --json",
         ],
     ),
     Command(
@@ -462,12 +585,15 @@ COMMANDS = (
         name="version",
         module="help",
         handler="print_version",
-        takes_input=False,
+        takes_input=True,
         listed=False,
         summary="Print the installed Summerwave version",
-        usage="wave version",
-        desc="Print the installed Summerwave version.",
+        usage="wave version [--json]",
+        desc="Print the installed Summerwave version. --json adds the protocol number "
+             "and the list of things this build can do, so a GUI can tell an old CLI "
+             "from a new one instead of guessing from a failed command.",
         flags=[
+            ("--json", "Machine-readable output (version, protocol, capabilities)"),
         ],
         examples=[
             "wave version",

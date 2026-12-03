@@ -58,13 +58,16 @@ VALUE_EXAMPLES = {
 class Options:
     """一次命令行的公共选项。字段都是「解析完、校验过」的终值。"""
 
-    __slots__ = ("verbose", "resume", "skip_ssl",
+    __slots__ = ("verbose", "resume", "skip_ssl", "assume_yes",
                  "proxy", "limit_rate", "timeout_raws", "timeouts")
 
     def __init__(self):
         self.verbose = False
         self.resume = False
         self.skip_ssl = False
+        # -y / --yes：三处询问（min_os / --skip-ssl / -X 删旧版本）统一按同意处理。
+        # 语义与其它处唯一的解释在 cli/consent.py。
+        self.assume_yes = False
         self.proxy = ""
         self.limit_rate = None
         self.timeout_raws = {}
@@ -72,7 +75,8 @@ class Options:
 
     def __repr__(self):
         return (f"Options(verbose={self.verbose}, resume={self.resume}, "
-                f"skip_ssl={self.skip_ssl}, proxy={self.proxy!r}, "
+                f"skip_ssl={self.skip_ssl}, assume_yes={self.assume_yes}, "
+                f"proxy={self.proxy!r}, "
                 f"limit_rate={self.limit_rate}, timeouts={self.timeouts})")
 
 
@@ -111,6 +115,8 @@ def parse(source):
                     options.verbose = True
                 elif letter == "C":
                     options.resume = True
+                elif letter == "y":
+                    options.assume_yes = True
             continue
 
         name, has_inline, inline = word.partition("=")
@@ -120,6 +126,8 @@ def parse(source):
             options.resume = True
         elif name == "--skip-ssl":
             options.skip_ssl = True
+        elif name == "--yes":
+            options.assume_yes = True
         elif name in VALUE_EXAMPLES:
             raw, index = _take(words, index, name, has_inline, inline)
             _apply(options, raws, name, raw)

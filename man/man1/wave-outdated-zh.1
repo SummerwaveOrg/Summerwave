@@ -1,0 +1,40 @@
+.TH WAVE-OUTDATED-ZH 1 "" "Summerwave" "Summerwave Manual"
+
+.SH 名称
+wave-outdated-zh \- 与 `wave latest --all` 同一次查询，但只报真的能更新的那些。不下载任何东西。`--json` 每个包一个对象，字段 name / installed / latest / status；status 取值：update-available、up-to-date、local-is-newer、not-installed、not-in-index、no-version-list、index-unreadable。`--all` 连已最新的也列出来。
+.SH 用法
+.B wave outdated [\-\-json] [\-\-all]
+.SH 说明
+与 `wave latest --all` 同一次查询，但只报真的能更新的那些。不下载任何东
+西。`--json` 每个包一个对象，字段 name / installed / latest / status；
+status 取值：update-available、up-to-date、local-is-newer、not-installed、
+not-in-index、no-version-list、index-unreadable。`--all` 连已最新的也列
+出来。
+.SH 选项
+.TP
+.B \-\-json
+给机器读的输出（对象数组）
+.TP
+.B \-\-all
+连已经是最新的包也列出来
+.TP
+.B \-\-max\-time <string>
+单次请求最大时长（40s、1min、1min20s、2h；不输入单位默认 s）
+.TP
+.B \-\-connect\-timeout <string>
+握手最大时长
+.TP
+.B \-\-content\-time <string>
+接收数据的最大时长
+.TP
+.B \-v, \-\-verbose
+详细模式
+
+.SH 示例
+.nf
+wave outdated
+wave outdated --json
+wave outdated --all --json
+.fi
+.SH 另见
+wave-zh(1)

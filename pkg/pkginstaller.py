@@ -32,7 +32,11 @@ from configpaths import (
     require_safe_filename,
     require_safe_token,
 )
+import catalog
 import common
+import consent
+import errorcode
+import indexcache
 import platforminfo
 import domains
 import tls
@@ -40,6 +44,7 @@ import flags as flags_module
 import timeouts
 import silent
 import steplog
+import progressjson
 from suggest import closest_name, name_examples
 
 
@@ -208,16 +213,19 @@ def confirm_min_os(record_text, pkg_name, pkg_version, force=False):
     warning = (f"{YELLOW}🌊 Warning: {pkg_name}@{pkg_version} declares macOS "
                f"{declared} or later, this machine is {actual}.{RESET}")
 
-    # -F/--force 越过询问，但警告照打 —— -s 时连警告一起静默（fd 上其实已经指向
-    # /dev/null 了，这里显式判断是让意图写在代码里，不依赖那层副作用）。
-    if force:
+    # -F/--force 与 -y/--yes 都越过询问，但警告照打 —— -s 时连警告一起静默
+    # （fd 上其实已经指向 /dev/null 了，这里显式判断是让意图写在代码里，
+    # 不依赖那层副作用）。两者区别只在语义：-F 说的是「这个包我认了」，
+    # -y 说的是「这一路上所有问题都答 yes」。
+    if force or consent.assumed():
         if not silent.is_silent():
             print(warning)
         return True
 
-    # -s 问不到答复，直接拒绝，不询问。原因由调用点的 steplog.fail 输出：
-    # 纯 -s 时 fd 已指向 /dev/null（一个字节都不出去），-sS 时才留着错误。
-    if silent.is_silent():
+    # 问不到人就没有答复，按中止处理（三个询问点同一条规则，见 cli/consent.py）。
+    # 原因由调用点的 steplog.fail 输出：纯 -s 时 fd 已指向 /dev/null
+    # （一个字节都不出去），-sS 时才留着错误；--json-progress 时同样没有终端可问。
+    if not consent.can_ask():
         return False
 
     print(warning)
@@ -250,12 +258,24 @@ def confirm_skip_ssl(flags):
         tls.revoke()
         return False
 
-    if silent.is_silent():
-        # 静默模式不提问，也**不**改走「按拒绝处理」那条路：
-        # 用户已经把旗标写出来了，那就是他的意思（与 -X 同一条原则）。
-        # 若这里默默拒绝，装失败时会抛一个 SSL 错误，而用户以为自己已经跳过了。
+    if consent.assumed():
+        # `-y / --yes`：用户事先同意了所有询问。这是唯一能「不提问也跳过校验」
+        # 的写法 —— 静默地替用户同意降低安全性，不该由 `-s` 顺手完成。
         tls.grant()
         return True
+
+    if not consent.can_ask():
+        # 静默 / --json-progress：问不到人就是没有同意（三个询问点同一条规则）。
+        # **必须**明确失败，不能默默按「带校验」装下去 —— 那样用户写了
+        # --skip-ssl 却拿到一个 SSL 错误，看起来像旗标没生效。也不该默默跳过
+        # 校验：那是在没有人同意的情况下降低安全性。
+        tls.revoke()
+        steplog.fail(
+            "--skip-ssl needs a confirmation, and there is no terminal to ask on",
+            hint=["nothing was downloaded or installed",
+                  "add -y / --yes to say yes up front",
+                  "or drop --skip-ssl if certificate verification works here"],
+                code=errorcode.DECLINED)
 
     # 红色：这是本工具唯一一处「用户主动要求降低安全性」的地方，提示必须
     # 与普通询问区分开。与下面的 retry 询问同一种颜色（RED_BOLD）。
@@ -274,7 +294,8 @@ def confirm_skip_ssl(flags):
             "not installing with --skip-ssl: the confirmation was declined",
             hint=["nothing was downloaded or installed",
                   "run it again and answer y at the prompt to skip verification",
-                  "or drop --skip-ssl if certificate verification works on this network"])
+                  "or drop --skip-ssl if certificate verification works on this network"],
+                code=errorcode.DECLINED)
 
     tls.grant()
     return True
@@ -568,6 +589,59 @@ class _RawProgress:
         print(f"{self._label}: {bar} {percent:3d}%")
 
 
+class _JsonProgress:
+    """`--json-progress` 的下载进度：直接改用事件流，没有文本进度条。
+
+    节流是有意的：一个 30 MB 的包会有几百次 chunk 回调，逐个发事件等于用一个
+    高频日志把 GUI 的队列打满。按 1% 或 250 ms 取其一发出，肉眼与进度条同样
+    平滑，而事件量从几百降到个位数。
+
+    总长度未知时不发进度（只发下载开始那一条 step 事件）—— 报字节数没有百分比
+    可算，而 GUI 拿一个没有分母的数字也没法画。
+    """
+
+    STEP_PERCENT = 1
+    MIN_INTERVAL = 0.25
+
+    def __init__(self, label, total, done=0):
+        self._label = label
+        self._total = total
+        self._done = done
+        self._shown = self._percent(done) if total else None
+        self._last_emit = 0.0
+        # 已经报过的百分比。advance() 走到 100 与 finish() 都会想报 100，
+        # 不记着就会发出两条一模一样的进度事件。
+        self._emitted = None
+
+    def _percent(self, done):
+        return min(100, done * 100 // self._total) if self._total else None
+
+    def _emit(self, force=False):
+        now = time.monotonic()
+        percent = self._percent(self._done)
+        if percent is None:
+            return
+        if not force:
+            if self._shown is not None and percent - self._shown < self.STEP_PERCENT:
+                if now - self._last_emit < self.MIN_INTERVAL:
+                    return
+            elif now - self._last_emit < self.MIN_INTERVAL:
+                return
+        if percent == self._emitted:
+            return
+        self._shown = percent
+        self._emitted = percent
+        self._last_emit = now
+        progressjson.progress("download", self._done, self._total)
+
+    def advance(self, size):
+        self._done += size
+        self._emit()
+
+    def finish(self):
+        self._emit(force=True)
+
+
 def download_file(url, temp_path, config, input_string, display_name):
     request_kwargs = {"stream": True}
 
@@ -619,14 +693,16 @@ def download_file(url, temp_path, config, input_string, display_name):
                     response="404 Not Found",
                     hint=["the index lists this payload but the mirror does not have it",
                           "ask the administrator to re-sync the mirror, or use "
-                          "--install-from-source to fetch it from upstream"])
+                          "--install-from-source to fetch it from upstream"],
+                code=errorcode.NOT_FOUND)
             elif response.status_code not in (200, 206):
                 steplog.fail(
                     f"download failed: {display_name}",
                     request=url,
                     response=f"HTTP {response.status_code}",
                     hint="usually the mirror is temporarily unavailable; retry later. "
-                         "If it keeps failing, contact the administrator.")
+                         "If it keeps failing, contact the administrator.",
+                code=errorcode.HTTP)
 
             # 如果服务器不支持续传
             if response.status_code == 200 and existing_size > 0:
@@ -642,7 +718,17 @@ def download_file(url, temp_path, config, input_string, display_name):
 
             chunks = _iter_chunks(response, limit_bps)
 
-            if silent.is_raw():
+            if progressjson.enabled():
+                # --json-progress：只发事件，不画任何文本进度条。
+                # 起点事件已由 steplog.begin("download") 发过，这里只补进度与终点。
+                bar = _JsonProgress(display_name, total_size, done=existing_size)
+                with open(temp_path, mode) as f:
+                    for chunk in chunks:
+                        f.write(chunk)
+                        bar.advance(len(chunk))
+                bar.finish()
+                progressjson.step("download", status="ok")
+            elif silent.is_raw():
                 # --raw：井号刻度。放在最前面，因为 rich 与「点号」两路都带
                 # 人类阅读的呈现（重绘 / 无进度），都不适合进日志。
                 bar = _RawProgress(display_name, total_size, done=existing_size)
@@ -733,7 +819,8 @@ def download_file(url, temp_path, config, input_string, display_name):
                 f"download failed: {display_name}",
                 request=url,
                 response=f"HTTP {status_code}",
-                hint="check the network, the proxy (--proxy) and the mirror, then retry")
+                hint="check the network, the proxy (--proxy) and the mirror, then retry",
+                code=errorcode.HTTP)
 
         except Exception as e:
             # 证书问题要分类说：过期 / 自签 / 链不完整 / 主机名不匹配 / 纯网络，
@@ -744,7 +831,8 @@ def download_file(url, temp_path, config, input_string, display_name):
                 response=str(e),
                 hint=tls.hints(e, url, fallback=[
                     "check the network and the proxy (--proxy)",
-                    "for certificate problems, --skip-ssl bypasses verification (insecure)"]))
+                    "for certificate problems, --skip-ssl bypasses verification (insecure)"],
+                code=errorcode.for_exception(e, url)))
 
     return temp_path
 
@@ -786,14 +874,16 @@ def fetch_common_fields(package_name, timeout=DEFAULT_TIMEOUT):
                 request=url,
                 response=f"HTTP {response.status_code}",
                 hint=[f"check the package exists: `wave search {package_name}`",
-                      "check SUMMERWAVE_API_DOMAIN points at <mirror>/Summerwave/sealane/HEAD"])
+                      "check SUMMERWAVE_API_DOMAIN points at <mirror>/Summerwave/sealane/HEAD"],
+                code=errorcode.NOT_FOUND if response.status_code == 404 else errorcode.HTTP)
     except SystemExit:
         raise
     except Exception as e:
         steplog.fail("error while reading the @common metadata",
                      request=url, response=str(e),
                      hint=tls.hints(e, url,
-                                    fallback="check the network and any --proxy setting, then retry"))
+                                    fallback="check the network and any --proxy setting, then retry"),
+                code=errorcode.for_exception(e, url))
 
     return parse_common_fields(response.text)
 
@@ -840,7 +930,8 @@ def _explain_missing_version_list(package_name, api_url, timeout):
             hint=["check SUMMERWAVE_API_DOMAIN points at <mirror>/Summerwave/sealane/HEAD",
                   "if every package fails this way, the mirror has no versions lists "
                   "yet (see docs/MIRROR-SETUP.md)",
-                  "check the network and any --proxy setting, then retry"])
+                  "check the network and any --proxy setting, then retry"],
+            code=errorcode.NETWORK)
 
     if not names:
         steplog.fail(
@@ -848,7 +939,8 @@ def _explain_missing_version_list(package_name, api_url, timeout):
             request=api_url,
             hint=["the mirror has not generated its versions lists yet "
                   "(see docs/MIRROR-SETUP.md)",
-                  "ask the administrator to re-run scripts/build_versions_index.py"])
+                  "ask the administrator to re-run scripts/build_versions_index.py"],
+            code=errorcode.DATA)
 
     folded = {name.casefold() for name in names}
     if package_name.casefold() not in folded:
@@ -866,7 +958,8 @@ def _explain_missing_version_list(package_name, api_url, timeout):
         if examples:
             hint.append(f"{label}: " + ", ".join(examples))
         hint.append("list every match for part of a name: wave search <part of a name>")
-        steplog.fail(f"no package named '{package_name}' in the index", hint=hint)
+        steplog.fail(f"no package named '{package_name}' in the index", hint=hint,
+                code=errorcode.NOT_FOUND)
 
     # 名字确实存在，只是镜像没提供它的版本清单
     steplog.fail(
@@ -876,11 +969,31 @@ def _explain_missing_version_list(package_name, api_url, timeout):
         hint=["the package name is right; the mirror is missing this file",
               "ask the administrator to re-run scripts/build_versions_index.py on the mirror",
               "if every package is like this, the mirror has no versions lists yet "
-              "(see docs/MIRROR-SETUP.md)"])
+              "(see docs/MIRROR-SETUP.md)"],
+                code=errorcode.NOT_FOUND)
 
 
-def fetch_max_version(package_name, timeout=DEFAULT_TIMEOUT):
-    # 版本清单：默认走 GitHub API，设了索引镜像时读镜像自己的清单（见 domains.index_list_url）
+def _snapshot_versions(package_name, arch, timeout=DEFAULT_TIMEOUT):
+    # 本地快照里这个包在本平台的版本；没有快照（或快照里没有这个包）时返回 []，
+    # 调用方退回逐文件取件。超时与本次安装共用，网络不通时只等一次。
+    document, source = catalog.ensure(timeout=_as_request_timeout(timeout))
+    if source == "missing":
+        return []
+    return sorted(indexcache.versions(package_name, arch, document))
+
+
+def fetch_max_version(package_name, timeout=DEFAULT_TIMEOUT, arch=None):
+    # 版本清单：有本地快照就先读它（一次取件，之后全是本地查表），没有才逐文件取：
+    # 默认走 GitHub API，设了索引镜像时读镜像自己的清单（见 domains.index_list_url）。
+    arch = arch or detect_arch()
+    snapshot = _snapshot_versions(package_name, arch, timeout)
+    if snapshot:
+        from versioncompare import get_max_version
+        chosen = get_max_version(snapshot)
+        steplog.detail(f"{len(snapshot)} version(s) in the local index, "
+                       f"highest is {chosen}")
+        return chosen
+
     api_url = domains.index_list_url(package_name)
     steplog.detail(f"GET {domains.redact_url(api_url)}")
     try:
@@ -894,15 +1007,20 @@ def fetch_max_version(package_name, timeout=DEFAULT_TIMEOUT):
                 f"cannot read the version list for {package_name}",
                 request=api_url,
                 response=f"HTTP {response.status_code}",
-                hint="check the network and any --proxy setting, then retry")
+                hint="check the network and any --proxy setting, then retry",
+                code=errorcode.NOT_FOUND if response.status_code == 404 else errorcode.HTTP)
 
         file_list = domains.listing_names(response.text)
         versions = []
+        # 只收本平台的记录：同一个版本有 macos/linux × arm64/amd64 四条，
+        # 不过滤就会把「别的平台上更高的版本」当成可装版本（装下去 404）。
+        wanted = "." + platforminfo.bottle_tag(arch)
         for fname in file_list:
-            if fname.endswith("@common"):
+            if fname.endswith("@common") or "@" not in fname:
                 continue
-            if "@" in fname:
-                versions.append(platforminfo.strip_bottle_tag(fname.split("@", 1)[1]))
+            if not fname.endswith(wanted):
+                continue
+            versions.append(platforminfo.strip_bottle_tag(fname.split("@", 1)[1]))
 
         from versioncompare import get_max_version
         chosen = get_max_version(versions)
@@ -913,7 +1031,8 @@ def fetch_max_version(package_name, timeout=DEFAULT_TIMEOUT):
     except Exception as e:
         steplog.fail("error while reading the version list", request=api_url, response=str(e),
                      hint=tls.hints(e, api_url,
-                                    fallback="check the network and any --proxy setting, then retry"))
+                                    fallback="check the network and any --proxy setting, then retry"),
+                code=errorcode.for_exception(e, api_url))
 
 
 # -------------------- 核心安装流程 --------------------
@@ -968,7 +1087,8 @@ def handle_install(input_string):
             extra=f"packages: {', '.join(specs)}; --ver {ver_flag}",
             hint=["put the version on the package itself, e.g. "
                   "wave install jq@1.8.2, yq@2.47.1",
-                  "or install them one by one if they need the same --ver"])
+                  "or install them one by one if they need the same --ver"],
+                code=errorcode.USAGE)
 
     flags = _flag_words(input_string)
     total = len(specs)
@@ -977,15 +1097,19 @@ def handle_install(input_string):
 
     for index, spec in enumerate(specs, 1):
         silent.say(f"🌊 [{index}/{total}] {spec}")
+        progressjson.package(spec, "start")
         try:
             _install_single(f"wave install {spec} {flags}".strip())
             installed.append(spec)
+            progressjson.package(spec, "ok")
         except SystemExit as exit_error:
             code = exit_error.code
             if code in (None, 0):
                 installed.append(spec)
+                progressjson.package(spec, "ok")
             else:
                 failed.append(spec)
+                progressjson.package(spec, "failed")
 
     silent.say(f"🌊 Installed {len(installed)} of {total} package(s)")
     for spec in installed:
@@ -1040,7 +1164,8 @@ def _install_single_locked(input_string):
                   "(sudo has its own PATH):",
                   f"  sudo {_launcher_path()} install <package>",
                   "everyone else can still run the installed packages",
-                  "or reinstall into ~/.local/macwave to manage packages without sudo"])
+                  "or reinstall into ~/.local/macwave to manage packages without sudo"],
+                code=errorcode.PERMISSION)
 
     steplog.begin("parse command line")
     steplog.detail(f"args {input_string.strip() or '(empty)'}")
@@ -1054,7 +1179,8 @@ def _install_single_locked(input_string):
         steplog.fail(
             "no package name on the command line",
             extra=f"you entered: {input_string.strip() or '(empty)'}",
-            hint="usage: wave install <package>, for example wave install jq")
+            hint="usage: wave install <package>, for example wave install jq",
+                code=errorcode.USAGE)
 
     if "@" in raw_pkg:
         ParsePkgName = raw_pkg.split("@")[0]
@@ -1079,7 +1205,8 @@ def _install_single_locked(input_string):
             steplog.fail(
                 "the package name carries a version and --ver was given too",
                 extra=f"package {raw_pkg}, --ver {ver_flag}",
-                hint="keep only one, e.g. wave install jq@1.8.2 or wave install jq --ver 1.8.2")
+                hint="keep only one, e.g. wave install jq@1.8.2 or wave install jq --ver 1.8.2",
+                code=errorcode.USAGE)
         ParsePkgVersion = raw_pkg.split("@", 1)[1].strip()
         if not ParsePkgVersion:
             # `@` 后面空着**不是**「输入了空版本号」，而是「忘了写版本号」——
@@ -1094,7 +1221,8 @@ def _install_single_locked(input_string):
             steplog.fail(
                 'version missing after "@"',
                 extra=f"{shown}\n{' ' * (len(shown) - 1)}^",
-                hint="wave install jq@1.8.2")
+                hint="wave install jq@1.8.2",
+                code=errorcode.USAGE)
         steplog.detail(f"version from the package name: {ParsePkgVersion}")
     elif ver_flag is not None:
         if not ver_flag:
@@ -1123,7 +1251,8 @@ def _install_single_locked(input_string):
             f"the @common file for {ParsePkgName} has no bin_name field",
             request=package_common_url(ParsePkgName),
             response="200, but the expected field is missing",
-            hint="this is an index data defect; please report it to the administrator")
+            hint="this is an index data defect; please report it to the administrator",
+                code=errorcode.DATA)
 
     # bin_name 来自远端 @common，却要当目录名与文件名用，必须过白名单
     bin_name = require_safe_token(bin_name, "bin_name")
@@ -1148,20 +1277,23 @@ def _install_single_locked(input_string):
                     request=pkg_version_url,
                     response="404 Not Found",
                     hint=[f"run `wave search {ParsePkgName}` to see the available versions",
-                          "check SUMMERWAVE_API_DOMAIN points at <mirror>/Summerwave/sealane/HEAD"])
+                          "check SUMMERWAVE_API_DOMAIN points at <mirror>/Summerwave/sealane/HEAD"],
+                code=errorcode.NOT_FOUND)
             else:
                 steplog.fail(
                     "could not read the version record",
                     request=pkg_version_url,
                     response=f"HTTP {resp.status_code}",
                     hint="usually the network or the mirror is temporarily unavailable; "
-                         "retry later. -v shows the raw response.")
+                         "retry later. -v shows the raw response.",
+                code=errorcode.HTTP)
     except Exception as e:
         steplog.fail("error while reading the version record",
                      request=pkg_version_url,
                      response=str(e),
                      hint=tls.hints(e, pkg_version_url,
-                                    fallback="check the network and any --proxy setting, then retry"))
+                                    fallback="check the network and any --proxy setting, then retry"),
+                code=errorcode.for_exception(e, pkg_version_url))
 
     sha_match = re.search(r'sha256:\s*"([^"]+)"', resp.text)
     file_match = re.search(r'file:\s*"([^"]+)"', resp.text)
@@ -1178,7 +1310,8 @@ def _install_single_locked(input_string):
             extra=resp.text.strip()[:400],
             hint=["without a checksum the download cannot be verified, so it is refused",
                   "HTTPS protects the transfer, not the artefact -- this is an index "
-                  "data defect; please report it to the administrator"])
+                  "data defect; please report it to the administrator"],
+                code=errorcode.DATA)
 
     ParsePkgSHA256 = sha_match.group(1)
 
@@ -1188,7 +1321,8 @@ def _install_single_locked(input_string):
             request=pkg_version_url,
             extra=f"got {ParsePkgSHA256!r}",
             hint="expected 64 lowercase hex characters; this is an index data defect, "
-                 "please report it to the administrator")
+                 "please report it to the administrator",
+                code=errorcode.DATA)
 
     # 5.1 解析 deps 字段（写在版本文件里，可能多行），缺失视为无依赖
     version_fields = parse_common_fields(resp.text)
@@ -1214,7 +1348,8 @@ def _install_single_locked(input_string):
             request=pkg_version_url,
             extra=f"got {install_mode!r}",
             hint=['expected "binary" (the default) or "tree"; this is an index data defect, '
-                  'please report it to the administrator'])
+                  'please report it to the administrator'],
+                code=errorcode.DATA)
 
     # 5.2 实验性：版本记录可以声明 min_os，低于它时警告并问一句（4.3 转正）。
     # 放在下载之前：答复是「不装」时不该先花带宽。
@@ -1225,7 +1360,8 @@ def _install_single_locked(input_string):
             request=pkg_version_url,
             hint=["nothing was downloaded or installed",
                   "run it again and answer y at the prompt to install anyway",
-                  f"`wave info {ParsePkgName}` shows the declaration"])
+                  f"`wave info {ParsePkgName}` shows the declaration"],
+                code=errorcode.DECLINED)
 
     # 6. 从哪儿取、文件叫什么，交给 domains.resolve_payload 决定。
     #
@@ -1346,6 +1482,10 @@ def _install_single_locked(input_string):
             "install": install_mode,
         },
     )
+
+    # 14. --json-progress 的收尾事件：收据写完才算「这个包真的装好了」，
+    #     所以它放在最后，而不是紧跟着链接那一行。
+    progressjson.done(ParsePkgName, ParsePkgVersion, bin_name=bin_name, linked=linked)
 
 
 if __name__ == "__main__":

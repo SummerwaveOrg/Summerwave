@@ -3,18 +3,22 @@
 .SH 名称
 wave-list-zh \- 列出已安装的软件包及其版本，排成两竖列。
 .SH 用法
-.B wave list [\-\-raw]
+.B wave list [\-\-raw|\-\-json]
 .SH 说明
 列出已安装的软件包及其版本，排成两竖列。
 .SH 选项
 .TP
 .B \-\-raw
 给脚本用的纯文本：一行一个，不带 🌊，不分列
+.TP
+.B \-\-json
+以 JSON 输出：每个包只出现一次，已装版本收进数组
 
 .SH 示例
 .nf
 wave list
 wave list --raw
+wave list --json
 .fi
 .SH 另见
 wave-zh(1)
