@@ -144,8 +144,17 @@ def load_declared(infosource):
         return declared
     for record in root.glob("*/_*@*"):
         name = record.parent.name
-        stem = record.name[1:]                      # 去掉开头的下划线
-        version = stem.split("@", 1)[1].split(".", 1)[0] if "@" in stem else ""
+        stem = record.name[1:]                      # 去掉开头的下划线：<名>@<版本>.<os>-<arch>
+        # 版本号自己带点（3.1.742），所以不能 split(".")，要先剥掉末尾的
+        # `.macos-arm64` / `.linux-amd64` 这一段。少了这一步，所有 ipsw 记录
+        # 的版本都会变成 "3"，互相覆盖 —— 于是判据拿错了 min_os。
+        version = ""
+        if "@" in stem:
+            version = stem.split("@", 1)[1]
+            for tag in (".macos-arm64", ".macos-amd64", ".linux-arm64", ".linux-amd64"):
+                if version.endswith(tag):
+                    version = version[: -len(tag)]
+                    break
         try:
             text = record.read_text(encoding="utf-8", errors="replace")
         except OSError:
