@@ -148,13 +148,7 @@ def load_declared(infosource):
         # 版本号自己带点（3.1.742），所以不能 split(".")，要先剥掉末尾的
         # `.macos-arm64` / `.linux-amd64` 这一段。少了这一步，所有 ipsw 记录
         # 的版本都会变成 "3"，互相覆盖 —— 于是判据拿错了 min_os。
-        version = ""
-        if "@" in stem:
-            version = stem.split("@", 1)[1]
-            for tag in (".macos-arm64", ".macos-amd64", ".linux-arm64", ".linux-amd64"):
-                if version.endswith(tag):
-                    version = version[: -len(tag)]
-                    break
+        _package, version = split_package_version(stem) if "@" in stem else ("", "")
         try:
             text = record.read_text(encoding="utf-8", errors="replace")
         except OSError:
@@ -238,6 +232,27 @@ def audit_tree(root, arch, floor, verbose):
 ARCHIVE_SUFFIXES = (".tar.bz2", ".tar.gz", ".tar.xz", ".tar.zst", ".tar")
 
 
+PLATFORM_TAGS = (".macos-arm64", ".macos-amd64", ".linux-arm64", ".linux-amd64")
+
+
+def split_package_version(stem):
+    """`jq@1.8.2.macos-arm64[.tar.bz2]` → ("jq", "1.8.2")。
+
+    为什么不能简单 split(".")：版本号自己带点（3.1.742），先切会得到 "3"，
+    于是所有 ipsw 记录塌成同一个键 —— 这个坑我踩了两次（load_declared 一次、
+    audit_mirror 一次），所以抽出来只写一份。
+    """
+    package, _, rest = stem.partition("@")
+    for suffix in ARCHIVE_SUFFIXES:
+        if rest.endswith(suffix):
+            rest = rest[: -len(suffix)]
+            break
+    for tag in PLATFORM_TAGS:
+        if rest.endswith(tag):
+            return package, rest[: -len(tag)]
+    return package, rest
+
+
 def is_archive(name):
     return name.endswith(ARCHIVE_SUFFIXES)
 
@@ -304,8 +319,7 @@ def audit_mirror(root, arch, floor, cache_path, verbose, declared=None):
                     continue
                 seen += 1
                 # `<名>@<版本>.macos-<arch>.tar.bz2` → 包名与版本
-                package, _, rest = name.partition("@")
-                version = rest.split(".", 1)[0]
+                package, version = split_package_version(name)
                 declared_min = (declared or {}).get(package, {}).get(version)
                 path = os.path.join(dirpath, name)
                 try:
