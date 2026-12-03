@@ -333,6 +333,33 @@ wave uninstall <包名>          # 卸得掉，不带版本号的链接被清掉
 
 有条件时两个架构都过一遍。**只测 arm64 是本机方便，不是覆盖**。
 
+**收尾必做：跑一次覆盖矩阵。**
+
+```bash
+python3 scripts/bottle_coverage.py            # 汇总：每个平台有几个包有产物
+python3 scripts/bottle_coverage.py --missing macos-amd64
+```
+
+它同时查两件事，第二件是最容易漏的：
+
+| 缺口 | 客户端表现 | 怎么发现 |
+| --- | --- | --- |
+| `no record` | `wave install` 说「没有可装版本」 | 索引里这个平台压根没有记录 |
+| `no payload` | 装到下载那一步 404 | 有记录，但 Bottle 上没有对应产物 |
+
+「只发 Apple Silicon 上游」这类**永久缺口**要写进本文件（见下方清单），否则下一个
+人会当成自己的漏做。当前已知：`batt` / `macmon` / `gitui`（上游只发 arm64）、
+`gstat`（Homebrew ghcr blob，Intel 那份要另取）、`watch`（只有源码）。
+
+arm64 机器上验 amd64 产物可以走 Rosetta，但必须**按真实布局摆好**：
+
+```bash
+mkdir -p /tmp/t/Shore && cd /tmp/t/Shore
+mkdir -p cmake/4.5.1 && tar -xjf cmake@4.5.1.macos-amd64.tar.bz2 -C cmake/4.5.1
+# 依赖也要摆到各自的 Shore/<名>/<版本>/，否则 @loader_path/../../../ 解析不到
+arch -x86_64 ./cmake/4.5.1/bin/cmake --version
+```
+
 ### 第 6 步：把包加到四份清单（包含官网）
 
 **这一步最容易漏，因为它不在 `SeaLane` 里。**

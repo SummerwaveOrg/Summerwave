@@ -31,6 +31,14 @@ API = "https://api.anaconda.org/package/conda-forge"
 MIRROR = "https://mirrors.ustc.edu.cn/anaconda/cloud/conda-forge"
 CHANNEL = "https://conda.anaconda.org/conda-forge"
 
+def conda_subdir(arch):
+    """我们的 `amd64` 在 conda 里叫 `osx-64`（不是 `osx-amd64`）。
+
+    这个词表差异很隐蔽：写错的表现是「一个包都找不到」，看起来像 API 出问题。
+    """
+    return {"arm64": "osx-arm64", "amd64": "osx-64"}.get(arch, arch)
+
+
 # 虚拟包：由内核 / 系统 / 架构提供，永远不成为真实依赖。一律以双下划线开头 ——
 # 逐个列举必然漏（`__win` 就是这样撞出来的 404）。
 VIRTUAL_PREFIX = "__"
@@ -139,7 +147,7 @@ def fetch_package(name):
 
 def candidates(document, arch):
     """某个包在 osx-arm64（或指定架构）上的全部版本，版本高的在前。"""
-    subdir = f"osx-{arch}" if arch in ("arm64", "amd64") else arch
+    subdir = conda_subdir(arch)
     files = [f for f in document.get("files", [])
              if f.get("attrs", {}).get("subdir") in (subdir, "noarch")]
     # 同一个版本可能有多个 build，取 build number 最大的那个。
@@ -165,12 +173,20 @@ def _unstable(version):
     return any(marker in lowered for marker in UNSTABLE_MARKERS)
 
 
-def pick(document, constraints, arch):
+def pick(document, constraints, arch, prefer=()):
     """满足约束的最高**稳定**版本；没有稳定版才退回预发布；都没有返回 None。
 
     稳定版优先不是洁癖：conda-forge 上 `libcxx >=22` 会命中 `24.0.0.dev2`，
     那是给 CI 试的构建，拿它当用户机器上的 C++ 运行库不合适。
     """
+    # 先看「索引里已经有产物的版本」：同一个包在 arm64 上装的是 1.22.2，amd64 就不该
+    # 跳到刚上传、镜像还没有的 1.22.3。跨架构版本一致也让用户的 @版本 写法通用。
+    if prefer:
+        for item in candidates(document, arch):
+            version = item.get("version", "")
+            if version in prefer and satisfies(version, constraints):
+                return item
+
     fallback = None
     for item in candidates(document, arch):
         version = item.get("version", "")
@@ -247,7 +263,7 @@ def download(name, item, cache, arch):
 
 # -------------------- 主流程 --------------------
 
-def resolve(name, arch, version=""):
+def resolve(name, arch, version="", infosource=None):
     """返回 [(name, version, item, deps)]，从目标包自己开始，按拓扑序（依赖在前）。"""
     document = fetch_package(name)
     if not document.get("files"):
@@ -281,7 +297,12 @@ def resolve(name, arch, version=""):
             constraint = pieces[1] if len(pieces) > 1 else ""
             constraints = parse_constraint(constraint)
             document = fetch_package(dep_name)
-            dep_item = pick(document, constraints, arch)
+            prefer = set()
+            if infosource is not None:
+                # 不限架构：目的是「与别的架构已经发布的那一版对齐」。
+                prefer = {p.name.split("@")[1].split(".macos-")[0].split(".linux-")[0]
+                          for p in (Path(infosource) / dep_name).glob(f"_{dep_name}@*.*-*")}
+            dep_item = pick(document, constraints, arch, prefer)
             if dep_item is None:
                 sys.exit(f"🌊 Error: no {dep_name} satisfying {constraint!r} for {arch}")
             walk(dep_item, depth + 1, dep_name)
@@ -323,7 +344,7 @@ def collapse_versions(order):
 
 def _same_version_builds(name, version, arch, skip_basename):
     document = fetch_package(name)
-    subdir = f"osx-{arch}"
+    subdir = conda_subdir(arch)
     found = [f for f in document.get("files", [])
              if f.get("version") == version
              and f.get("attrs", {}).get("subdir") == subdir
@@ -345,7 +366,7 @@ def main(argv=None):
                         help="do not write a record for the root package itself")
     args = parser.parse_args(argv)
 
-    order = collapse_versions(resolve(args.name, args.arch, args.version))
+    order = collapse_versions(resolve(args.name, args.arch, args.version, args.infosource))
     if args.dry_run or not args.infosource:
         print(f"🌊 {len(order)} package(s) in the closure (dependencies first):")
         for name, version, item, deps in order:
