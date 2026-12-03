@@ -213,15 +213,18 @@ COMMANDS = (
         takes_input=True,
         listed=True,
         summary="List installed packages",
-        usage="wave list [--raw]",
+        usage="wave list [--raw|--json]",
         desc="List the packages you have installed, with their versions, in two "
-             "columns.",
+             "columns. --json prints one object instead, with every installed "
+             "version of each package.",
         flags=[
             ("--raw", "Plain output for scripts: one name per line, no emoji, no columns"),
+            ("--json", "Print as JSON: one object with each package and all its installed versions"),
         ],
         examples=[
             "wave list",
             "wave list --raw",
+            "wave list --json",
         ],
     ),
     Command(
@@ -231,12 +234,17 @@ COMMANDS = (
         takes_input=True,
         listed=True,
         summary="Search for a package in the index",
-        usage="wave search <keyword>",
-        desc="Search the online package index.",
+        usage="wave search <keyword> [--json] | wave search --all [--json]",
+        desc="Search the online package index. With --all, list every package "
+             "without a keyword; --json prints the matches as a structured object.",
         flags=[
+            ("--all", "List every package in the index (no keyword needed)"),
+            ("--json", "Print as JSON: {query, all, packages}"),
         ],
         examples=[
             "wave search json",
+            "wave search --all",
+            "wave search --all --json",
         ],
     ),
     Command(

@@ -20,7 +20,7 @@ Summerwave 把每个软件包装进安装根目录下、带版本号的独立目
         的链接会自动退到剩下的最高版本，并在最后一个版本被卸载时一起
         消失。
 * list::	列出已安装的软件包及其版本，排成两竖列。
-* search::	在软件包索引（线上）里搜索。
+* search::	在软件包索引（线上）里搜索。--all 不要求关键词，直接列全部。
 * info::	显示作者、简介、主页，以及已安装版本与索引里的可用版本。
 * selfupdate::	把 Summerwave 自身更新到自更新仓库里发布的版本。
 * link::	创建一个不带版本号的快捷方式，或把它改指到另一个已安装版本。
@@ -279,20 +279,32 @@ File: wave-zh.info, Node: list, Next: search, Prev: uninstall, Up: Top
   --raw
       给脚本用的纯文本：一行一个，不带 🌊，不分列
 
+  --json
+      以 JSON 输出：每个包只出现一次，已装版本收进数组
+
 Examples:
 
      wave list
      wave list --raw
+     wave list --json
 
 
 File: wave-zh.info, Node: search, Next: info, Prev: list, Up: Top
 
 
-在软件包索引（线上）里搜索。
+在软件包索引（线上）里搜索。--all 不要求关键词，直接列全部。
+
+  --all
+      列出索引里的全部软件包（不需要关键词）
+
+  --json
+      以 JSON 输出：{query, all, packages}
 
 Examples:
 
      wave search json
+     wave search --all
+     wave search --all --json
 
 
 File: wave-zh.info, Node: info, Next: selfupdate, Prev: search, Up: Top

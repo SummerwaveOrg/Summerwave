@@ -1,14 +1,24 @@
 .TH WAVE-SEARCH-ZH 1 "" "Summerwave" "Summerwave Manual"
 
 .SH 名称
-wave-search-zh \- 在软件包索引（线上）里搜索。
+wave-search-zh \- 在软件包索引（线上）里搜索。--all 不要求关键词，直接列全部。
 .SH 用法
-.B wave search <keyword>
+.B wave search <keyword> [\-\-json] | wave search \-\-all [\-\-json]
 .SH 说明
-在软件包索引（线上）里搜索。
+在软件包索引（线上）里搜索。--all 不要求关键词，直接列全部。
+.SH 选项
+.TP
+.B \-\-all
+列出索引里的全部软件包（不需要关键词）
+.TP
+.B \-\-json
+以 JSON 输出：{query, all, packages}
+
 .SH 示例
 .nf
 wave search json
+wave search --all
+wave search --all --json
 .fi
 .SH 另见
 wave-zh(1)

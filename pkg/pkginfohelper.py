@@ -106,6 +106,36 @@ def fetch_remote_versions(pkg_name, arch, budget=None):
         return []
 
 
+def parse_record_fields(text):
+
+    # 把索引记录里客户端认识的标量与列表解析成字典。
+    #
+    # @common 与版本记录是同一种格式（`key: "value"`；deps 是一段缩进的引号串），
+    # 所以一个解析器两处共用。只挑 info / 图形界面要展示的字段，其余原文由
+    # --raw 原样保留 —— 「索引里到底写了什么」仍然有地方可查。
+
+    fields = {}
+    for key in ("des", "hom", "lic", "aut", "bin_name",
+                "sha256", "file", "url", "min_os", "relocated", "install"):
+        match = re.search(rf'^{key}:\s*"([^"]*)"', text, re.M)
+        if match:
+            fields[key] = match.group(1)
+
+    # deps 的写法：第一项跟在 deps: 后面，其余各行缩进后各一个引号串。
+    # 遇到第一条不是引号串的非空行就停 —— 那是下一个字段（relocated/install…）。
+    match = re.search(r'^deps:\s*"([^"]*)"', text, re.M)
+    if match:
+        deps = [match.group(1)] if match.group(1) else []
+        for line in text[match.end():].splitlines():
+            stripped = line.strip()
+            if len(stripped) >= 2 and stripped.startswith('"') and stripped.endswith('"'):
+                deps.append(stripped[1:-1])
+            elif stripped:
+                break
+        fields["deps"] = deps
+    return fields
+
+
 def fetch_remote_info(pkg_name, arch, budget=None):
 
     # 从数据仓库拉取 @common 文件，返回 (解析后的字段, 原文)。
@@ -124,20 +154,16 @@ def fetch_remote_info(pkg_name, arch, budget=None):
     except Exception:
         return None, None
 
-    result = {}
-    for key in ["des", "hom", "lic", "aut"]:
-        match = re.search(rf'{key}:\s*"([^"]+)"', resp.text)
-        if match:
-            result[key] = match.group(1)
-    return result, resp.text
+    return parse_record_fields(resp.text), resp.text
 
 
-def fetch_version_min_os(pkg_name, arch, version, budget=None):
+def fetch_version_record(pkg_name, arch, version, budget=None):
 
-    # 读某个版本的记录，返回它的 min_os 声明原文（没有则 None）。
+    # 读某个版本的记录，返回解析后的字段（拉不到时返回空字典）。
     #
-    # 与 fetch_remote_info 分开：min_os 写在版本记录而不是 @common，因为同一个包
-    # 的不同版本可以要求不同的系统版本。info 只展示最新版的那一份。
+    # 与 fetch_remote_info 分开：min_os / url / file / sha256 / deps 写在版本记录
+    # 而不是 @common，因为同一个包的不同版本可以指向不同载荷、要求不同系统版本。
+    # info 只取「最新版」那一份；图形界面靠它显示依赖与下载地址。
 
     pkg_name = require_safe_token(pkg_name, "package name")
     version = require_safe_token(version, "version")
@@ -148,12 +174,11 @@ def fetch_version_min_os(pkg_name, arch, version, budget=None):
                             headers=github_api_headers(version_url),
                             **tls.request_kwargs())
         if resp.status_code != 200:
-            return None
+            return {}
     except Exception:
-        return None
+        return {}
 
-    match = re.search(r'min_os:\s*"([^"]*)"', resp.text)
-    return match.group(1) if match else None
+    return parse_record_fields(resp.text)
 
 
 # -------------------- list --------------------
@@ -162,7 +187,7 @@ def fetch_version_min_os(pkg_name, arch, version, budget=None):
 LIST_COLUMNS = 2
 
 
-def handle_list(budget=None, raw=False):
+def handle_list(budget=None, raw=False, as_json=False):
 
     # 直接扫描 <根>/Shore 目录下的子目录，列出所有已安装的包
     # （每个包是一个 <包名> 目录，下面再分版本）。
@@ -170,14 +195,25 @@ def handle_list(budget=None, raw=False):
     # --raw 是给脚本用的：一行一个、不带 🌊、不做竖列对齐。
     # 空列表时它也一个字符都不输出 —— 「没有包」由退出码和空输出表达，
     # 插入一行说明文字会让 `wave list --raw | xargs` 拿到一个假包名。
+    # --json 给图形界面：每个包只出现一次，已装版本收进数组（一个包可以装多版）。
 
-    entries = []
+    installed = {}
     if PAYLOAD.exists():
-        entries = sorted([
-            f"{package.name}@{version.name}"
-            for package in PAYLOAD.iterdir() if package.is_dir()
-            for version in package.iterdir() if version.is_dir()
-        ])
+        for package in sorted(PAYLOAD.iterdir()):
+            if not package.is_dir():
+                continue
+            versions = sorted(entry.name for entry in package.iterdir() if entry.is_dir())
+            if versions:
+                installed[package.name] = versions
+
+    if as_json:
+        payload = {"packages": [{"name": name, "installed": versions}
+                                for name, versions in installed.items()]}
+        print(json.dumps(payload, indent=2, ensure_ascii=False))
+        return
+
+    entries = [f"{name}@{version}"
+               for name, versions in installed.items() for version in versions]
 
     if raw:
         for name in entries:
@@ -194,11 +230,12 @@ def handle_list(budget=None, raw=False):
 
 # -------------------- search --------------------
 
-def handle_search(query, budget=None):
+def handle_search(query, budget=None, all_packages=False, as_json=False):
 
     # 远程搜索索引里的所有包名，匹配查询词。
     # 默认走 GitHub API 读 infosource，设了索引镜像时读镜像自己的清单。
     # 清单只有一份（平台标签在记录名里），所以这里不需要知道架构。
+    # all_packages=True 时不看查询词，直接列全部（图形界面的「浏览」页用）。
 
     api_url = domains.index_list_url()
 
@@ -223,16 +260,27 @@ def handle_search(query, budget=None):
                 print(f"{RED_BOLD}{prefix}{line}{RESET}")
         sys.exit(1)
 
-    all_packages = [name for name in domains.listing_names(resp.text, dirs_only=True) if name]
+    names = [name for name in domains.listing_names(resp.text, dirs_only=True) if name]
 
-    query_lower = query.lower()
-    matches = [p for p in all_packages if query_lower in p.lower()]
+    if all_packages:
+        matches = names
+    else:
+        query_lower = query.lower()
+        matches = [p for p in names if query_lower in p.lower()]
+
+    if as_json:
+        payload = {"query": query, "all": all_packages, "packages": matches}
+        print(json.dumps(payload, indent=2, ensure_ascii=False))
+        return
 
     if not matches:
         print(f"🌊 No packages found matching '{query}'")
         return
 
-    print(f"🌊 Found {len(matches)} package(s) matching '{query}':")
+    if all_packages:
+        print(f"🌊 All {len(matches)} package(s) in the index:")
+    else:
+        print(f"🌊 Found {len(matches)} package(s) matching '{query}':")
     for pkg in matches:
         print(f"🌊 - {pkg}")
 
@@ -247,8 +295,10 @@ def handle_search(query, budget=None):
 INFO_FORMATS = ("json", "yaml", "toml", "raw")
 
 
-def info_fields(pkg_name, remote, installed_versions, available_versions, min_os=None):
+def info_fields(pkg_name, remote, installed_versions, available_versions, min_os=None,
+                version=None):
     remote = remote or {}
+    version = version or {}
     fields = {
         "name": pkg_name,
         "author": remote.get("aut"),
@@ -262,6 +312,17 @@ def info_fields(pkg_name, remote, installed_versions, available_versions, min_os
     # 实验性字段：没声明就不出现，让 json / yaml / toml 三种输出保持一致
     if min_os:
         fields["min_os"] = min_os
+    # 图形界面/脚本需要的字段。@common 与最新版记录都可能带，版本记录优先 ——
+    # 同一个包不同版本的 url/sha256 本来就不同，展示的必须是「最新版」那一份。
+    for key in ("bin_name", "url", "file", "sha256"):
+        value = version.get(key) or remote.get(key)
+        if value:
+            fields[key] = value
+    deps = version.get("deps")
+    if deps is None:
+        deps = remote.get("deps")
+    if deps is not None:
+        fields["deps"] = list(deps)
     return fields
 
 
@@ -302,7 +363,7 @@ def info_as_toml(fields):
 
 
 def render_info(output_format, pkg_name, remote, record_text,
-                installed_versions, available_versions, min_os=None):
+                installed_versions, available_versions, min_os=None, version=None):
     if output_format == "raw":
         # 索引里没有这条记录时没什么可打印的。打印空行等于让人以为「这条记录是空的」，
         # 而实际原因是「压根没有这条记录」—— 两者要分清楚。
@@ -313,7 +374,8 @@ def render_info(output_format, pkg_name, remote, record_text,
             sys.exit(1)
         return record_text
 
-    fields = info_fields(pkg_name, remote, installed_versions, available_versions, min_os)
+    fields = info_fields(pkg_name, remote, installed_versions, available_versions,
+                         min_os, version)
     if output_format == "json":
         return info_as_json(fields)
     if output_format == "yaml":
@@ -344,16 +406,18 @@ def handle_info(pkg_name, output_format=None, budget=None):
     available_versions = fetch_remote_versions(pkg_name, arch, budget)
     available_versions = sort_versions(available_versions)
 
-    # 3.1 实验性：最新版的 min_os 声明（4.3 转正）。没有声明时为 None，
-    # 三种格式化输出都不带这一行，与字段尚未普及的现状一致。
-    min_os = None
+    # 3.1 最新版记录：min_os 与图形界面要的 url / file / sha256 / deps 都在这一份里。
+    # 拉不到时是空字典，三种格式化输出去掉这些字段，与字段尚未普及的现状一致。
+    version_fields = {}
     if available_versions:
-        min_os = fetch_version_min_os(pkg_name, arch, available_versions[0], budget)
+        version_fields = fetch_version_record(pkg_name, arch, available_versions[0], budget)
+    min_os = version_fields.get("min_os")
 
     # 4. 输出
     if output_format:
         text = render_info(output_format, pkg_name, remote, record_text,
-                           installed_versions, available_versions, min_os)
+                           installed_versions, available_versions, min_os,
+                           version_fields)
         if text is not None:
             print(text)
         return
@@ -466,21 +530,47 @@ def handle_info_command(input_string):
         # 现在它有了自己的旗标，拼错也得说出来，否则 `wave list --raww`
         # 会安静地打出普通输出，人以为 -raw 生效了。
         rest = words[2:]
+        given = set()
         for word in rest:
             name = flags.flag_name(word)
-            if not name.startswith("-") or name == "-" or name == "--raw":
+            if not name.startswith("-") or name == "-":
+                continue
+            if name in ("--raw", "--json"):
+                given.add(name)
                 continue
             description = flags.describe(name)
             if description:
                 print(f"{YELLOW}🌊 Warning: {description}; ignored.{RESET}")
             else:
                 print(f"{YELLOW}🌊 Warning: unknown flag '{name}' ignored.{RESET}")
-        handle_list(budget, raw="--raw" in rest)
+        handle_list(budget, raw="--raw" in given, as_json="--json" in given)
     elif subcommand == "search":
-        if len(words) < 3:
+        # `--all` 不要求关键词（列全部）；`--json` 输出结构化结果。
+        # 除旗标外的第一个词是查询词，其余多余的字与以前一样忽略。
+        query = ""
+        all_packages = False
+        as_json = False
+        for word in words[2:]:
+            name = flags.flag_name(word)
+            if name == "--all":
+                all_packages = True
+            elif name == "--json":
+                as_json = True
+            elif name.startswith("-") and name != "-":
+                description = flags.describe(name)
+                if description:
+                    print(f"{YELLOW}🌊 Warning: {description}; ignored.{RESET}")
+                else:
+                    print(f"{YELLOW}🌊 Warning: unknown flag '{name}' ignored.{RESET}")
+            elif not query:
+                query = word
+        if not all_packages and not query:
             print(f"{RED_BOLD}🌊 Error: Missing search query.{RESET}")
+            steplog.hint_line(
+                f"{GREEN}wave search <keyword>{RESET} or {GREEN}wave search --all{RESET}",
+                first=True)
             sys.exit(1)
-        handle_search(words[2], budget)
+        handle_search(query, budget, all_packages=all_packages, as_json=as_json)
     elif subcommand == "info":
         # 容忍 <包名>@<版本号> 这种写法；--json 之类的输出格式会被挑出来
         operands, output_format = parse_info_arguments(words[2:])

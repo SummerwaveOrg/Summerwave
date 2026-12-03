@@ -1,21 +1,27 @@
 .TH WAVE-LIST 1 "" "Summerwave" "Summerwave Manual"
 
 .SH NAME
-wave-list \- List the packages you have installed, with their versions, in two columns.
+wave-list \- List the packages you have installed, with their versions, in two columns. --json prints one object instead, with every installed version of each package.
 .SH SYNOPSIS
-.B wave list [\-\-raw]
+.B wave list [\-\-raw|\-\-json]
 .SH DESCRIPTION
 List the packages you have installed, with their versions, in two
-columns.
+columns. --json prints one object instead, with every installed version
+of each package.
 .SH OPTIONS
 .TP
 .B \-\-raw
 Plain output for scripts: one name per line, no emoji, no columns
+.TP
+.B \-\-json
+Print as JSON: one object with each package and all its installed
+versions
 
 .SH EXAMPLES
 .nf
 wave list
 wave list --raw
+wave list --json
 .fi
 .SH SEE ALSO
 wave(1)

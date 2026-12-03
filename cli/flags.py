@@ -92,7 +92,11 @@ mirror = {"--show-password", "--hide-user", "--only-set", "--raw"}
 basedir = {"--raw"}
 # list 的 --raw 是「一行一个名字、无 🌊、不对齐」（见 pkginfohelper.handle_list），
 # 给脚本吃。它同样不接 -s：-s 会把列表本身也吞掉。
-list = {"--raw"}
+# --json 是给图形界面与脚本的结构化版本：一个对象，每个包带它的全部已装版本。
+list = {"--raw", "--json"}
+# search 的 --all 不要求关键词（列出索引里的全部包）；--json 输出结构化结果。
+# 与 latest 的 --all 无关：latest 没有 --json，search 没有版本比较语义。
+search = {"--all", "--json"}
 # manual 的 --color 只给手册上色；--zh 在 EARLY 里（它不参与分发）。
 doctor = {"--raw", "--list-checks"}
 manual = {"--color"}
@@ -114,6 +118,7 @@ COMMAND_FLAGS = {
     "mirror": mirror,
     "basedir": basedir,
     "list": list,
+    "search": search,
     "doctor": doctor,
     "manual": manual,
 }

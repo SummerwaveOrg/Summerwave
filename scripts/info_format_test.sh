@@ -102,7 +102,19 @@ aut: "jqlang"
 des: "Command-line JSON processor"
 hom: "https://jqlang.github.io/jq/"
 lic: "MIT"
+bin_name: "jq"
 note: "only-visible-in-raw"
+EOF
+
+# 版本记录：url / file / sha256 / min_os / deps 写在版本记录，而不是 @common。
+# 这份记录故意用与 @common 不同的 url，用来钉住「版本记录优先」。
+cat > "$INDEX/jq/_jq@1.8.2.$BOTTLE_TAG" <<EOF
+sha256: "deadbeef"
+file: "jq@1.8.2.$BOTTLE_TAG.tar.bz2"
+url: "https://example.invalid/jq-1.8.2"
+min_os: "14.0"
+deps: "oniguruma@6.9.9"
+      "liblzma@5.8.3"
 EOF
 
 PORT=$(python3 - <<'PY'
@@ -148,6 +160,10 @@ ok "可被 json 解析" "$(printf '%s' "$out" | python3 -c 'import json,sys; pri
 ok "包含 latest"    "$out" '"latest": "1.8.2"'
 ok "包含 installed" "$out" '"installed"'
 ok "包含 license"   "$out" '"license": "MIT"'
+ok "包含 bin_name"  "$out" '"bin_name": "jq"'
+ok "包含 deps"      "$out" '"deps"'
+ok "deps 来自版本记录" "$out" 'oniguruma@6.9.9'
+ok "版本记录的 url 优先" "$out" '"url": "https://example.invalid/jq-1.8.2"'
 
 echo
 echo "========== 3. --toml =========="
@@ -222,6 +238,33 @@ echo "========== 8. 帮助 =========="
 out=$(wave info --help)
 ok "用法里列出四种格式" "$out" "wave info <package> [--json|--yaml|--toml|--raw]"
 ok "解释了 --raw 是什么" "$out" "as stored"
+
+echo
+echo "========== 9. search --all / --json =========="
+
+out=$(wave search jq)
+ok "按关键词命中"          "$out" "🌊 - jq"
+not_ok "关键词不命中 bare" "$out" "🌊 - bare"
+
+out=$(wave search --all)
+ok "--all 不需要关键词"    "$out" "🌊 - jq"
+ok "--all 也列出 bare"     "$out" "🌊 - bare"
+
+out=$(wave search --all --json)
+ok "JSON 可解析且 all=true" "$(printf '%s' "$out" | python3 -c '
+import json, sys
+d = json.load(sys.stdin)
+print("ok" if d["all"] is True and "jq" in d["packages"] and "bare" in d["packages"] else "bad")
+' 2>&1)" "ok"
+
+out=$(wave search jq --json)
+ok "query 字段原样回显"    "$out" '"query": "jq"'
+
+out=$(wave search --json 2>&1)
+ok "缺关键词时报错"        "$out" "Missing search query"
+
+out=$(wave search --help)
+ok "帮助里写了 --all"      "$out" "--all"
 
 echo
 echo "=========================================="

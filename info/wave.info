@@ -27,8 +27,11 @@ store; nothing is compiled on the user's machine.
         unversioned link falls back to the highest remaining
         version, and goes away with the last one.
 * list::	List the packages you have installed, with their versions,
-        in two columns.
-* search::	Search the online package index.
+        in two columns. --json prints one object instead, with every
+        installed version of each package.
+* search::	Search the online package index. With --all, list every
+        package without a keyword; --json prints the matches as a
+        structured object.
 * info::	Show author, description, homepage and the installed /
         available versions.
 * selfupdate::	Update Summerwave itself to the version published in the
@@ -323,25 +326,40 @@ File: wave.info, Node: list, Next: search, Prev: uninstall, Up: Top
 
 
 List the packages you have installed, with their versions, in two
-columns.
+columns. --json prints one object instead, with every installed version
+of each package.
 
   --raw
       Plain output for scripts: one name per line, no emoji, no columns
+
+  --json
+      Print as JSON: one object with each package and all its installed
+      versions
 
 Examples:
 
      wave list
      wave list --raw
+     wave list --json
 
 
 File: wave.info, Node: search, Next: info, Prev: list, Up: Top
 
 
-Search the online package index.
+Search the online package index. With --all, list every package without
+a keyword; --json prints the matches as a structured object.
+
+  --all
+      List every package in the index (no keyword needed)
+
+  --json
+      Print as JSON: {query, all, packages}
 
 Examples:
 
      wave search json
+     wave search --all
+     wave search --all --json
 
 
 File: wave.info, Node: info, Next: selfupdate, Prev: search, Up: Top

@@ -37,10 +37,12 @@ remaining version, and goes away with the last one.
 .TP
 .B list
 List the packages you have installed, with their versions, in two
-columns.
+columns. --json prints one object instead, with every installed version
+of each package.
 .TP
 .B search
-Search the online package index.
+Search the online package index. With --all, list every package without
+a keyword; --json prints the matches as a structured object.
 .TP
 .B info
 Show author, description, homepage and the installed / available
