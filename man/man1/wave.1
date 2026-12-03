@@ -85,6 +85,14 @@ variable.
 Compare what you have with the newest version in the index; nothing is
 downloaded.
 .TP
+.B outdated
+Same lookup as `wave latest --all`, but only the packages that actually
+have an update. Nothing is downloaded. --json prints one object per
+package with name / installed / latest / status, where status is one of
+update-available, up-to-date, local-is-newer, not-installed,
+not-in-index, no-version-list, index-unreadable. --all keeps the
+up-to-date rows too.
+.TP
 .B basedir
 Print Summerwave's install root, which is where the binaries, the links
 and the dependencies live. It is fixed: /opt/macwave on macOS and
@@ -173,6 +181,7 @@ wave linkquery jq
 wave relink
 wave mirror
 wave latest jq
+wave outdated
 wave basedir
 wave doctor
 eval "$(~/.local/macwave/lib/wave shellenv)"

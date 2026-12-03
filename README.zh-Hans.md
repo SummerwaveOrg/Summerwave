@@ -371,6 +371,7 @@ Commands:
   relink      Link commands that appeared inside an installed tree (e.g. after pip install)
   mirror      Show which address each kind of data is fetched from
   latest      Show which packages have a newer version available
+  outdated    List installed packages that have a newer version (JSON for GUIs)
   basedir     Print Summerwave's install root (fixed at /opt/macwave)
   doctor      Check the install tree for problems (read-only)
   shellenv    Print the shell code that puts Summerwave on your PATH
@@ -463,7 +464,11 @@ wave info <name>                   Show one package in a human-readable form
 Updates:
 wave latest <name>                 Compare what you have with the newest in the index
 wave latest --all                  Same, for every installed package
+    --json                         Machine-readable output (one object per package)
     --max-time string              Timeout for each request
+wave outdated                      Only the installed packages that have an update
+    --json                         Array of {name, installed, latest, status}
+    --all                          Keep the up-to-date rows too
 
 ```
 

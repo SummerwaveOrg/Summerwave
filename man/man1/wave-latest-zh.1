@@ -11,6 +11,9 @@ wave-latest-zh \- 将本机已装的版本与索引里的最新版本比较，�
 .B \-a, \-\-all
 检查每个已装软件包
 .TP
+.B \-\-json
+给机器读的输出（每个包一个对象）
+.TP
 .B \-\-max\-time <string>
 单次请求最大时长（40s、1min、1min20s、2h；不输入单位默认 s）
 .TP
@@ -27,6 +30,7 @@ wave-latest-zh \- 将本机已装的版本与索引里的最新版本比较，�
 .nf
 wave latest jq
 wave latest --all
+wave latest --all --json
 wave latest -a --max-time=1min
 .fi
 .SH 另见

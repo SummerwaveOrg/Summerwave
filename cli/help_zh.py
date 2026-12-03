@@ -121,6 +121,21 @@ COMMANDS_ZH = {
         "desc": "将本机已装的版本与索引里的最新版本比较，不下载。",
         "flags": {
             "-a, --all": "检查每个已装软件包",
+            "--json": "给机器读的输出（每个包一个对象）",
+            "--max-time <string>": "单次请求最大时长（40s、1min、1min20s、2h；不输入单位默认 s）",
+            "--connect-timeout <string>": "握手最大时长",
+            "--content-time <string>": "接收数据的最大时长",
+            "-v, --verbose": "详细模式",
+        },
+    },
+    "outdated": {
+        "desc": "与 `wave latest --all` 同一次查询，但只报真的能更新的那些。不下载任何东西。"
+                "`--json` 每个包一个对象，字段 name / installed / latest / status；status 取值："
+                "update-available、up-to-date、local-is-newer、not-installed、not-in-index、"
+                "no-version-list、index-unreadable。`--all` 连已最新的也列出来。",
+        "flags": {
+            "--json": "给机器读的输出（对象数组）",
+            "--all": "连已经是最新的包也列出来",
             "--max-time <string>": "单次请求最大时长（40s、1min、1min20s、2h；不输入单位默认 s）",
             "--connect-timeout <string>": "握手最大时长",
             "--content-time <string>": "接收数据的最大时长",
@@ -257,6 +272,7 @@ OVERVIEW_DESC = {
         "relink": "给树里新出现的命令补上链接（如 pip 装的命令）",
         "mirror": "显示各类数据实际从哪个地址取",
         "latest": "显示哪些软件包有新版本",
+        "outdated": "列出能更新的已装包（`--json` 给图形界面）",
         "reinstall": "重装已装的那个版本（不升级）",
         "transfer": "让已装的软件包不再依赖安装目录的绝对路径",
         "shellenv": "打印把 Summerwave 加进 PATH 的 shell 代码",

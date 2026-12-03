@@ -37,6 +37,12 @@ Summerwave 把每个软件包装进安装根目录下、带版本号的独立目
         unlink`。
 * mirror::	显示每一类数据实际获取地址，包括仍在使用内置默认值的项。
 * latest::	将本机已装的版本与索引里的最新版本比较，不下载。
+* outdated::	与 `wave latest --all` 同一次查询，但只报真的能更新的那些。
+        不下载任何东西。`--json` 每个包一个对象，字段 name /
+        installed / latest / status；status 取值：update-available、
+        up-to-date、local-is-newer、not-installed、not-in-index、
+        no-version-list、index-unreadable。`--all` 连已最新的也列出
+        来。
 * basedir::	打印 Summerwave 的安装根目录，可执行文件、链接与依赖都在这棵
         树下。这个路径是写死的（macOS 是 /opt/macwave，Linux 是
         /home/linuxwave/.linuxwave），没有配置文件，也搬不动。家目录
@@ -482,13 +488,16 @@ Examples:
      wave mirror --show-password
 
 
-File: wave-zh.info, Node: latest, Next: basedir, Prev: mirror, Up: Top
+File: wave-zh.info, Node: latest, Next: outdated, Prev: mirror, Up: Top
 
 
 将本机已装的版本与索引里的最新版本比较，不下载。
 
   -a, --all
       检查每个已装软件包
+
+  --json
+      给机器读的输出（每个包一个对象）
 
   --max-time <string>
       单次请求最大时长（40s、1min、1min20s、2h；不输入单位默认 s）
@@ -506,10 +515,45 @@ Examples:
 
      wave latest jq
      wave latest --all
+     wave latest --all --json
      wave latest -a --max-time=1min
 
 
-File: wave-zh.info, Node: basedir, Next: doctor, Prev: latest, Up: Top
+File: wave-zh.info, Node: outdated, Next: basedir, Prev: latest, Up: Top
+
+
+与 `wave latest --all` 同一次查询，但只报真的能更新的那些。不下载任何东
+西。`--json` 每个包一个对象，字段 name / installed / latest / status；
+status 取值：update-available、up-to-date、local-is-newer、not-installed、
+not-in-index、no-version-list、index-unreadable。`--all` 连已最新的也列
+出来。
+
+  --json
+      给机器读的输出（对象数组）
+
+  --all
+      连已经是最新的包也列出来
+
+  --max-time <string>
+      单次请求最大时长（40s、1min、1min20s、2h；不输入单位默认 s）
+
+  --connect-timeout <string>
+      握手最大时长
+
+  --content-time <string>
+      接收数据的最大时长
+
+  -v, --verbose
+      详细模式
+
+Examples:
+
+     wave outdated
+     wave outdated --json
+     wave outdated --all --json
+
+
+File: wave-zh.info, Node: basedir, Next: doctor, Prev: outdated, Up: Top
 
 
 打印 Summerwave 的安装根目录，可执行文件、链接与依赖都在这棵树下。这个路

@@ -59,6 +59,13 @@ store; nothing is compiled on the user's machine.
         by an environment variable.
 * latest::	Compare what you have with the newest version in the index;
         nothing is downloaded.
+* outdated::	Same lookup as `wave latest --all`, but only the packages
+        that actually have an update. Nothing is downloaded. --json
+        prints one object per package with name / installed / latest
+        / status, where status is one of update-available,
+        up-to-date, local-is-newer, not-installed, not-in-index,
+        no-version-list, index-unreadable. --all keeps the
+        up-to-date rows too.
 * basedir::	Print Summerwave's install root, which is where the
         binaries, the links and the dependencies live. It is fixed:
         /opt/macwave on macOS and /home/linuxwave/.linuxwave on
@@ -555,7 +562,7 @@ Examples:
      wave mirror --show-password
 
 
-File: wave.info, Node: latest, Next: basedir, Prev: mirror, Up: Top
+File: wave.info, Node: latest, Next: outdated, Prev: mirror, Up: Top
 
 
 Compare what you have with the newest version in the index; nothing is
@@ -563,6 +570,9 @@ downloaded.
 
   -a, --all
       Check every installed package
+
+  --json
+      Machine-readable output (one object per package)
 
   --max-time <string>
       Maximum total time for one request (40s, 1min)
@@ -580,10 +590,46 @@ Examples:
 
      wave latest jq
      wave latest --all
+     wave latest --all --json
      wave latest -a --max-time=1min
 
 
-File: wave.info, Node: basedir, Next: doctor, Prev: latest, Up: Top
+File: wave.info, Node: outdated, Next: basedir, Prev: latest, Up: Top
+
+
+Same lookup as `wave latest --all`, but only the packages that actually
+have an update. Nothing is downloaded. --json prints one object per
+package with name / installed / latest / status, where status is one of
+update-available, up-to-date, local-is-newer, not-installed,
+not-in-index, no-version-list, index-unreadable. --all keeps the
+up-to-date rows too.
+
+  --json
+      Machine-readable output (array of objects)
+
+  --all
+      Also list the packages that are already up to date
+
+  --max-time <string>
+      Maximum total time for one request (40s, 1min)
+
+  --connect-timeout <string>
+      Maximum time for the handshake
+
+  --content-time <string>
+      Maximum time to receive data
+
+  -v, --verbose
+      Print each request as it is made
+
+Examples:
+
+     wave outdated
+     wave outdated --json
+     wave outdated --all --json
+
+
+File: wave.info, Node: basedir, Next: doctor, Prev: outdated, Up: Top
 
 
 Print Summerwave's install root, which is where the binaries, the links

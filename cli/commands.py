@@ -425,6 +425,7 @@ COMMANDS = (
         desc="Compare what you have with the newest version in the index; nothing is downloaded.",
         flags=[
             ("-a, --all", "Check every installed package"),
+            ("--json", "Machine-readable output (one object per package)"),
             ("--max-time <string>", "Maximum total time for one request (40s, 1min)"),
             ("--connect-timeout <string>", "Maximum time for the handshake"),
             ("--content-time <string>", "Maximum time to receive data"),
@@ -433,7 +434,35 @@ COMMANDS = (
         examples=[
             "wave latest jq",
             "wave latest --all",
+            "wave latest --all --json",
             "wave latest -a --max-time=1min",
+        ],
+    ),
+    Command(
+        name="outdated",
+        module="latest",
+        handler="handle_outdated",
+        takes_input=True,
+        listed=True,
+        summary="List installed packages that have a newer version (JSON for GUIs)",
+        usage="wave outdated [--json] [--all]",
+        desc="Same lookup as `wave latest --all`, but only the packages that actually have "
+             "an update. Nothing is downloaded. --json prints one object per package with "
+             "name / installed / latest / status, where status is one of update-available, "
+             "up-to-date, local-is-newer, not-installed, not-in-index, no-version-list, "
+             "index-unreadable. --all keeps the up-to-date rows too.",
+        flags=[
+            ("--json", "Machine-readable output (array of objects)"),
+            ("--all", "Also list the packages that are already up to date"),
+            ("--max-time <string>", "Maximum total time for one request (40s, 1min)"),
+            ("--connect-timeout <string>", "Maximum time for the handshake"),
+            ("--content-time <string>", "Maximum time to receive data"),
+            ("-v, --verbose", "Print each request as it is made"),
+        ],
+        examples=[
+            "wave outdated",
+            "wave outdated --json",
+            "wave outdated --all --json",
         ],
     ),
     Command(
