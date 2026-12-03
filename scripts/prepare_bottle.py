@@ -274,6 +274,36 @@ def _extract_zstd_tar(member, dest):
     return False
 
 
+def restore_zip_modes(path, dest):
+    """按 zip 里记的权限位还原执行位。
+
+    Python 的 `ZipFile.extractall()` **只写内容、不还原 mode** —— 而 zip 是存了
+    mode 的（`external_attr >> 16`）。上游用 `zip -X` 或任何正常工具打的包都会带
+    0555 / 0755，解出来却一律是 0644，于是静态闸门报「bin/ 下没有执行位」，
+    装到用户机上则是 `Permission denied`。protoc 36.2 的 `bin/protoc` 就这样被拦下
+    （2026-12-03）。
+
+    只还原普通文件的权限，且只取低 9 位：setuid/setgid 位一律丢掉 —— 从外部归档里
+    继承特权位不是这里该做的事。
+    """
+    try:
+        archive = zipfile.ZipFile(path)
+    except (OSError, zipfile.BadZipFile):
+        return
+    with archive:
+        for member in archive.infolist():
+            mode = (member.external_attr >> 16) & 0o777
+            if not mode or member.is_dir():
+                continue
+            target = Path(dest) / member.filename
+            if target.is_symlink() or not target.is_file():
+                continue
+            try:
+                target.chmod(mode)
+            except OSError:
+                continue
+
+
 def extract(path, dest, name_hint=None):
     # name_hint 是记录里的 `file:`（上游发布名）。单文件产物必须按它落地：
     # 下载缓存的临时名是 `<名>@<版本>.<arch>-<上游名>`，直接落盘会让用户看到
@@ -295,6 +325,7 @@ def extract(path, dest, name_hint=None):
     if name.endswith(".zip"):
         with zipfile.ZipFile(path) as archive:
             archive.extractall(dest)
+        restore_zip_modes(path, dest)
         return
     if name.endswith(".conda"):
         # .conda = zip 里装着 pkg-*.tar.zst（Python 3.14+ 的 compression.zstd 能解）

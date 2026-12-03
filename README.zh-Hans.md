@@ -559,8 +559,9 @@ bat              by David Peter
 batt             by charlie0129
 btm              by Clement Tsang
 btop             by Aristocratos
-chezmoi          by twpayne
+bun              by Oven
 checkra1n        by checkra1n team
+chezmoi          by twpayne
 choma            by opa334
 circleci         by CircleCI
 cloc             by Al Danial
@@ -568,8 +569,10 @@ cloudflared      by cloudflare
 columbula        by Sha0huaZhang
 cosign           by Sigstore
 delta            by dandavison
+deno             by the Deno authors
 difft            by Wilfred Hughes
 direnv           by direnv
+dive             by wagoodman
 docker-compose   by Docker
 doggo            by mr-karan
 dtc              by Device Tree Compiler contributors
@@ -588,6 +591,7 @@ gh               by cli
 git              by Git community
 git-lfs          by git-lfs
 gitleaks         by gitleaks
+gitui            by gitui-org
 glow             by charmbracelet
 golangci-lint    by golangci
 gpatch           by Free Software Foundation
@@ -598,6 +602,7 @@ gwget            by GNU Project
 hadolint         by Hadolint
 helm             by helm
 htop             by Hisham Muhammad and the htop team
+hurl             by Orange-OpenSource
 hx               by Helix contributors
 hyperfine        by sharkdp
 ipsw             by blacktop
@@ -621,18 +626,23 @@ macmon           by Vlad Kens
 mint             by Yonas Kolb
 mise             by jdx
 mkcert           by FiloSottile
+mlr              by John Kerl
 ncdu             by Yoran Heling
+node             by OpenJS Foundation
 nu               by Nushell contributors
 nvim             by neovim
+oh-my-posh       by Jan De Dobbeleer
 ollama           by ollama
 palera1n         by palera1n Team
 pandoc           by John MacFarlane
+protoc           by Google LLC
 rclone           by rclone
 restic           by restic
 rg               by Andrew Gallant
 robinsing        by Sha0huaZhang
 ruff             by astral-sh
 scc              by Ben Boyter
+sccache          by Mozilla
 shellcheck       by koalaman
 shfmt            by mvdan
 sk               by skim-rs
@@ -641,6 +651,7 @@ spf              by yorukot
 starship         by starship
 stern            by stern
 syncthing        by Syncthing contributors
+task             by go-task
 taskwarrior-tui  by kdheepak
 tectonic         by Tectonic contributors
 testdisk         by Christophe Grenier
