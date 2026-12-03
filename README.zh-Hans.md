@@ -681,6 +681,7 @@ yazi             by sxyazi
 yq               by Mike Farah
 yt-dlp           by yt-dlp
 zellij           by zellij-org
+zig              by Zig Software Foundation
 zoxide           by Ajeet D'Souza
 ```
 ## 🌊 开发 Summerwave

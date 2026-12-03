@@ -283,6 +283,28 @@ case "$OUTW" in
     *) fail "经符号链接调用时找不到自带的解释器：$OUTW" ;;
 esac
 
+# ---- 根上的可执行文件搬进 bin/（zig 的形状） ----
+#
+# tree 形态要求 bin/<名>；上游把可执行文件放在归档根、lib/ 在旁边的（如 zig），
+# 不搬的话客户端会把整树当单文件产物，lib/ 直接丢掉。
+MOVE="$WORK/move"; mkdir -p "$MOVE/lib" "$MOVE/doc"
+printf '#!/bin/sh\necho tool\n' > "$MOVE/tool"; chmod +x "$MOVE/tool"
+printf 'lib\n' > "$MOVE/lib/x.txt"
+"$PYTHON" - "$SCRIPT_DIR" "$MOVE" <<'PYEOF' >/dev/null 2>&1
+import sys, importlib.util, pathlib
+script_dir, target = sys.argv[1], pathlib.Path(sys.argv[2])
+spec = importlib.util.spec_from_file_location("pb", f"{script_dir}/prepare_bottle.py")
+pb = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(pb)
+pb.move_to_bin(target, ["tool"])
+PYEOF
+check "根上的可执行文件搬进了 bin/" \
+    "$([[ -x "$MOVE/bin/tool" ]] && echo yes || echo no)" "yes"
+check "根上不再留副本" \
+    "$([[ -e "$MOVE/tool" ]] && echo yes || echo no)" "no"
+check "lib/ 原地不动" \
+    "$([[ -f "$MOVE/lib/x.txt" ]] && echo yes || echo no)" "yes"
+
 echo ""
 echo "=========================================="
 echo "🌊 Passed: $PASSED"

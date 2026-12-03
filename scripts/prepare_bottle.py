@@ -704,6 +704,32 @@ def graft_payload(target, version, spec, work, source_rel="site-packages"):
 WRAPPER_MARKER = "# summerwave wrapper"
 
 
+def move_to_bin(target, names):
+    """把版本目录根上的可执行文件搬进 bin/。
+
+    为什么需要：tree 形态的约定是 `bin/<名>`（客户端据此建链接、判「是不是整树」），
+    而有些上游把可执行文件放在归档根上、库放 `lib/` 旁边（zig 就是 `zig` + `lib/`）。
+    不搬的话客户端会把整树当单文件产物，`lib/` 直接丢掉，装完 zig 找不到自己的标准库。
+    搬到 bin/ 之后 `zig` 按可执行文件位置找 `../lib`，正好落在版本目录根上。
+    """
+    moved = []
+    bin_dir = target / "bin"
+    for name in names:
+        source = target / name
+        if not source.is_file():
+            print(f"🌊 warn   --move-to-bin {name}: not at the version root")
+            continue
+        bin_dir.mkdir(exist_ok=True)
+        destination = bin_dir / name
+        if destination.exists():
+            destination.unlink()
+        shutil.move(str(source), str(destination))
+        moved.append(name)
+    if moved:
+        print(f"🌊 moved {', '.join(moved)} → bin/")
+    return moved
+
+
 def bundle_dep(stage, target, name, dest_dir="libexec"):
     """把 stage 里某个依赖的整棵树搬进目标树的 `<dest_dir>/<名>/`。
 
@@ -821,7 +847,7 @@ def prune_build_path_trees(target):
 
 
 def prepare(infosource, kind, name, version, arch, out_dir, keep, prune=(), ca_bundle=False,
-            wrap_scripts_for=(), bundle_deps=(),
+            wrap_scripts_for=(), bundle_deps=(), move_to_bin_names=(),
             source="auto", cache=None, smoke=True, audit=True, os_name=None, graft=None):
     work = Path(tempfile.mkdtemp(prefix=f"prepare-{name}-"))
     try:
@@ -877,6 +903,9 @@ def prepare(infosource, kind, name, version, arch, out_dir, keep, prune=(), ca_b
         #     Users/runner/miniforge3/conda-bld/bld/rattler-build_.../host_env_placehold_.../
         # 解开之后就是一棵和包内容无关的 `Users/…` 死树 —— 白占体积，而且把
         # 「产物里不许出现构建机路径」这条规矩从内容层面挪到了路径层面。
+        if move_to_bin_names:
+            move_to_bin(target, move_to_bin_names)
+
         for dependency in bundle_deps:
             bundle_dep(stage, target, dependency)
 
@@ -1164,6 +1193,10 @@ def main():
                         help="which subtree of the graft payload to copy "
                              "(empty string = the archive root)")
     parser.add_argument("--graft-dest", default="lib/python{pyver}/site-packages")
+    parser.add_argument("--move-to-bin", default="",
+                        help="comma separated executables sitting at the version root that "
+                             "belong in bin/ (tree packages must ship bin/<name>; zig keeps "
+                             "its lib/ next to the binary at the archive root)")
     parser.add_argument("--bundle-dep", default="",
                         help="comma separated dependency names whose whole tree is moved "
                              "into <target>/libexec/<name>/ before relocation. Use it for "
@@ -1200,11 +1233,13 @@ def main():
     prune = tuple(x.strip() for x in args.prune.split(",") if x.strip())
     wrap_scripts_for = tuple(x.strip() for x in args.wrap_script.split(",") if x.strip())
     bundle_deps = tuple(x.strip() for x in args.bundle_dep.split(",") if x.strip())
+    move_names = tuple(x.strip() for x in args.move_to_bin.split(",") if x.strip())
     graft = ((args.graft, args.graft_sha256, args.graft_dest, args.graft_from)
              if args.graft else None)
     prepare(Path(args.infosource), args.kind, args.name, args.version,
             args.arch, Path(args.out), args.keep, prune=prune, ca_bundle=args.ca_bundle,
             wrap_scripts_for=wrap_scripts_for, bundle_deps=bundle_deps,
+            move_to_bin_names=move_names,
             source=args.source, graft=graft,
             cache=cache, smoke=not args.no_smoke, audit=not args.no_audit, os_name=args.os)
     return 0
