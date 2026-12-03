@@ -245,6 +245,44 @@ check "没有 conda 痕迹的同名目录不动" \
 check "正常的 bin/ 不动" \
     "$([[ -f "$DEAD/bin/tool" ]] && echo yes || echo no)" "yes"
 
+# ---- 自带的解释器：--bundle-dep + wrapper 经符号链接调用 ----
+#
+# 真实形态：产物里 Shore/exiftool/13.64/{bin/exiftool,libexec/perl/bin/perl}，
+# 用户敲的是 <根>/bin/exiftool（符号链接）。wrapper 必须解析链接，否则
+# `../libexec` 指到根下，装完就报「依赖没装」。
+WRAP="$WORK/wrap"
+mkdir -p "$WRAP/bin" "$WRAP/libexec/perl/bin" "$WRAP/lib/perl5/site_perl"
+printf '#!/bin/sh\necho "fake-perl $*"\n' > "$WRAP/libexec/perl/bin/perl"
+chmod +x "$WRAP/libexec/perl/bin/perl"
+printf '#!/usr/bin/env perl\nprint "real script\n";\n' > "$WRAP/bin/tool"
+chmod +x "$WRAP/bin/tool"
+"$PYTHON" - "$SCRIPT_DIR" "$WRAP" <<'PYEOF' >/dev/null 2>&1
+import sys, importlib.util, pathlib
+script_dir, target = sys.argv[1], pathlib.Path(sys.argv[2])
+spec = importlib.util.spec_from_file_location("pb", f"{script_dir}/prepare_bottle.py")
+pb = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(pb)
+pb.wrap_scripts(target, ["tool"])
+PYEOF
+check "wrapper 生成了" \
+    "$([[ -f "$WRAP/bin/tool" ]] && head -1 "$WRAP/bin/tool" | grep -q '^#!/bin/sh$' && echo yes || echo no)" "yes"
+check "真脚本被保留成 .tool.real" \
+    "$([[ -f "$WRAP/bin/.tool.real" ]] && echo yes || echo no)" "yes"
+# 经符号链接调用 —— 按生产布局摆：
+#   <根>/bin/tool -> ../Shore/tool/1.0/bin/tool
+#   <根>/Shore/tool/1.0/{bin/tool, libexec/perl/bin/perl}
+BASE="$WORK/root2/opt/macwave"
+mkdir -p "$BASE/bin" "$BASE/Shore/tool/1.0/bin" "$BASE/Shore/tool/1.0/libexec/perl/bin"
+cp "$WRAP/bin/tool" "$WRAP/bin/.tool.real" "$BASE/Shore/tool/1.0/bin/"
+printf '#!/bin/sh\necho "fake-perl $*"\n' > "$BASE/Shore/tool/1.0/libexec/perl/bin/perl"
+chmod +x "$BASE/Shore/tool/1.0/libexec/perl/bin/perl"
+ln -s ../Shore/tool/1.0/bin/tool "$BASE/bin/tool"
+OUTW="$("$BASE/bin/tool" 2>&1)"
+case "$OUTW" in
+    "fake-perl "*) pass "经符号链接调用时找到自带的解释器" ;;
+    *) fail "经符号链接调用时找不到自带的解释器：$OUTW" ;;
+esac
+
 echo ""
 echo "=========================================="
 echo "🌊 Passed: $PASSED"

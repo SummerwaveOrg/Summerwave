@@ -700,6 +700,106 @@ def graft_payload(target, version, spec, work, source_rel="site-packages"):
         print(f"🌊 graft: bin/{{pip,pip3,pip3.{short}}} → python3 -m pip (+ relink on install)")
 
 
+# 打包工具自己生成的 wrapper 认这个标记，重复处理时不会嵌套两层。
+WRAPPER_MARKER = "# summerwave wrapper"
+
+
+def bundle_dep(stage, target, name, dest_dir="libexec"):
+    """把 stage 里某个依赖的整棵树搬进目标树的 `<dest_dir>/<名>/`。
+
+    为什么需要：索引里一个包名只有一种 kind，而 perl 早就是 `kind: pkg`（5.44.0 在
+    bottle/）。依赖按 kind 决定从 bottle/ 还是 deps/ 取 —— 引用一个 pkg 当依赖，
+    客户端会去 deps/ 找一个永远不会在那里的文件。所以「解释器型依赖」只能随包自带。
+
+    搬进 target 之后它仍在 stage 里，relocate 的遍历照样覆盖到；而 bin/ 与 lib/ 的
+    相对关系不变，`@loader_path` 形式的引用继续成立。
+    """
+    source = stage / "Shore" / name
+    versions = sorted((p for p in source.glob("*") if p.is_dir()), key=lambda p: p.name) \
+        if source.is_dir() else []
+    if not versions:
+        print(f"🌊 warn   --bundle-dep {name}: nothing to bundle")
+        return None
+    version = versions[-1]
+    destination = target / dest_dir / name
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    if destination.exists():
+        shutil.rmtree(destination)
+    shutil.move(str(version), str(destination))
+    try:
+        version.parent.rmdir()
+    except OSError:
+        pass
+    # 只留解释器本身：perl 的 bin/ 下还有 cpan / pod2usage / instmodsh 等工具脚本，
+    # 它们的 shebang 写的是构建机 prefix（`#!.../_h_env_placehold_.../bin/perl`），
+    # 随包带进来既没用又会卡在「conda 占位符没替换」那道闸门上。
+    binary = destination / "bin" / name
+    if binary.is_file():
+        for sibling in (destination / "bin").iterdir():
+            if sibling != binary and sibling.is_file():
+                sibling.unlink()
+    print(f"🌊 bundled {name}@{version.name} → {destination.relative_to(target)}")
+    return destination
+
+
+def wrap_scripts(target, names, interpreter="perl"):
+    """把 bin/<名> 换成 shell wrapper，真脚本改名成 .<名>.real。
+
+    为什么需要：conda 的 exiftool 是「perl 脚本 + 自己的库」，脚本里按 `$0/lib`
+    找库，而库在 `lib/perl5/site_perl/` —— 在 conda 那边能跑是因为 conda 的 perl
+    把 prefix 的 site_perl 编进了 @INC；我们的树是一包一棵，那条路不存在。
+    直接改脚本的 @INC 逻辑太脆（上游一改就失效），wrapper 只依赖目录布局。
+
+    wrapper 里的相对路径按 0.1.0 的布局算：`Shore/<名>/<版本>/bin/x` →
+    `Shore/perl/<版本>/bin/perl`。
+    """
+    made = []
+    for name in names:
+        script = target / "bin" / name
+        if not script.is_file():
+            print(f"🌊 warn   --wrap-script {name}: bin/{name} not in the tree")
+            continue
+        if WRAPPER_MARKER in script.read_text(encoding="utf-8", errors="replace")[:400]:
+            continue
+        real = script.with_name(f".{name}.real")
+        if not real.is_file():
+            script.rename(real)
+        script.write_text(
+            "#!/bin/sh\n"
+            f"{WRAPPER_MARKER}: point {interpreter} at this tree's own library and at\n"
+            "# the interpreter from the dependency tree (Shore/<名>/<版本>/bench).\n"
+            # 必须解析符号链接：用户敲的是 <根>/bin/exiftool（链接），
+            # 直接对 $0 取 dirname 会得到 <根>/bin，`../libexec` 就指到根下。
+            'target=$0\n'
+            'while [ -L "$target" ]; do\n'
+            '    link=$(readlink "$target")\n'
+            '    case $link in\n'
+            '        /*) target=$link ;;\n'
+            '        *)  target=$(dirname -- "$target")/$link ;;\n'
+            '    esac\n'
+            'done\n'
+            'dir=$(CDPATH= cd -- "$(dirname -- "$target")" && pwd)\n'
+            'root=$(CDPATH= cd -- "$dir/../../.." && pwd)\n'
+            'interpreter=""\n'
+            # 先看树里自带的（--bundle-dep 搬进来的），再看依赖树里的
+            f'for candidate in "$dir"/../libexec/*/bin/{interpreter} \\\n'
+            f'                 "$root"/{interpreter}/*/bin/{interpreter}; do\n'
+            '    [ -x "$candidate" ] && interpreter=$candidate\n'
+            'done\n'
+            f'if [ -z "$interpreter" ]; then\n'
+            '    echo "🌊 Error: this package needs the {0} dependency, which is not installed." >&2\n'
+            '    exit 127\n'
+            'fi\n'
+            f'exec "$interpreter" -I"$dir/../lib/perl5/site_perl" -I"$dir/../lib" \\\n'
+            f'     "$dir/.{name}.real" "$@"\n'.replace("{0}", interpreter),
+            encoding="utf-8")
+        script.chmod(0o755)
+        made.append(name)
+    if made:
+        print(f"🌊 wrapped {len(made)} script(s) for {interpreter}: {', '.join(made)}")
+    return made
+
+
 # 构建机路径留下的目录名。只当它们**下面确实有 conda 的构建痕迹**时才删，
 # 单看名字会误伤（`home/` 可能真的是某个包的内容）。
 BUILD_PATH_HEADS = ("Users", "home", "workspace", "private", "var", "tmp", "opt")
@@ -721,6 +821,7 @@ def prune_build_path_trees(target):
 
 
 def prepare(infosource, kind, name, version, arch, out_dir, keep, prune=(), ca_bundle=False,
+            wrap_scripts_for=(), bundle_deps=(),
             source="auto", cache=None, smoke=True, audit=True, os_name=None, graft=None):
     work = Path(tempfile.mkdtemp(prefix=f"prepare-{name}-"))
     try:
@@ -776,6 +877,12 @@ def prepare(infosource, kind, name, version, arch, out_dir, keep, prune=(), ca_b
         #     Users/runner/miniforge3/conda-bld/bld/rattler-build_.../host_env_placehold_.../
         # 解开之后就是一棵和包内容无关的 `Users/…` 死树 —— 白占体积，而且把
         # 「产物里不许出现构建机路径」这条规矩从内容层面挪到了路径层面。
+        for dependency in bundle_deps:
+            bundle_dep(stage, target, dependency)
+
+        if wrap_scripts_for:
+            wrap_scripts(target, wrap_scripts_for)
+
         removed = prune_build_path_trees(target)
         if removed:
             print(f"🌊 pruned {removed} top-level build-machine path tree(s)")
@@ -846,6 +953,16 @@ def prepare(infosource, kind, name, version, arch, out_dir, keep, prune=(), ca_b
                 dep_dir, f"{root}/Shore/{dep_name}/{dep_version}")
             touched += dep_touched
             leftovers += [f"Shore/{dep_name}/{dep_version}/{item}" for item in dep_left]
+
+        # 随包自带的解释器（--bundle-dep 搬进 libexec/ 的那棵）同样要处理：
+        # perl 的 Config.pm 里写着构建 prefix，不替换的话 perl 自己就起不来。
+        for bundled in sorted(target.glob("libexec/*")):
+            if not bundled.is_dir():
+                continue
+            bundled_touched, bundled_left = apply_has_prefix(
+                bundled, f"{root}/Shore/{name}/{version}/libexec/{bundled.name}")
+            touched += bundled_touched
+            leftovers += [f"libexec/{bundled.name}/{item}" for item in bundled_left]
         if touched:
             print(f"🌊 rewrote prefixes in {touched} file(s) listed by info/has_prefix")
         if leftovers:
@@ -1047,6 +1164,17 @@ def main():
                         help="which subtree of the graft payload to copy "
                              "(empty string = the archive root)")
     parser.add_argument("--graft-dest", default="lib/python{pyver}/site-packages")
+    parser.add_argument("--bundle-dep", default="",
+                        help="comma separated dependency names whose whole tree is moved "
+                             "into <target>/libexec/<name>/ before relocation. Use it for "
+                             "interpreter-style dependencies (perl): a name can be only one "
+                             "kind in the index, so a pkg cannot be referenced as a deps")
+    parser.add_argument("--wrap-script", default="",
+                        help="comma separated names in bin/ to replace with a shell wrapper: "
+                             "the real script is kept as .<name>.real and the wrapper points "
+                             "the interpreter at this tree's own lib/ plus the interpreter "
+                             "from the dependency tree (this is how exiftool gets its "
+                             "Image::ExifTool and its perl)")
     parser.add_argument("--prune", default="",
                         help="comma separated globs deleted from the package tree before "
                              "relocation (e.g. 'lib-dynload/_tkinter*,lib-dynload/_zstd*'); "
@@ -1070,10 +1198,13 @@ def main():
     if not (args.kind and args.name and args.version):
         parser.error("either --all, or --kind + --name + --version")
     prune = tuple(x.strip() for x in args.prune.split(",") if x.strip())
+    wrap_scripts_for = tuple(x.strip() for x in args.wrap_script.split(",") if x.strip())
+    bundle_deps = tuple(x.strip() for x in args.bundle_dep.split(",") if x.strip())
     graft = ((args.graft, args.graft_sha256, args.graft_dest, args.graft_from)
              if args.graft else None)
     prepare(Path(args.infosource), args.kind, args.name, args.version,
             args.arch, Path(args.out), args.keep, prune=prune, ca_bundle=args.ca_bundle,
+            wrap_scripts_for=wrap_scripts_for, bundle_deps=bundle_deps,
             source=args.source, graft=graft,
             cache=cache, smoke=not args.no_smoke, audit=not args.no_audit, os_name=args.os)
     return 0

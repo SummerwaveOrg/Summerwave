@@ -38,6 +38,21 @@ VIRTUAL_PREFIX = "__"
 
 # -------------------- 版本约束 --------------------
 
+def _expand_wildcard(want):
+    """`23.*` → [(">=", "23"), ("<", "24")]；`1.2.*` → [(">=", "1.2"), ("<", "1.3")]。
+
+    conda 的通配版本不是「等于 `23.*` 这个字符串」—— 直接按字符串比会对不上任何
+    真实版本（zig 的 `libcxx 23.*` 就这样报过 "no libcxx satisfying '23.*'"）。
+    """
+    head = want[:-2]
+    parts = head.split(".")
+    try:
+        parts[-1] = str(int(parts[-1]) + 1)
+    except ValueError:
+        return [("==", want)]
+    return [(">=", head), ("<", ".".join(parts))]
+
+
 def parse_constraint(text):
     """`>=1.0.8,<2.0a0` → [(op, "1.0.8"), (op, "2.0a0")]。认不出时返回 []。"""
     parts = []
@@ -45,10 +60,16 @@ def parse_constraint(text):
         piece = piece.strip()
         for op in (">=", "<=", "==", "!=", ">", "<"):
             if piece.startswith(op):
-                parts.append((op, piece[len(op):].strip()))
+                value = piece[len(op):].strip()
+                if value.endswith(".*"):
+                    parts.extend(_expand_wildcard(value))
+                else:
+                    parts.append((op, value))
                 break
         else:
-            if piece:
+            if piece.endswith(".*"):
+                parts.extend(_expand_wildcard(piece))
+            elif piece:
                 parts.append(("==", piece))
     return parts
 
@@ -121,8 +142,11 @@ def candidates(document, arch):
     subdir = f"osx-{arch}" if arch in ("arm64", "amd64") else arch
     files = [f for f in document.get("files", [])
              if f.get("attrs", {}).get("subdir") in (subdir, "noarch")]
-    # 同一个版本可能有多个 build，取 build number 最大的那个
-    files.sort(key=lambda f: (f.get("version", ""), f.get("attrs", {}).get("build_number", 0)))
+    # 同一个版本可能有多个 build，取 build number 最大的那个。
+    # 版本必须按**数值**比，不能按字符串：字符串序里 "1.6.1" 排在 "1.25.2" 后面，
+    # 于是 skopeo 会「最新版」拿到 1.6.1（2026-12-04 实测）。
+    files.sort(key=lambda f: (_key(f.get("version", "")),
+                              f.get("attrs", {}).get("build_number", 0)))
     seen, ordered = set(), []
     for item in reversed(files):
         version = item.get("version", "")
@@ -244,9 +268,17 @@ def resolve(name, arch, version=""):
         visiting.add(key)
         deps = []
         for raw in item.get("attrs", {}).get("depends") or []:
-            dep_name, _, constraint = raw.partition(" ")
+            # conda 的依赖串有三种写法：
+            #   `name >=1.0,<2.0a0`      版本区间
+            #   `name 3.54.1 h34a968b_101`  精确版本 + build 串（无操作符）
+            #   `name`                    不约束
+            # 空格后面可能跟着一个 build 串，那不是版本表达式 —— 不切掉它，
+            # `==3.54.1 h34a968b_101` 会被当成一个版本号，然后「找不到」。
+            pieces = raw.split()
+            dep_name = pieces[0]
             if dep_name.startswith(VIRTUAL_PREFIX):
                 continue
+            constraint = pieces[1] if len(pieces) > 1 else ""
             constraints = parse_constraint(constraint)
             document = fetch_package(dep_name)
             dep_item = pick(document, constraints, arch)

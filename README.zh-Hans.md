@@ -580,6 +580,7 @@ doggo            by mr-karan
 dtc              by Device Tree Compiler contributors
 duckdb           by duckdb
 dust             by bootandy
+exiftool         by Phil Harvey
 eza              by Christina Sørensen and the eza community
 fd               by David Peter
 ffmpeg           by FFmpeg Team
@@ -649,6 +650,7 @@ sccache          by Mozilla
 shellcheck       by koalaman
 shfmt            by mvdan
 sk               by skim-rs
+skopeo           by the containers project
 sops             by getsops
 spf              by yorukot
 starship         by starship
