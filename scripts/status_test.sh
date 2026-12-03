@@ -51,7 +51,8 @@ cat > "$BASE/Shore/jq/1.8.2/Note" <<'JSON'
  "linked":true,"tree":false,"deps":["liblzma@5.8.3"],"commands":["jq"],
  "bottle":{"file":"jq@1.8.2.macos-arm64.tar.bz2","sha256":"abc",
            "url":"https://someone:secret@mirror.example/jq.tar.bz2","install":"binary"},
- "installed_at":"2026-12-01T10:00:00Z","installed_by":"0.1.4"}
+ "installed_at":"2026-12-01T10:00:00Z","installed_by":"0.1.4",
+ "installed_by_user":"zhangsan"}
 JSON
 
 cat > "$BASE/Shore/liblzma/5.8.3/Note" <<'JSON'
@@ -82,7 +83,7 @@ if set(packages) != {"jq", "liblzma", "legacy"}:
 
 jq = packages.get("jq", {})
 for field in ("version", "versions", "kind", "installed_at", "deps", "size_bytes",
-              "linked", "linked_version", "path", "commands"):
+              "linked", "linked_version", "path", "commands", "installed_by_user"):
     if field not in jq:
         problems.append(f"jq 缺字段 {field}")
 if jq.get("kind") != "pkg":
@@ -101,6 +102,15 @@ if not isinstance(jq.get("size_bytes"), int) or jq["size_bytes"] <= 0:
     problems.append("size_bytes 应当是正整数")
 if "secret" in jq.get("source", ""):
     problems.append("source 里的凭据没有打码")
+# 收据里写了 installed_by_user 就用它；没有就退回目录属主（这里是当前用户）
+import getpass
+current = getpass.getuser()
+if packages.get("jq", {}).get("installed_by_user") != "zhangsan":
+    problems.append(f"jq 的 installed_by_user 应当是收据里的 zhangsan，"
+                    f"实际 {packages.get('jq', {}).get('installed_by_user')!r}")
+if packages.get("liblzma", {}).get("installed_by_user") != current:
+    problems.append(f"没有该字段的旧收据应退回目录属主 {current}，"
+                    f"实际 {packages.get('liblzma', {}).get('installed_by_user')!r}")
 print("; ".join(problems))
 PY
 )

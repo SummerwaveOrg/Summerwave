@@ -330,6 +330,22 @@ def _linked_version(payload_root_path, name):
     return parts[1] if len(parts) >= 2 else None
 
 
+def _installing_user(version_dir, note):
+    """谁装的：收据里的字段优先；旧收据没有它时退回目录属主。
+
+    旧版本的收据没有 installed_by_user（0.1.5 才加），但文件的属主就是当时
+    写它的用户，所以 owner 是一个可靠的近似 —— 比显示「未知」有用得多。
+    """
+    user = (note or {}).get("installed_by_user")
+    if user:
+        return str(user)
+    try:
+        import pwd
+        return pwd.getpwuid(version_dir.stat().st_uid).pw_name
+    except (ImportError, KeyError, OSError):
+        return None
+
+
 def _installed_at(version_dir, note):
     if note and note.get("installed_at"):
         return note["installed_at"]
@@ -414,6 +430,7 @@ def build_status():
             "sha256": bottle.get("sha256") or "",
             "source": source,
             "installed_by": note.get("installed_by"),
+            "installed_by_user": _installing_user(path, note),
         })
 
     return {"base_dir": str(BASE_DIR), "packages": entries}
