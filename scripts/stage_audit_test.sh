@@ -148,6 +148,19 @@ contains "归档报告悬空链接" "$OUT" "悬空符号链接"
 contains "归档报告 info/" "$OUT" "conda 元数据 info/"
 
 echo ""
+echo "========== 8a. ERROR：产物里还留着 _RELOCATED 标记 =========="
+# 用户现场：trollrestore 装完跑起来报 `@loader_path: command not found` ——
+# 装上去的是这行 13 字节的文本。repack() 必须排除它，排除不掉就得在检查这一步红。
+S="$WORK/marker"; new_stage "$S"
+printf '@loader_path\n' > "$S/_RELOCATED"
+( cd "$S" && tar -cjf "$WORK/marker.tar.bz2" . ) 2>/dev/null
+run_audit "$WORK/marker.tar.bz2"
+check "归档里的 _RELOCATED 退出码非 0" "$RC" "1"
+contains "抓到重打包标记" "$OUT" "重打包标记"
+run_audit "$S"
+check "同一个标记在暂存树里不算缺陷（它是中间物）" "$RC" "0"
+
+echo ""
 echo "========== 8b. 链式符号链接不算悬空（conda 的 libzstd 就是三层） =========="
 S="$WORK/chain"; new_stage "$S"
 mkdir -p "$S/Shore/foo/1.0/lib"

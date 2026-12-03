@@ -74,6 +74,11 @@ DYLD_FAILURES = (
     "Abort trap",
 )
 
+# 重打包标记：内容就是一行 `@loader_path`，13 字节。repack() 必须把它排除掉
+# （见 scripts/prepare_bottle.py），到了产物里就是缺陷 —— 单文件产物的归档根上
+# 躺着它时，客户端会把它当成那个程序。
+PACKAGING_MARKER = "_RELOCATED"
+
 MACHO_MAGICS = (
     b"\xcf\xfa\xed\xfe",  # 64 位小端
     b"\xce\xfa\xed\xfe",  # 32 位小端
@@ -146,10 +151,16 @@ def _walk_archive(path):
     archive.close()
 
 
-def _read_member(archive_path, member):
-    with tarfile.open(archive_path) as archive:
-        stream = archive.extractfile(member)
-        return stream.read() if stream else b""
+def _read_member(archive, member):
+    """从一个**已经打开**的归档里读一个成员。
+
+    必须复用同一个 handle：`.tar.bz2` 不能随机访问，`tarfile.open()` 每次都要从
+    头开始解压。之前的写法是「每个成员开一次」，于是 4000 个文件的 ruby 瓶把
+    这一条检查跑成了 O(n²) —— 实测 15 分钟还没完。调用方按归档顺序遍历，
+    所以这里的 seek 只会向前，代价可以忽略。
+    """
+    stream = archive.extractfile(member)
+    return stream.read() if stream else b""
 
 
 # -------------------- 各项检查 --------------------
@@ -168,6 +179,14 @@ def _check_junk(report, entries):
                 report.warn(label, rel)
                 reported.append(rel)
                 break
+
+
+def _check_packaging_marker(report, entries):
+    """产物里不该有 _RELOCATED。只在归档（= 产物）上查，暂存树里它是正常中间物。"""
+    for rel, kind, _payload in entries:
+        if kind == "file" and rel == PACKAGING_MARKER:
+            report.error("重打包标记", rel,
+                         detail="repack() 没排除掉，客户端会把它当成程序装上")
 
 
 def _check_empty_dirs(report, entries):
@@ -511,16 +530,18 @@ def audit_archive(path, with_macho_refs=False):
 
     cache = {}
 
-    def read_bytes(rel, member):
-        if member not in cache:
-            cache[member] = _read_member(path, member)
-        return cache[member]
+    with tarfile.open(path) as archive:
+        def read_bytes(rel, member):
+            if member not in cache:
+                cache[member] = _read_member(archive, member)
+            return cache[member]
 
-    _check_junk(report, entries)
-    _check_empty_dirs(report, entries)
-    _check_dangling(report, entries)
-    _check_build_paths(report, entries, read_bytes)
-    _check_exec_bits(report, entries)
+        _check_junk(report, entries)
+        _check_empty_dirs(report, entries)
+        _check_dangling(report, entries)
+        _check_build_paths(report, entries, read_bytes)
+        _check_exec_bits(report, entries)
+        _check_packaging_marker(report, entries)
     return report
 
 
