@@ -629,6 +629,7 @@ mise             by jdx
 mkcert           by FiloSottile
 mlr              by John Kerl
 ncdu             by Yoran Heling
+nnn              by Arun Prakash Jana
 node             by OpenJS Foundation
 nu               by Nushell contributors
 nvim             by neovim
