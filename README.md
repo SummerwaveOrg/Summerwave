@@ -580,6 +580,7 @@ ast-grep         by ast-grep
 atuin            by atuinsh
 bat              by David Peter
 batt             by charlie0129
+broot            by Denys Seguret (Canop)
 btm              by Clement Tsang
 btop             by Aristocratos
 bun              by Oven
@@ -681,6 +682,7 @@ testdisk         by Christophe Grenier
 tldr             by tealdeer-rs
 tmux             by Nicholas Marriott and contributors
 tofu             by opentofu
+tokei            by Erin P. (XAMPPRocky)
 tree             by Steve Baker, Thomas Moore, et al.
 trivy            by aquasecurity
 trollrestore     by JJTech (@JJTech0130)
