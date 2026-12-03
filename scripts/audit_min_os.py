@@ -436,6 +436,16 @@ def main():
     for root in roots:
         print(f"🌊 scanning tree {root}")
         problems, checked, oldest = audit_tree(root, args.arch, floor, args.verbose)
+        if checked == 0:
+            # 一个 Mach-O 都没读到时报「通过」是最坏的一种绿：它看起来验证过了，
+            # 实际上什么也没查。常见手误是把 build/ports/out 这种**装着 .tar.bz2
+            # 的目录**当 --tree 传进来 —— 归档不是解开的树，扫不到任何文件。
+            archives = sum(1 for path in walk(root) if is_archive(os.path.basename(path)))
+            hint = (f"（这里看起来装着 {archives} 个归档，用 --mirror 或先解开）"
+                    if archives else "（确认路径指向解开的安装树，例如 <根>/Shore）")
+            print(f"   ⚠️  一个 Mach-O 都没找到{hint}")
+            total_problems += 1
+            continue
         total_problems += len(problems)
         print(f"   {checked} Mach-O slice(s), highest minos seen: {oldest or '(none)'}")
         for path, detail in problems[:40]:
