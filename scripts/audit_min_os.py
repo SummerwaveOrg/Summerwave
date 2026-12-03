@@ -12,9 +12,11 @@
 #   * 没有 minos 的（脚本、纯数据）跳过，不算问题
 #
 # 两种用法：
-#   1. 对着镜像的本地目录跑（推荐 —— 几千个文件也不用下载，跑完几十秒）
+#   1. 对着镜像跑（在服务器上执行；镜像里放的是 .tar.bz2，直接读归档里的头部）
 #        python3 scripts/audit_min_os.py --mirror /www/wwwroot/mirror.repohub.top/Summerwave
-#   2. 对着一个解开的包目录跑（检查单个产物）
+#      只查 `*.macos-<arch>.tar.*` 那一半 —— linux 的 ELF 没有 Mach-O 头，查不了。
+#      结果按「文件名 + sha256」缓存在 .min-os-cache.json，重复跑只算新文件。
+#   2. 对着一个解开的包目录跑（检查单个产物，开发时最方便）
 #        python3 scripts/audit_min_os.py --tree /tmp/x/Shore/python3/3.15.2
 #
 # 判据：mos 高于地板就是问题。地板按架构取（与 build/ports/scripts/build-env.sh 一致）：
@@ -25,9 +27,12 @@
 # 两者是两层，别混。
 
 import argparse
+import hashlib
+import json
 import os
 import struct
 import sys
+import tarfile
 from pathlib import Path
 
 # 与 build/ports/scripts/build-env.sh 同一组值。改那里时这里一起改。
@@ -165,6 +170,110 @@ def audit_tree(root, arch, floor, verbose):
     return problems, checked, oldest
 
 
+# -------------------- 归档（镜像里放的是 .tar.bz2 / .tar.gz） --------------------
+
+ARCHIVE_SUFFIXES = (".tar.bz2", ".tar.gz", ".tar.xz", ".tar.zst", ".tar")
+
+
+def is_archive(name):
+    return name.endswith(ARCHIVE_SUFFIXES)
+
+
+def archive_arch(name):
+    """产物名里的架构：`<名>@<版本>.macos-arm64.tar.bz2` → `arm64`。
+
+    名字由 domains.payload_filename() 生成，与索引记录名同源 —— 这是唯一可靠的
+    架构来源（归档里的 Mach-O 也可能只有一半，那时以文件名说的为准）。
+    """
+    for tag in ("macos-arm64", "macos-amd64", "linux-arm64", "linux-amd64"):
+        if f".{tag}." in name or name.endswith(f".{tag}"):
+            return tag.split("-", 1)[1]
+    return None
+
+
+def scan_archive(path):
+    """读归档里每个成员的头部，返回 [(成员名, platform, minos)]。
+
+    不解到磁盘：`extractfile()` 只在需要时解压那一个成员。bzip2 是流式的，
+    所以整体耗时约等于解压一遍 —— 这就是要缓存的原因。
+    """
+    found = []
+    try:
+        with tarfile.open(path, "r:*") as archive:
+            for member in archive:
+                if not member.isfile():
+                    continue
+                handle = archive.extractfile(member)
+                if handle is None:
+                    continue
+                head = handle.read(4096 * 64)
+                if head[:4].hex() not in MACHO_MAGICS:
+                    continue
+                for offset, _size in fat_slices(head):
+                    if offset >= len(head):
+                        continue
+                    platform, minos = minos_of_slice(head[offset:offset + 4096 * 32])
+                    if minos:
+                        found.append((member.name, platform, minos))
+    except (tarfile.TarError, OSError) as error:
+        return [("", None, f"unreadable: {error}")]
+    return found
+
+
+def audit_mirror(root, arch, floor, cache_path, verbose):
+    """只查 `*.macos-<arch>.tar.*`。linux 的 ELF 没有 Mach-O 头。"""
+    wanted = f".macos-{arch}."
+    problems, checked, oldest, seen = [], 0, None, 0
+    cache = {}
+    if cache_path and Path(cache_path).is_file():
+        try:
+            cache = json.loads(Path(cache_path).read_text())
+        except (OSError, ValueError):
+            cache = {}
+
+    for sub in ("bottle", "deps"):
+        base = Path(root) / sub
+        if not base.is_dir():
+            continue
+        for dirpath, _dirnames, filenames in os.walk(base):
+            for name in sorted(filenames):
+                if not is_archive(name) or wanted not in name:
+                    continue
+                seen += 1
+                path = os.path.join(dirpath, name)
+                try:
+                    digest = hashlib.sha256(Path(path).read_bytes()).hexdigest()
+                except OSError:
+                    continue
+                key = f"{name}:{digest}"
+                if key in cache:
+                    entries = cache[key]
+                else:
+                    entries = scan_archive(path)
+                    cache[key] = entries
+                for member, platform, minos in entries:
+                    if minos.startswith("unreadable"):
+                        problems.append((f"{name}/{member}", minos))
+                        continue
+                    checked += 1
+                    if oldest is None or version_tuple(minos) > version_tuple(oldest):
+                        oldest = minos
+                    if platform not in (PLATFORM_MACOS,):
+                        problems.append((f"{name}/{member}", f"built for another platform ({platform})"))
+                    elif newer_than(minos, floor):
+                        problems.append((f"{name}/{member}", f"minos {minos} > floor {floor}"))
+                    elif verbose:
+                        print(f"   ok  {minos}  {name}/{member}")
+
+    if cache_path:
+        try:
+            Path(cache_path).write_text(json.dumps(cache), encoding="utf-8")
+        except OSError:
+            pass
+    print(f"   {seen} archive(s), {checked} Mach-O slice(s), highest minos: {oldest or '(none)'}")
+    return problems, checked, oldest
+
+
 def main():
     parser = argparse.ArgumentParser(
         description="Check the macOS deployment floor baked into every Mach-O we ship.")
@@ -174,23 +283,33 @@ def main():
     parser.add_argument("--arch", default="arm64", choices=("arm64", "amd64"))
     parser.add_argument("--floor", default=None,
                         help="覆盖地板（默认 arm64=15.0 / amd64=12.0，与 build-env.sh 一致）")
+    parser.add_argument("--cache", default=None,
+                        help="镜像模式的缓存文件（默认 <mirror>/.min-os-cache.json）")
     parser.add_argument("--verbose", action="store_true", help="每个文件都打一行")
     args = parser.parse_args()
 
     floor = args.floor or FLOOR[args.arch]
-    roots = list(args.tree)
-    if args.mirror:
-        for sub in ("bottle", "deps"):
-            candidate = Path(args.mirror) / sub
-            if candidate.is_dir():
-                roots.append(str(candidate))
-    if not roots:
+    if not args.mirror and not args.tree:
         parser.error("give --mirror and/or --tree")
+    if args.mirror and not args.cache:
+        args.cache = str(Path(args.mirror) / ".min-os-cache.json")
+    roots = list(args.tree)
 
     print(f"🌊 floor: macOS {floor} ({args.arch})")
     total_problems = 0
+    if args.mirror:
+        print(f"🌊 scanning archives under {args.mirror} (macos-{args.arch} only)")
+        problems, _checked, _oldest = audit_mirror(
+            args.mirror, args.arch, floor, args.cache, args.verbose)
+        total_problems += len(problems)
+        for path, detail in problems[:40]:
+            print(f"   ❌ {path}: {detail}")
+        if len(problems) > 40:
+            print(f"   … 另有 {len(problems) - 40} 条")
+        roots = list(args.tree)
+
     for root in roots:
-        print(f"🌊 scanning {root}")
+        print(f"🌊 scanning tree {root}")
         problems, checked, oldest = audit_tree(root, args.arch, floor, args.verbose)
         total_problems += len(problems)
         print(f"   {checked} Mach-O slice(s), highest minos seen: {oldest or '(none)'}")

@@ -5,6 +5,7 @@
 #   SeaLane / core/<发布 tag> / selfupdate / python  ← git 分支或 tag
 #   bottle / deps                                   ← 我们自己的 Release（不碰上游）
 # 同步完还要重建 versions 清单 —— 客户端「列出版本」全靠它，漏了会表现为「没有版本可装」。
+# 最后再查一遍部署地板（每个 Mach-O 的 minos），超了就报错：那种包装得上、跑起来才炸。
 #
 # 用法：
 #   bash mirror-sync.sh --dry-run    只报告会做什么，不写任何文件
@@ -439,7 +440,7 @@ elif (( ! DRY_RUN )) && (( ! CORE_OK )); then
     note "有 core tag 没同步成功，跳过清理（避免删掉仍在服务的版本）"
 fi
 
-mw_say "第 4/6 步 · 补齐自带解释器的压缩包"
+mw_say "第 4/7 步 · 补齐自带解释器的压缩包"
 
 # 0.1.0 起，解释器的版本、文件名、sha256 与 asset id 都在
 # config/portable_python.toml（四个平台各一节）。镜像模式客户端拼
@@ -514,7 +515,7 @@ else
 fi
 
 hr
-mw_say "第 5/6 步 · 补齐产物（bottle / deps）"
+mw_say "第 5/7 步 · 补齐产物（bottle / deps）"
 if (( DRY_RUN )); then
     note "演练模式：跳过（真跑时从 $ORG/Bottle 的 Release 取 bottle/ 与 deps/ 两类产物，逐字节校验 sha256）"
 elif (( NO_PAYLOADS )); then
@@ -558,7 +559,7 @@ else
 fi
 
 hr
-mw_say "第 6/6 步 · 重建 versions 清单"
+mw_say "第 6/7 步 · 重建 versions 清单"
 if (( DRY_RUN )); then
     note "演练模式：跳过"
 else
@@ -574,6 +575,46 @@ else
     fi
     # 索引仓库自带的 .git 不该留在站点根下
     rm -rf "$DEST/sealane/HEAD/.git"
+fi
+
+hr
+mw_say "第 7/7 步 · 部署地板审计（产物能不能在声明的最低 macOS 上跑）"
+
+# 为什么要在同步里做：minos 超标是「装得上、跑起来才炸」，客户端看不出任何异常。
+# 这一步读每个 Mach-O 的 LC_BUILD_VERSION.minos，只要有一条超过地板就算失败 ——
+# 宁可让同步报错（每天 cron 会提醒），也不要让用户装到一个跑不起来的包。
+#
+# 地板与 build/ports/scripts/build-env.sh 是同一组值：arm64 = 15.0、amd64 = 12.0。
+# **在服务器上对本地目录跑**：几千个文件的解压与读取都在本机，不用下载，几十秒。
+if (( DRY_RUN )); then
+    note "演练模式：跳过"
+elif (( NO_PAYLOADS )); then
+    note "只同步了索引，没有动产物：跳过（这一轮没有新字节可查）"
+else
+    AUDIT="$SRC/tools/scripts/audit_min_os.py"
+    if [[ ! -f "$AUDIT" ]]; then
+        note "audit_min_os.py 还没同步到服务器（工具克隆是旧的）：跳过"
+    else
+        floor_problems=0
+        # 缓存放到 /root 下：$DEST 是站点根，往里写隐藏文件不合适
+        AUDIT_CACHE="${AUDIT_CACHE:-/root/mirror-sync/.min-os-cache.json}"
+        for arch in arm64 amd64; do
+            out=$(python3 "$AUDIT" --mirror "$MIRROR_ROOT" --arch "$arch" \
+                    --cache "$AUDIT_CACHE" 2>&1)
+            rc=$?
+            summary=$(printf '%s\n' "$out" | grep -E 'Mach-O slice' | tail -1)
+            if (( rc == 0 )); then
+                ok "地板 $arch" "${summary:-通过}"
+            else
+                floor_problems=$((floor_problems + rc))
+                mw_say "$out" | grep -E '^   ❌' | head -8
+                no "地板 $arch" "${summary:-有产物超过部署地板}"
+            fi
+        done
+        if (( floor_problems == 0 )); then
+            note "超过地板的产物：0（这是必要条件，真能跑还要在旧系统上实跑）"
+        fi
+    fi
 fi
 
 hr

@@ -540,3 +540,157 @@ jobs:
           path: ${{ runner.temp }}/linux-logs
           if-no-files-found: warn
           retention-days: 14
+
+  # ------------------------------------------------------------------
+  # 在我们还承诺支持的最旧 macOS 上真跑一次
+  # ------------------------------------------------------------------
+  #
+  # 为什么必须有这一条：`macos-latest` 会随系统漂（新系统一发布它就滚过去），
+  # 于是「产物在 15 上能不能跑」这件事会在某一天悄悄失去验证 —— 而 CI 全绿。
+  # 这条 job 的**全部意义**就是钉死在 macos-15：只要它还在跑，
+  # 我们就有「最旧系统上实跑通过」的证据。
+  #
+  # 两层验证，缺一不可：
+  #   1. 静态：每个 Mach-O 的 LC_BUILD_VERSION.minos 不超过 15.0（audit_min_os.py）
+  #   2. 实跑：真装真跑一次（静态只是必要条件，跑不通照样是坏包）
+  #
+  # 钉的标签要跟着地板走：地板从 15 抬到 16 时，这里改成 macos-16，
+  # 同时改 build/ports/scripts/build-env.sh 的 MW_DEPLOYMENT_TARGET_ARM64。
+  min-os-smoke:
+    runs-on: macos-15
+    timeout-minutes: 40
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      PYTHONUNBUFFERED: "1"
+      LANG: en_US.UTF-8
+      LC_ALL: en_US.UTF-8
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Checkout infosource data
+        uses: actions/checkout@v7
+        with:
+          repository: SummerwaveOrg/SeaLane
+          ref: main
+          path: SeaLane-data
+
+      - name: Setup Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.14'
+
+      # 这条断言不是形式主义：GitHub 退役 macos-15 标签之后，它会（在某些情况下）
+      # 被悄悄当成新系统的别名 —— 那时这条 job 会「通过」，但它已经不再测 15 了。
+      # 主版本号必须真的是 15。
+      - name: Assert the runner really is macOS 15
+        run: |
+          sw_vers
+          major=$(sw_vers -productVersion | cut -d. -f1)
+          if [ "$major" != "15" ]; then
+            echo "::error::这条 job 要在 macOS 15 上跑，实际是 $(sw_vers -productVersion)。"
+            echo "::error::标签可能已被 GitHub 重定向。改用固定标签或换验证途径。"
+            exit 1
+          fi
+
+      # 只用**公开**的 Bottle release，不需要镜像凭据。
+      # 挑的是「每种安装形态各一个」，不是随便挑的：
+      #   jq      单文件产物（归档根就是一个可执行文件）
+      #   python3 整树 + 依赖闭包 + pip（最复杂的一种）
+      #   git     整树 + 自带 libexec 路径
+      #   btop    整树 + 链 ncurses
+      - name: Download representative bottles
+        run: |
+          mkdir -p "$RUNNER_TEMP/bottles" "$RUNNER_TEMP/trees"
+          for spec in "jq:jq" "python3:python3" "git:git" "btop:btop"; do
+            name="${spec%%:*}"
+            gh release download "$name" --repo SummerwaveOrg/Bottle \
+              --pattern "${name}@*.macos-arm64.tar.bz2" --clobber \
+              --dir "$RUNNER_TEMP/bottles" || echo "⚠️ no arm64 artifact for $name"
+          done
+          ls -la "$RUNNER_TEMP/bottles"
+
+      - name: Unpack the bottles
+        run: |
+          for archive in "$RUNNER_TEMP"/bottles/*.tar.bz2; do
+            [ -f "$archive" ] || continue
+            base="$(basename "$archive")"
+            name="${base%%@*}"
+            version="$(printf '%s' "$base" | sed -e 's/^[^@]*@//' -e 's/\.macos-arm64\.tar\.bz2$//')"
+            mkdir -p "$RUNNER_TEMP/trees/Shore/$name/$version"
+            tar -xjf "$archive" -C "$RUNNER_TEMP/trees/Shore/$name/$version"
+          done
+          find "$RUNNER_TEMP/trees" -maxdepth 3 -type d | head -20
+
+      # 静态层：minos 不能超过 15.0。这一步能抓住「声明就要 26」的产物 ——
+      # 那种包在 15 上装得上、跑起来 dyld 直接报错。
+      - name: Audit the deployment floor
+        run: |
+          python3 scripts/audit_min_os.py --tree "$RUNNER_TEMP/trees/Shore" --arch arm64
+
+      # 实跑层：真执行。**注意** python3 需要一个完整的依赖闭包才跑得起来，
+      # 这里只解了 python3 自己那一份，所以它会被跳过 —— 那部分由
+      # `wave install` 在真机上验证（见 docs/ADD-PACKAGE-CHECKLIST 第 5 步）。
+      - name: Run what can run standalone
+        run: |
+          set -u
+          TREE="$RUNNER_TEMP/trees/Shore"
+
+          # 只挑「不依赖兄弟包就能启动」的：jq / git / btop 都是静态或只链系统库。
+          # python3 要整棵依赖闭包（openssl / ncurses / zlib / …），单独解开跑不了 ——
+          # 它的端到端验证在 `wave install` 那一层（ADD-PACKAGE-CHECKLIST 第 5 步）。
+          failed=""
+          one_version() {           # 唯一的版本目录名
+            ls "$TREE/$1" 2>/dev/null | head -1
+          }
+          # 两种安装形态，文件名规则不同（见 docs/ADD-PACKAGE-CHECKLIST）：
+          #   整树（install: "tree"）→ <版本>/bin/<bin_name>
+          #   单文件（没有 install 字段）→ <版本>/<上游原名>，客户端装的时候才改名
+          #                                 成 bin_name（jq 的归档里是 jq-macos-arm64）
+          locate() {
+            local name="$1" bin="$2" dir
+            dir="$TREE/$name/$(one_version "$name")"
+            if [ -x "$dir/bin/$bin" ]; then
+              printf '%s\n' "$dir/bin/$bin"
+            elif [ -x "$dir/$bin" ]; then
+              printf '%s\n' "$dir/$bin"
+            else
+              # 单文件形态：版本目录下唯一的普通文件
+              find "$dir" -maxdepth 1 -type f ! -name '.*' 2>/dev/null | head -1
+            fi
+          }
+          try_one() {
+            name="$1"; bin="$2"
+            exe="$(locate "$name" "$bin")"
+            if [ -z "$exe" ] || [ ! -f "$exe" ]; then
+              printf 'SKIP  %s（没找到可执行文件）\n' "$name"
+              return 0
+            fi
+            chmod +x "$exe" 2>/dev/null || true
+            if out=$("$exe" --version 2>&1); then
+              printf 'PASS  %-8s %s\n' "$name" "$(printf '%s' "$out" | head -1)"
+            else
+              printf 'FAIL  %s\n' "$name"
+              printf '%s\n' "$out" | head -5
+              failed="$failed $name"
+            fi
+          }
+
+          try_one jq   jq
+          try_one git  git
+          try_one btop btop
+
+          if [ -n "$failed" ]; then
+            echo "::error::在 macOS 15 上跑不起来的产物:$failed"
+            exit 1
+          fi
+          echo "全部通过"
+
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: min-os-smoke-log
+          path: ${{ runner.temp }}/bottles
+          if-no-files-found: warn
+          retention-days: 14
