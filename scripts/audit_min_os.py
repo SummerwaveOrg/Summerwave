@@ -133,7 +133,12 @@ def version_tuple(text):
 
 
 def load_declared(infosource):
-    """<包名> -> {版本 -> min_os}，从索引记录里读。
+    """(包名, 版本, 平台标签) -> min_os，从索引记录里读。
+
+    **键必须带平台标签**：同一个版本在 arm64 与 amd64 上是两条记录，min_os 可能
+    不同（ipsw 就有一边 26.0、一边 27.3 的版本）。只按 (包名, 版本) 存会让后读到的
+    那条覆盖前一条，于是两边都用同一个值 —— 报出来的差异是假的。
+    
 
     索引是扁平命名空间：<名>/_<名>@<版本>.<os>-<arch>，字段是 `key: "value"` 行。
     只读 `min_os`，其余字段不关心。
@@ -149,13 +154,18 @@ def load_declared(infosource):
         # `.macos-arm64` / `.linux-amd64` 这一段。少了这一步，所有 ipsw 记录
         # 的版本都会变成 "3"，互相覆盖 —— 于是判据拿错了 min_os。
         _package, version = split_package_version(stem) if "@" in stem else ("", "")
+        tag = ""
+        for suffix in (".macos-arm64", ".macos-amd64", ".linux-arm64", ".linux-amd64"):
+            if record.name.endswith(suffix):
+                tag = suffix[1:]
+                break
         try:
             text = record.read_text(encoding="utf-8", errors="replace")
         except OSError:
             continue
         for line in text.splitlines():
             if line.startswith("min_os:"):
-                declared.setdefault(name, {})[version] = line.split('"')[1]
+                declared.setdefault((name, version, tag), line.split('"')[1])
                 break
     return declared
 
@@ -320,8 +330,8 @@ def audit_mirror(root, arch, floor, cache_path, verbose, declared=None, observed
                 seen += 1
                 # `<名>@<版本>.macos-<arch>.tar.bz2` → 包名与版本
                 package, version = split_package_version(name)
-                declared_min = (declared or {}).get(package, {}).get(version)
                 os_name = ("macos" if ".macos-" in name else "linux") + "-" + arch
+                declared_min = (declared or {}).get((package, version, os_name))
                 path = os.path.join(dirpath, name)
                 try:
                     digest = hashlib.sha256(Path(path).read_bytes()).hexdigest()
@@ -406,7 +416,7 @@ def main():
         if args.suggest and observed:
             lines = []
             for (package, version, os_name), minos in sorted(observed.items()):
-                current = (declared or {}).get(package, {}).get(version)
+                current = (declared or {}).get((package, version, os_name))
                 if current == minos:
                     continue
                 if current and version_tuple(current) >= version_tuple(minos):
