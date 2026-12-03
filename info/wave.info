@@ -29,6 +29,10 @@ store; nothing is compiled on the user's machine.
 * list::	List the packages you have installed, with their versions,
         in two columns. --json prints one object instead, with every
         installed version of each package.
+* status::	Read the install tree and report what is installed, where,
+        how big, when it was installed, whether you requested it or
+        it came in as a dependency, and which packages depend on it.
+        Nothing is downloaded.
 * search::	Search the online package index. With --all, list every
         package without a keyword; --json prints the matches as a
         structured object.
@@ -334,7 +338,7 @@ Examples:
      wave uninstall jq -a
 
 
-File: wave.info, Node: list, Next: search, Prev: uninstall, Up: Top
+File: wave.info, Node: list, Next: status, Prev: uninstall, Up: Top
 
 
 List the packages you have installed, with their versions, in two
@@ -355,7 +359,27 @@ Examples:
      wave list --json
 
 
-File: wave.info, Node: search, Next: info, Prev: list, Up: Top
+File: wave.info, Node: status, Next: search, Prev: list, Up: Top
+
+
+Read the install tree and report what is installed, where, how big, when
+it was installed, whether you requested it or it came in as a
+dependency, and which packages depend on it. Nothing is downloaded.
+
+  --json
+      Print as JSON, one object with every installed package
+
+  --raw
+      One name@version per line, like list --raw
+
+Examples:
+
+     wave status
+     wave status --json
+     wave status --raw
+
+
+File: wave.info, Node: search, Next: info, Prev: status, Up: Top
 
 
 Search the online package index. With --all, list every package without

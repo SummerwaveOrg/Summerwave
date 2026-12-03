@@ -40,6 +40,11 @@ List the packages you have installed, with their versions, in two
 columns. --json prints one object instead, with every installed version
 of each package.
 .TP
+.B status
+Read the install tree and report what is installed, where, how big, when
+it was installed, whether you requested it or it came in as a
+dependency, and which packages depend on it. Nothing is downloaded.
+.TP
 .B search
 Search the online package index. With --all, list every package without
 a keyword; --json prints the matches as a structured object.
@@ -158,6 +163,7 @@ wave upgrade jq
 wave reinstall jq
 wave uninstall jq
 wave list
+wave status
 wave search json
 wave info jq
 wave selfupdate

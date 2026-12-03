@@ -18,7 +18,7 @@ RESET = '\033[0m'
 
 # -------------------- 配置加载 --------------------
 
-from configpaths import load_base_dir, payload_root, require_safe_token
+from configpaths import bin_dir, load_base_dir, payload_root, require_safe_token
 import common
 import domains
 import platforminfo
@@ -283,6 +283,193 @@ def handle_search(query, budget=None, all_packages=False, as_json=False):
         print(f"🌊 Found {len(matches)} package(s) matching '{query}':")
     for pkg in matches:
         print(f"🌊 - {pkg}")
+
+
+# -------------------- status --------------------
+#
+# `wave status` 是「本机装了什么的完整清单」：只读本地（收据 + 目录），**不发请求**。
+# 与 `wave list` 的分工：list 只回答「装了什么、什么版本」，给人看一眼；
+# status 还要回答「装在哪、多大、什么时候装的、是用户装的还是被依赖带进来的、
+# 谁依赖它」—— 这些是图形界面（WaveUI）画详情页需要的。
+#
+# 为什么单独一条命令而不是给 list 加旗标：list 的输出形状（两列、--raw 一行一个）
+# 已经被脚本依赖，往里塞十几个字段会让两种用途互相牵制。
+
+STATUS_KIND_PACKAGE = "pkg"
+STATUS_KIND_DEPENDENCY = "dep"
+
+
+def _dir_size(path):
+    # 目录体积。几百 MB 的树走一遍大约 0.4 秒，比另存一份索引更划算，
+    # 也避免「索引与实际磁盘不一致」。
+    total = 0
+    for root, _dirs, files in os.walk(path):
+        for name in files:
+            try:
+                total += os.path.getsize(os.path.join(root, name))
+            except OSError:
+                continue
+    return total
+
+
+def _linked_version(payload_root_path, name):
+    # 不带版本号的链接指向哪个版本：读出链接目标，再相对 payload 根取第二段。
+    # 链接可能是 <根>/Shore/<名>/<版本>/<可执行文件>（binary）或
+    # <根>/Shore/<名>/<版本>/bin/<可执行文件>（tree），两种都归到 <版本>。
+    link = bin_dir() / name
+    try:
+        if not link.is_symlink():
+            return None
+        target = link.resolve()
+    except OSError:
+        return None
+    try:
+        parts = target.relative_to(payload_root_path.resolve()).parts
+    except ValueError:
+        return None
+    return parts[1] if len(parts) >= 2 else None
+
+
+def _installed_at(version_dir, note):
+    if note and note.get("installed_at"):
+        return note["installed_at"]
+    try:
+        stamp = version_dir.stat().st_mtime
+    except OSError:
+        return None
+    import datetime
+    return datetime.datetime.fromtimestamp(stamp, datetime.timezone.utc).strftime(
+        "%Y-%m-%dT%H:%M:%SZ")
+
+
+def build_status():
+    """扫描安装树，返回 status 的 JSON 结构（纯本地，不发请求）。"""
+    import receipt
+
+    payload_root_path = PAYLOAD
+    entries = []
+
+    names = sorted(entry.name for entry in payload_root_path.iterdir() if entry.is_dir()) \
+        if payload_root_path.exists() else []
+
+    # 第一遍：读全部收据。分两遍是因为「某个条目算软件包还是依赖」要看别的收据
+    # 有没有把它写进 deps —— 单个包的收据里没有反向依赖。
+    notes = {}
+    dependency_names = set()
+    for name in names:
+        versions = {}
+        for version_dir in sorted((payload_root_path / name).iterdir()):
+            if not version_dir.is_dir():
+                continue
+            note = receipt.read_note(version_dir)
+            if note:
+                versions[version_dir.name] = note
+                for dep in note.get("deps") or []:
+                    dependency_names.add(str(dep).split("@", 1)[0])
+        notes[name] = versions
+
+    for name in names:
+        versions = notes[name]
+        version_dirs = sorted(
+            entry.name for entry in (payload_root_path / name).iterdir() if entry.is_dir()
+        )
+        if not version_dirs:
+            continue
+        ordered = sort_versions(version_dirs)
+        newest = ordered[-1]
+        note = versions.get(newest) or {}
+
+        if note.get("requested") is True:
+            kind = STATUS_KIND_PACKAGE
+        elif note:
+            kind = STATUS_KIND_DEPENDENCY
+        else:
+            # 没有收据的旧条目：被别的包写进 deps 的算依赖，其余按软件包显示。
+            kind = STATUS_KIND_DEPENDENCY if name in dependency_names else STATUS_KIND_PACKAGE
+
+        bottle = note.get("bottle") or {}
+        source = bottle.get("url") or ""
+        if source:
+            source = domains.redact_url(source)
+
+        linked_version = _linked_version(payload_root_path, name)
+        path = payload_root_path / name / newest
+
+        entries.append({
+            "name": name,
+            "version": newest,
+            "versions": ordered,
+            "kind": kind,
+            "requested": bool(note.get("requested")),
+            "installed_at": _installed_at(path, note),
+            "arch": note.get("arch"),
+            "tree": bool(note.get("tree")),
+            "linked": linked_version is not None,
+            "linked_version": linked_version,
+            "commands": [str(value) for value in (note.get("commands") or [])],
+            "deps": [str(value) for value in (note.get("deps") or [])],
+            "path": str(path),
+            "size_bytes": _dir_size(path),
+            "file": bottle.get("file") or "",
+            "sha256": bottle.get("sha256") or "",
+            "source": source,
+            "installed_by": note.get("installed_by"),
+        })
+
+    return {"base_dir": str(BASE_DIR), "packages": entries}
+
+
+def handle_status(as_json=False, raw=False):
+
+    # 默认给人看：一行一个 name@version，后面跟「类型 + 安装时间」。
+    # --json 给图形界面与脚本；--raw 只打 name@version（与 list --raw 同形）。
+
+    status = build_status()
+    entries = status["packages"]
+
+    if as_json:
+        print(json.dumps(status, indent=2, ensure_ascii=False))
+        return
+
+    if raw:
+        for entry in entries:
+            print(f"{entry['name']}@{entry['version']}")
+        return
+
+    if not entries:
+        print("🌊 No packages installed yet.")
+        return
+
+    for entry in entries:
+        marker = "*" if entry["kind"] == STATUS_KIND_PACKAGE else " "
+        installed_at = (entry["installed_at"] or "")[:10]
+        print(f"🌊{marker} {entry['name']}@{entry['version']}  {installed_at}")
+
+    print("🌊 * = installed by you; unmarked entries are dependencies")
+
+
+def handle_status_command(input_string):
+
+    # `wave status [--json|--raw]`。旗标自己解析：status 是只读命令，
+    # 与 list 一样不接 -s（它存在的目的就是打印）。
+
+    words = input_string.split()
+    rest = words[2:]
+    as_json = False
+    raw = False
+    for word in rest:
+        name = flags.flag_name(word)
+        if name == "--json":
+            as_json = True
+        elif name == "--raw":
+            raw = True
+        elif name.startswith("-") and name != "-":
+            description = flags.describe(name)
+            if description:
+                print(f"{YELLOW}🌊 Warning: {description}; ignored.{RESET}")
+            else:
+                print(f"{YELLOW}🌊 Warning: unknown flag '{name}' ignored.{RESET}")
+    handle_status(as_json=as_json, raw=raw)
 
 
 # -------------------- info --------------------

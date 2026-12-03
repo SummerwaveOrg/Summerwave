@@ -376,6 +376,7 @@ Commands:
   reinstall   Reinstall the version(s) already installed
   uninstall   Uninstall a package
   list        List installed packages (two columns; --raw for scripts)
+  status      Detail everything installed, local only (--json for GUIs)
   search      Search for a package in the index
   info        Display detailed information about a package
   selfupdate  Update Summerwave itself

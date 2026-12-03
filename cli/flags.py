@@ -94,6 +94,8 @@ basedir = {"--raw"}
 # 给脚本吃。它同样不接 -s：-s 会把列表本身也吞掉。
 # --json 是给图形界面与脚本的结构化版本：一个对象，每个包带它的全部已装版本。
 list = {"--raw", "--json"}
+# status 只读本地安装树：--json 给图形界面，--raw 是一行一个 name@version。
+status = {"--json", "--raw"}
 # search 的 --all 不要求关键词（列出索引里的全部包）；--json 输出结构化结果。
 # 与 latest 的 --all 无关：latest 没有 --json，search 没有版本比较语义。
 search = {"--all", "--json"}
@@ -118,6 +120,7 @@ COMMAND_FLAGS = {
     "mirror": mirror,
     "basedir": basedir,
     "list": list,
+    "status": status,
     "search": search,
     "doctor": doctor,
     "manual": manual,

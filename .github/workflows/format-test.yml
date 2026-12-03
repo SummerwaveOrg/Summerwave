@@ -250,6 +250,11 @@ jobs:
         run: |
           /bin/bash scripts/json_progress_test.sh
 
+      # 离线：造一棵带收据的安装树，验 status 的字段、kind 判定与凭据打码
+      - name: Run status test
+        run: |
+          /bin/bash scripts/status_test.sh
+
       - name: Run unversioned link test
         run: |
           /bin/bash scripts/link_test.sh

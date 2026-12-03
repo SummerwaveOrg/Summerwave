@@ -231,6 +231,27 @@ COMMANDS = (
         ],
     ),
     Command(
+        name="status",
+        module="pkginfohelper",
+        handler="handle_status_command",
+        takes_input=True,
+        listed=True,
+        summary="Show a detailed inventory of installed packages (local only)",
+        usage="wave status [--json|--raw]",
+        desc="Read the install tree and report what is installed, where, how big, "
+             "when it was installed, whether you requested it or it came in as a "
+             "dependency, and which packages depend on it. Nothing is downloaded.",
+        flags=[
+            ("--json", "Print as JSON, one object with every installed package"),
+            ("--raw", "One name@version per line, like list --raw"),
+        ],
+        examples=[
+            "wave status",
+            "wave status --json",
+            "wave status --raw",
+        ],
+    ),
+    Command(
         name="search",
         module="pkginfohelper",
         handler="handle_info_command",

@@ -67,7 +67,9 @@ JSON_PROGRESS_COMMANDS = RAW_COMMANDS
 # 原样打印」，mirror 与 basedir 是「只打值」，list 是「一行一个名字、不分列」。
 # 它们的解析在各自模块里，这里碰都不碰。
 # doctor 的 --raw 是「一行一条 严重程度<TAB>检查项<TAB>说明」，自己解析。
-RAW_OWNED_ELSEWHERE = {"info", "mirror", "basedir", "list", "linkquery", "doctor"}
+# status 的 --raw 是「一行一个 name@version」，与 list --raw 同形。
+RAW_OWNED_ELSEWHERE = {"info", "mirror", "basedir", "list", "linkquery", "doctor",
+                       "status"}
 
 
 def strip(words):
