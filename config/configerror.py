@@ -81,15 +81,6 @@ def check_environment():
     except Exception:
         is_shallow = False
 
-    try:
-        root_result = subprocess.run(
-            ["git", "rev-parse", "--show-toplevel"],
-            capture_output=True, text=True, timeout=5
-        )
-        repo_root = root_result.stdout.strip()
-    except Exception:
-        repo_root = ""
-
     if is_shallow:
         print(f"{RED_BOLD}🌊 Error: Summerwave is a shallow clone!{RESET}")
     else:
@@ -100,10 +91,18 @@ def check_environment():
     print("")
     print(f"Summerwave is not distributed as a shallow clone. Instead, it uses install.sh to download various files to {base_dir}. Among other things, install.sh writes a state file to {config_paths}, which records the installed version. Without it, many programs will not be able to find the installation.")
     print("")
-    if is_shallow:
-        print("We have detected that you are using a shallow clone, which will cause Summerwave to fail to work properly. To continue using it, please run $ /bin/bash -c \"$(curl -fsSL https://raw.githubusercontent.com/SummerwaveOrg/Summerwave/HEAD/lib/install.sh)\". You can also run $ bash " + repo_root + "/lib/install.sh or $ /bin/bash " + repo_root + "/lib/install.sh to fully install Summerwave.")
-    else:
-        print("We have detected that you are using a git clone, which will cause Summerwave to fail to work properly. To continue using it, please run $ /bin/bash -c \"$(curl -fsSL https://raw.githubusercontent.com/SummerwaveOrg/Summerwave/HEAD/lib/install.sh)\". You can also run $ bash " + repo_root + "/lib/install.sh or $ /bin/bash " + repo_root + "/lib/install.sh to fully install Summerwave.")
+    # 只能指向**发布产物**。以前这里给的是仓库里的 lib/install.sh，而那份是模板：
+    # 它没有内嵌清单，跑起来只会报 "this install.sh carries no file list" 然后退出
+    # （2026-12-03 有人照着做了，白跑一趟）。release 上那份才带清单与 CORE_REF。
+    installer = ("/bin/bash -c \"$(curl -fsSL "
+                 "https://github.com/SummerwaveOrg/Summerwave/releases/latest/download/install.sh)\"")
+    kind = "shallow clone" if is_shallow else "git clone"
+    print(f"We have detected that you are using a {kind}, which will cause Summerwave "
+          f"to fail to work properly. To continue using it, please run `{installer}`.")
+    print("")
+    print("That installer is the release artefact: it carries the file list for the "
+          "version it was built from. The copy inside this checkout (lib/install.sh) is "
+          "a template without a file list, so it will refuse to install.")
     print("")
     print("If you are a collaborator of Summerwave, or if you cloned the source code for a specific purpose, please do not run it locally, or at least do not run it in the Git directory.")
     print("")
