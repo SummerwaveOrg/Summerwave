@@ -200,6 +200,10 @@ be given at once, separated by commas; each may carry its own @version.
       Print the install as NDJSON events on stdout: plan / step /
       progress / done / error
 
+  -y, --yes
+      Assume yes for every question: install below the declared macOS,
+      skip the --skip-ssl warning, remove old versions
+
   -v, --verbose
       Verbose mode
 
@@ -260,6 +264,10 @@ in the same run.
   --json-progress
       Print the install as NDJSON events on stdout: plan / step /
       progress / done / error
+
+  -y, --yes
+      Assume yes for every question: install below the declared macOS,
+      skip the --skip-ssl warning, remove old versions
 
   -v, --verbose
       Verbose mode
@@ -322,6 +330,10 @@ upgrading.
   --json-progress
       Print the install as NDJSON events on stdout: plan / step /
       progress / done / error
+
+  -y, --yes
+      Assume yes for every question: install below the declared macOS,
+      skip the --skip-ssl warning, remove old versions
 
 Examples:
 

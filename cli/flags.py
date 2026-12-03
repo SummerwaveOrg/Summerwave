@@ -60,6 +60,11 @@ GLOBAL = {
 silent = {"-s", "--silent", "-S", "--show-error"}
 
 # 单条命令独有的
+# -y/--yes：三处询问（min_os / --skip-ssl / -X 删旧版本）统一按「同意」处理，
+# 不提问。语义只有一处解释，在 cli/consent.py。只给会提问的那几条命令 ——
+# 其余命令没有询问可跳过，写上去是不存在的承诺。
+yes = {"-y", "--yes"}
+
 # -F/--force：索引声明的最低系统版本高于本机时，跳过询问直接装。upgrade 复用
 # install 那份白名单，所以两组都要列，describe() 才能把用错命令指到正确的地方。
 #
@@ -67,11 +72,11 @@ silent = {"-s", "--silent", "-S", "--show-error"}
 # 由 cli/silent.py 接管）；info / mirror 上另有含义（原样打印 / 只打值），
 # 各自由自己的模块解析。同一个名字出现在两组里不是笔误，是同一个旗标在不同命令
 # 下做不同的事 —— 就像 -a 在 upgrade 与 link 上都是「所有」。
-install = {"-F", "--force", "--raw", "--json-progress"} | set(NO_LINK) | silent
+install = {"-F", "--force", "--raw", "--json-progress"} | set(NO_LINK) | silent | yes
 # -a/--all：这个包的全部版本。与显式版本互斥，uninstaller 里会拒绝混用。
 uninstall = set(NO_LINK) | {"-a", "--all", "-F", "--force"} | silent
 upgrade = {"-X", "--remove-old-version", "--remove-old-versions", "--rov",
-           "-a", "--all", "-F", "--force", "--raw", "--json-progress"} | silent
+           "-a", "--all", "-F", "--force", "--raw", "--json-progress"} | silent | yes
 link = {"-a", "--all"} | silent
 unlink = {"-a", "--all"} | silent
 # relink 没有自己的旗标：它只补缺，不重指、不删。
@@ -109,7 +114,7 @@ index = {"--json"}
 # version 的 --json 带 capabilities：图形界面据此判断对面这份 CLI 会不会某条命令。
 version_cmd = {"--json"}
 # reinstall 复用 install 的白名单（它最后就是调 install），只多一个 -a/--all
-reinstall = {"-a", "--all", "-F", "--force", "--raw", "--json-progress"} | set(NO_LINK) | silent
+reinstall = {"-a", "--all", "-F", "--force", "--raw", "--json-progress"} | set(NO_LINK) | silent | yes
 
 COMMAND_FLAGS = {
     "install": install,

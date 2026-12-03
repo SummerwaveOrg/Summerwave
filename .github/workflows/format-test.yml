@@ -174,6 +174,11 @@ jobs:
         run: |
           /bin/bash scripts/version_test.sh
 
+      # 三处询问的统一契约：-y / --yes 与「问不到人」时都走安全的那条路。
+      - name: Run consent contract test
+        run: |
+          /bin/bash scripts/consent_test.sh
+
       # 纯离线：地址怎么拼、环境变量怎么覆盖、shell 与 Python 的默认值是否一致。
       # 放在需要联网的那些之前，地址层坏了就没必要再等网络超时。
       - name: Run domain test

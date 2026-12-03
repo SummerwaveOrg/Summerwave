@@ -34,6 +34,7 @@ from configpaths import (
 )
 import catalog
 import common
+import consent
 import indexcache
 import platforminfo
 import domains
@@ -211,17 +212,19 @@ def confirm_min_os(record_text, pkg_name, pkg_version, force=False):
     warning = (f"{YELLOW}🌊 Warning: {pkg_name}@{pkg_version} declares macOS "
                f"{declared} or later, this machine is {actual}.{RESET}")
 
-    # -F/--force 越过询问，但警告照打 —— -s 时连警告一起静默（fd 上其实已经指向
-    # /dev/null 了，这里显式判断是让意图写在代码里，不依赖那层副作用）。
-    if force:
+    # -F/--force 与 -y/--yes 都越过询问，但警告照打 —— -s 时连警告一起静默
+    # （fd 上其实已经指向 /dev/null 了，这里显式判断是让意图写在代码里，
+    # 不依赖那层副作用）。两者区别只在语义：-F 说的是「这个包我认了」，
+    # -y 说的是「这一路上所有问题都答 yes」。
+    if force or consent.assumed():
         if not silent.is_silent():
             print(warning)
         return True
 
-    # -s / --json-progress 问不到答复，直接拒绝，不询问。原因由调用点的
-    # steplog.fail 输出：纯 -s 时 fd 已指向 /dev/null（一个字节都不出去），
-    # -sS 时才留着错误；--json-progress 时同样没有终端可问。
-    if silent.is_silent() or progressjson.enabled():
+    # 问不到人就没有答复，按中止处理（三个询问点同一条规则，见 cli/consent.py）。
+    # 原因由调用点的 steplog.fail 输出：纯 -s 时 fd 已指向 /dev/null
+    # （一个字节都不出去），-sS 时才留着错误；--json-progress 时同样没有终端可问。
+    if not consent.can_ask():
         return False
 
     print(warning)
@@ -254,12 +257,23 @@ def confirm_skip_ssl(flags):
         tls.revoke()
         return False
 
-    if silent.is_silent() or progressjson.enabled():
-        # 静默 / --json-progress 模式不提问，也**不**改走「按拒绝处理」那条路：
-        # 用户已经把旗标写出来了，那就是他的意思（与 -X 同一条原则）。
-        # 若这里默默拒绝，装失败时会抛一个 SSL 错误，而用户以为自己已经跳过了。
+    if consent.assumed():
+        # `-y / --yes`：用户事先同意了所有询问。这是唯一能「不提问也跳过校验」
+        # 的写法 —— 静默地替用户同意降低安全性，不该由 `-s` 顺手完成。
         tls.grant()
         return True
+
+    if not consent.can_ask():
+        # 静默 / --json-progress：问不到人就是没有同意（三个询问点同一条规则）。
+        # **必须**明确失败，不能默默按「带校验」装下去 —— 那样用户写了
+        # --skip-ssl 却拿到一个 SSL 错误，看起来像旗标没生效。也不该默默跳过
+        # 校验：那是在没有人同意的情况下降低安全性。
+        tls.revoke()
+        steplog.fail(
+            "--skip-ssl needs a confirmation, and there is no terminal to ask on",
+            hint=["nothing was downloaded or installed",
+                  "add -y / --yes to say yes up front",
+                  "or drop --skip-ssl if certificate verification works here"])
 
     # 红色：这是本工具唯一一处「用户主动要求降低安全性」的地方，提示必须
     # 与普通询问区分开。与下面的 retry 询问同一种颜色（RED_BOLD）。

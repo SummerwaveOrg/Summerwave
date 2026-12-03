@@ -50,6 +50,7 @@ COMMANDS_ZH = {
             "--raw": "给日志和脚本用的输出：不带 🌊、不带颜色、进度条用井号刻度",
             "--json-progress": "把安装过程写成 NDJSON 事件（plan / step / progress / done / error）",
             "-v, --verbose": "详细模式",
+            "-y, --yes": "所有询问都按「同意」处理：低于声明版本照装、跳过 --skip-ssl 的提醒、删掉旧版本",
         },
     },
     "upgrade": {
@@ -69,6 +70,7 @@ COMMANDS_ZH = {
             "--raw": "给日志和脚本用的输出：不带 🌊、不带颜色、进度条用井号刻度",
             "--json-progress": "把安装过程写成 NDJSON 事件（plan / step / progress / done / error）",
             "-v, --verbose": "详细模式",
+            "-y, --yes": "所有询问都按「同意」处理：低于声明版本照装、跳过 --skip-ssl 的提醒、删掉旧版本",
         },
     },
     "reinstall": {
@@ -88,6 +90,7 @@ COMMANDS_ZH = {
             "-F, --force": "当前 macOS 版本低于软件包声明要求时仍继续安装",
             "--raw": "给日志和脚本用的输出：不带 🌊、不带颜色、进度条用井号刻度",
             "--json-progress": "把安装过程写成 NDJSON 事件（plan / step / progress / done / error）",
+            "-y, --yes": "所有询问都按「同意」处理：低于声明版本照装、跳过 --skip-ssl 的提醒、删掉旧版本",
         },
     },
     "basedir": {

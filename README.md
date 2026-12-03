@@ -440,6 +440,9 @@ wave upgrade --all, -a             Take every installed package to the latest ve
     --no-link                      Leave the unversioned link alone (install / uninstall;
                                    the old name --unlink works too)
     --all, -a                      Apply to every installed package (upgrade / link / unlink / linkquery)
+    -y, --yes                      Answer yes up front to every question (install / upgrade /
+                                   reinstall): install below the declared macOS, go ahead
+                                   with --skip-ssl, remove the old versions with -X
 
 Self Update:
 wave selfupdate                    Update Summerwave itself
@@ -503,6 +506,14 @@ wave outdated                      Only the installed packages that have an upda
     --all                          Keep the up-to-date rows too
 
 ```
+
+**Questions without a terminal.** Installing asks up to three things: the package declares
+a newer macOS than yours, you passed `--skip-ssl`, and `-X` would delete old versions.
+`-y / --yes` answers all three with yes. Without it, a run that cannot ask (`-s`,
+`--json-progress`, no tty at all) treats every question as **no** and takes the safe path:
+nothing is installed, certificate verification stays on, old versions are kept. That is a
+deliberate change from 0.1, where `-X` used to delete everything when nobody could be
+asked — deleting is not undoable, keeping a version is.
 
 Uninstalling a version re-points the link to the next highest one, and removes the link
 when no version is left. `uninstall --no-link` keeps the link as-is, and **refuses to run**

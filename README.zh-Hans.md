@@ -421,6 +421,9 @@ wave upgrade --all, -a             把所有已装的软件包更新到最新版
     --no-link                      Leave the unversioned link alone (install / uninstall;
                                    the old name --unlink works too)
     --all, -a                      Apply to every installed package (upgrade / link / unlink / linkquery)
+    -y, --yes                      所有询问都提前答「是」（install / upgrade / reinstall）：
+                                   低于声明的 macOS 照装、--skip-ssl 直接跳过提示、
+                                   -X 直接删掉旧版本
 
 Self Update:
 wave selfupdate                    Update Summerwave itself
@@ -484,6 +487,12 @@ wave outdated                      Only the installed packages that have an upda
     --all                          Keep the up-to-date rows too
 
 ```
+
+**没有终端时的询问。** 安装过程中最多会问三件事：包声明的 macOS 比本机新、你写了
+`--skip-ssl`、`-X` 会删掉旧版本。`-y / --yes` 一次回答这三件。没有它时，问不到人的
+运行（`-s`、`--json-progress`、压根没有 tty）把每个问题都当作**否**，走安全的那条路：
+什么都不装、证书校验保持开启、旧版本留着。这是相对 0.1 的有意改动 —— 那时问不到人就
+把旧版本全删了，而删除不可撤销，多留一个版本只是多占磁盘。
 
 卸载某个版本会把链接改指向次高版本，没有版本剩余时则删除该链接。`uninstall --no-link`
 保持链接原样，但**拒绝执行**会让链接指向“你正在卸载的那个版本”的操作。

@@ -16,6 +16,7 @@ import sys
 from configpaths import require_safe_token
 import flags
 import silent
+import consent
 import progressjson
 
 
@@ -127,12 +128,20 @@ def remove_old_versions(bin_name, keep_version, assume_yes=False):
 
     # 走到这里说明旧版本不止一个，正常要问「全删还是挑几个」。
     #
-    # 静默 / --json-progress 模式下不给 -X 就不会走到这个函数（调用点有 remove_old
-    # 判断），所以「到了这里」等价于用户显式写了 -X。既然意图已经明确，
-    # 就直接全删 —— 不该因为「问不了」而什么都不做，那是把用户的显式要求丢掉。
-    if silent.is_silent() or progressjson.enabled():
+    # `-y / --yes`：用户事先同意了所有询问，直接全删。
+    if consent.assumed():
         silent.say(f"🌊 Removing {len(old)} old versions of {bin_name}...")
         uninstall_versions(bin_name, old)
+        return
+
+    # 问不到人就没有同意（三个询问点同一条规则，见 cli/consent.py）。
+    # 这里以前是「静默模式下直接全删」：`-X` 表达的是「删旧版本」，不是
+    # 「我确认要删这三个具体的版本」，而静默模式下的删除不可撤销。保留旧版本
+    # 只是多占磁盘，删错了没法挽回 —— 两个代价不对等。
+    if not consent.can_ask():
+        print(f"{YELLOW}🌊 {len(old)} old version(s) of {bin_name} were kept: "
+              f"removing them needs a confirmation, and there is no terminal to "
+              f"ask on. Add -y / --yes to say yes up front.{RESET}")
         return
 
     silent.say(f"🌊 {len(old)} old versions of {bin_name} are installed: {', '.join(old)}")

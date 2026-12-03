@@ -80,6 +80,7 @@ COMMANDS = (
             ("-F, --force", "Install anyway when the running macOS is older than the package declares"),
             ("--raw", "Plain output for logs and scripts: no emoji, no colours, ASCII progress bar"),
             ("--json-progress", "Print the install as NDJSON events on stdout: plan / step / progress / done / error"),
+            ("-y, --yes", "Assume yes for every question: install below the declared macOS, skip the --skip-ssl warning, remove old versions"),
             ("-v, --verbose", "Verbose mode"),
         ],
         examples=[
@@ -113,6 +114,7 @@ COMMANDS = (
             ("-F, --force", "Install anyway when the running macOS is older than the package declares"),
             ("--raw", "Plain output for logs and scripts: no emoji, no colours, ASCII progress bar"),
             ("--json-progress", "Print the install as NDJSON events on stdout: plan / step / progress / done / error"),
+            ("-y, --yes", "Assume yes for every question: install below the declared macOS, skip the --skip-ssl warning, remove old versions"),
             ("-v, --verbose", "Verbose mode"),
         ],
         examples=[
@@ -148,6 +150,7 @@ COMMANDS = (
             ("-F, --force", "Install anyway when the running macOS is older than the package declares"),
             ("--raw", "Plain output for logs and scripts: no emoji, no colours, ASCII progress bar"),
             ("--json-progress", "Print the install as NDJSON events on stdout: plan / step / progress / done / error"),
+            ("-y, --yes", "Assume yes for every question: install below the declared macOS, skip the --skip-ssl warning, remove old versions"),
         ],
         examples=[
             "wave reinstall jq",

@@ -133,6 +133,11 @@ def main():
         # 这一步放在分发之前：任何 handler 及其子进程都继承这份环境。
         common.apply_proxy(options)
 
+        # `-y / --yes`：三处询问统一按「同意」处理。设置点只有这里一处，
+        # 各 handler 一律问 cli/consent.py，不自己再看命令行（见那个模块的说明）。
+        import consent
+        consent.configure(options.assume_yes)
+
         # `--skip-ssl` 在这里只**记录**，真正生效要等确认之后（见 net/tls.py）。
         # install / upgrade 会先弹一句安全询问，用户答否时不能跳过校验；
         # 其余命令没有那道询问，直接授权。
