@@ -93,7 +93,10 @@ store; nothing is compiled on the user's machine.
 * shellenv::	Print the shell code that prepends Summerwave's directories
         to PATH. You eval it once from your shell profile; it does
         nothing on its own.
-* version::	Print the installed Summerwave version.
+* version::	Print the installed Summerwave version. --json adds the
+        protocol number and the list of things this build can do, so
+        a GUI can tell an old CLI from a new one instead of guessing
+        from a failed command.
 * manual::	Show the full manual — the same text that ships as man pages
         and info files — or just one command's section.
 
@@ -765,7 +768,12 @@ Examples:
 File: wave.info, Node: version, Next: manual, Prev: shellenv, Up: Top
 
 
-Print the installed Summerwave version.
+Print the installed Summerwave version. --json adds the protocol number
+and the list of things this build can do, so a GUI can tell an old CLI
+from a new one instead of guessing from a failed command.
+
+  --json
+      Machine-readable output (version, protocol, capabilities)
 
 Examples:
 

@@ -7,7 +7,7 @@ Summerwave Help Module
 import re
 
 import commands as commands_module
-from configpaths import installed_version
+from configpaths import installed_version, load_base_dir
 
 # 颜色定义
 RED = '\033[31m'
@@ -282,10 +282,56 @@ def print_command_help(command, lang="en"):
 
 # -------------------- 版本与错误提示 --------------------
 
-def print_version():
-    """输出当前 Summerwave 的版本号"""
-    version = get_project_version()
-    print(f"🌊 Summerwave {version}")
+# 与图形界面（WaveUI）之间的契约版本号。**加字段不改号，改含义才加号。**
+# 桌面端拿它判断「对面这份 CLI 说话还算不算数」；有号才谈得上拒绝，否则只能解析报错。
+PROTOCOL = 1
+
+
+def capabilities():
+    """这份 CLI 实际能做什么 —— 从命令表与旗标表推出来，不手写清单。
+
+    手写的清单一定会走散（「文档说支持 catalog，装上去却没有」），而命令表是**唯一**
+    决定「这条命令能不能被分发」的地方。所以：
+      · 每条 listed 命令的名字（status / outdated / catalog / index …）
+      · 每个命令的 `--json` → `<命令>-json`（GUI 靠它决定要不要发 --json 请求）
+      · install 的 `--json-progress` → `json-progress`
+    """
+    import commands as commands_module
+    found = set()
+    for command in commands_module.all():
+        if command.listed:
+            found.add(command.name)
+        for spec, _desc in command.flags:
+            for spelling in spec.split(","):
+                name = spelling.strip().split(" ")[0]
+                if name == "--json-progress":
+                    found.add("json-progress")
+                elif name == "--json":
+                    found.add(f"{command.name}-json")
+    return sorted(found)
+
+
+def version_document():
+    document = {
+        "version": get_project_version(),
+        "protocol": PROTOCOL,
+        "capabilities": capabilities(),
+    }
+    # 安装位置与具体平台不算契约，但排查问题时最常被问到的就是这两个
+    import platforminfo
+    document["platform"] = platforminfo.bottle_tag()
+    document["base_dir"] = str(load_base_dir())
+    return document
+
+
+def print_version(input_string=""):
+    """`wave version` / `wave -V`；带 --json 时输出机器可读的那一份。"""
+    if "--json" in (input_string or "").split():
+        import json
+        print(json.dumps(version_document(), indent=2, ensure_ascii=False))
+        return 0
+    print(f"🌊 Summerwave {get_project_version()}")
+    return 0
 
 
 def _caret_line(prefix, words, bad_index):

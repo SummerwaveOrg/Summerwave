@@ -381,7 +381,9 @@ Commands:
 
 Flags:
   -h, --help              Show help for any command
-  -V, --version           Print version information
+  -V, --version           打印版本信息
+                          （`--json` 另加协议号与 capabilities：这份 CLI 能做什么，
+                          图形界面据此判断对面是老版本还是新版本）
   -v, --verbose           Enable verbose output (show detailed logs)
 
 Global Flags (can be used with any command):

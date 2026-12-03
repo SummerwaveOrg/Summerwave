@@ -112,8 +112,10 @@ def main():
             from help import print_custom_help
             print_custom_help(lang)
         elif FirstWord in ("-V", "--version"):
+            # `wave -V --json` 与 `wave version --json` 是同一份输出：
+            # 图形界面多半是拿 `-V` 探活的，它也该能一次问全。
             from help import print_version
-            print_version()
+            print_version(" ".join(words))
         sys.exit(0)
 
     # 3. 命令分发

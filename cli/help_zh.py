@@ -255,8 +255,12 @@ COMMANDS_ZH = {
         "flags": {},
     },
     "version": {
-        "desc": "打印当前安装的 Summerwave 版本。",
-        "flags": {},
+        "desc": "打印当前安装的 Summerwave 版本。`--json` 另加协议号与这份 CLI 能做的事"
+                "（capabilities）—— 图形界面据此判断对面是老版本还是新版本，"
+                "不必等某条命令失败再猜。",
+        "flags": {
+            "--json": "给机器读的输出（version / protocol / capabilities）",
+        },
     },
     "manual": {
         "desc": "显示完整手册（与 man / info 里的是同一份内容），可按命令名只看一节。",

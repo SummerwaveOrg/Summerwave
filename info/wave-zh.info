@@ -62,7 +62,9 @@ Summerwave 把每个软件包装进安装根目录下、带版本号的独立目
         哪条命令；退出码是发现的问题数，可以进脚本。
 * shellenv::	打印一段把 Summerwave 的目录加到 PATH 前面的 shell 代码。在
         shell 配置里 eval 一次即可；它自己什么也不改。
-* version::	打印当前安装的 Summerwave 版本。
+* version::	打印当前安装的 Summerwave 版本。`--json` 另加协议号与这份
+        CLI 能做的事（capabilities）—— 图形界面据此判断对面是老版本
+        还是新版本，不必等某条命令失败再猜。
 * manual::	显示完整手册（与 man / info 里的是同一份内容），可按命令名只
         看一节。
 
@@ -680,7 +682,12 @@ Examples:
 File: wave-zh.info, Node: version, Next: manual, Prev: shellenv, Up: Top
 
 
-打印当前安装的 Summerwave 版本。
+打印当前安装的 Summerwave 版本。`--json` 另加协议号与这份 CLI 能做的事（
+capabilities）—— 图形界面据此判断对面是老版本还是新版本，不必等某条命令
+失败再猜。
+
+  --json
+      给机器读的输出（version / protocol / capabilities）
 
 Examples:
 

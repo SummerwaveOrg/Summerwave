@@ -1,11 +1,18 @@
 .TH WAVE-VERSION-ZH 1 "" "Summerwave" "Summerwave Manual"
 
 .SH 名称
-wave-version-zh \- 打印当前安装的 Summerwave 版本。
+wave-version-zh \- 打印当前安装的 Summerwave 版本。`--json` 另加协议号与这份 CLI 能做的事（capabilities）—— 图形界面据此判断对面是老版本还是新版本，不必等某条命令失败再猜。
 .SH 用法
-.B wave version
+.B wave version [\-\-json]
 .SH 说明
-打印当前安装的 Summerwave 版本。
+打印当前安装的 Summerwave 版本。`--json` 另加协议号与这份 CLI 能做的事（
+capabilities）—— 图形界面据此判断对面是老版本还是新版本，不必等某条命令
+失败再猜。
+.SH 选项
+.TP
+.B \-\-json
+给机器读的输出（version / protocol / capabilities）
+
 .SH 示例
 .nf
 wave version

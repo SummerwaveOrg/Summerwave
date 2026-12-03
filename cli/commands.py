@@ -576,12 +576,15 @@ COMMANDS = (
         name="version",
         module="help",
         handler="print_version",
-        takes_input=False,
+        takes_input=True,
         listed=False,
         summary="Print the installed Summerwave version",
-        usage="wave version",
-        desc="Print the installed Summerwave version.",
+        usage="wave version [--json]",
+        desc="Print the installed Summerwave version. --json adds the protocol number "
+             "and the list of things this build can do, so a GUI can tell an old CLI "
+             "from a new one instead of guessing from a failed command.",
         flags=[
+            ("--json", "Machine-readable output (version, protocol, capabilities)"),
         ],
         examples=[
             "wave version",

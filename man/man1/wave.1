@@ -126,7 +126,9 @@ Print the shell code that prepends Summerwave's directories to PATH. You
 eval it once from your shell profile; it does nothing on its own.
 .TP
 .B version
-Print the installed Summerwave version.
+Print the installed Summerwave version. --json adds the protocol number
+and the list of things this build can do, so a GUI can tell an old CLI
+from a new one instead of guessing from a failed command.
 .TP
 .B manual
 Show the full manual — the same text that ships as man pages and info

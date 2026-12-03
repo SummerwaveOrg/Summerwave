@@ -397,6 +397,8 @@ Commands:
 Flags:
   -h, --help              Show help for any command
   -V, --version           Print version information
+                          (--json adds protocol and capabilities: what this build
+                          can do, so a GUI can tell an old CLI from a new one)
   -v, --verbose           Enable verbose output (show detailed logs)
 
 Global Flags (can be used with any command):
@@ -764,7 +766,8 @@ the network.
 Every branch is merged through a pull request with at least one approval; force
 pushes and branch deletion are blocked. Run the scripts above before opening
 one, and state which you ran. A bug report is most useful with the output of
-`wave --version`, `sw_vers`, and `uname -m`.
+`wave --version`, `sw_vers`, and `uname -m`. If something is scripted around the CLI,
+`wave version --json` also reports the protocol number and the list of capabilities.
 
 ## ☕️ Donation
 

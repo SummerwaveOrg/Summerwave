@@ -1,11 +1,18 @@
 .TH WAVE-VERSION 1 "" "Summerwave" "Summerwave Manual"
 
 .SH NAME
-wave-version \- Print the installed Summerwave version.
+wave-version \- Print the installed Summerwave version. --json adds the protocol number and the list of things this build can do, so a GUI can tell an old CLI from a new one instead of guessing from a failed command.
 .SH SYNOPSIS
-.B wave version
+.B wave version [\-\-json]
 .SH DESCRIPTION
-Print the installed Summerwave version.
+Print the installed Summerwave version. --json adds the protocol number
+and the list of things this build can do, so a GUI can tell an old CLI
+from a new one instead of guessing from a failed command.
+.SH OPTIONS
+.TP
+.B \-\-json
+Machine-readable output (version, protocol, capabilities)
+
 .SH EXAMPLES
 .nf
 wave version

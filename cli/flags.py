@@ -106,6 +106,8 @@ manual = {"--color"}
 catalog = {"--json", "--refresh"}
 # index 是同一份快照的维护入口：status / refresh / clear 是位置参数，不是旗标。
 index = {"--json"}
+# version 的 --json 带 capabilities：图形界面据此判断对面这份 CLI 会不会某条命令。
+version_cmd = {"--json"}
 # reinstall 复用 install 的白名单（它最后就是调 install），只多一个 -a/--all
 reinstall = {"-a", "--all", "-F", "--force", "--raw", "--json-progress"} | set(NO_LINK) | silent
 
@@ -125,6 +127,7 @@ COMMAND_FLAGS = {
     "basedir": basedir,
     "catalog": catalog,
     "index": index,
+    "version": version_cmd,
     "list": list,
     "status": status,
     "search": search,

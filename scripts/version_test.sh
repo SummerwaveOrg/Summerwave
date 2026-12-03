@@ -1,0 +1,129 @@
+#!/bin/bash
+
+# version_test.sh
+# `wave version --json` 的契约回归 —— 图形界面（WaveUI）靠它探活：
+#
+#   1. 形状：version / protocol / capabilities 三个字段一定在；
+#   2. 老 CLI 的判据：没有 protocol 就是老版本，界面该提示升级而不是抛解析错误；
+#   3. capabilities 从命令表推出来，不是手写清单 —— 表里有 catalog，这里就有；
+#   4. `wave -V --json` 与 `wave version --json` 是同一份输出（GUI 常用 -V 探活）；
+#   5. 不带 --json 时仍是一行给人看的版本号，脚本里 `wave -V` 的老用法不能坏。
+
+# 语言：英文断言，钉住 locale
+unset MACWAVE_LANG LC_ALL LC_MESSAGES
+export LANG=en_US.UTF-8
+
+set -u
+
+RED_BOLD='\033[1;31m'
+GREEN='\033[32m'
+RESET='\033[0m'
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_DIR="$(dirname "$SCRIPT_DIR")"
+PYTHON="${PYTHON:-python3}"
+source "$SCRIPT_DIR/components.sh"
+
+PASSED=0
+FAILED=0
+pass() { echo -e "  ${GREEN}✅ $1${RESET}"; PASSED=$((PASSED + 1)); }
+fail() { echo -e "  ${RED_BOLD}❌ $1${RESET}"; FAILED=$((FAILED + 1)); }
+
+# json_ok <描述> <文档> <python 断言>
+json_ok() {
+    if "$PYTHON" -c "
+import json, sys
+doc = json.loads(sys.argv[1])
+$3
+" "$2" >/dev/null 2>&1; then
+        pass "$1"
+    else
+        fail "$1 — 断言不成立"
+        printf '%s\n' "$2" | head -20 | sed 's/^/      /'
+    fi
+}
+
+WORK="$(cd "$(mktemp -d)" && pwd -P)"
+trap 'rm -rf "$WORK"' EXIT
+
+ROOT="$WORK/root"
+BASE="$(sandbox_base_dir "$ROOT")"
+mkdir -p "$BASE/var"
+copy_components "$BASE/"
+printf "MACWAVE_VERSION='9.9.9@2026-01-01T0000Z'\n" > "$BASE/var/config.sh"
+
+run_wave() {
+    env -u MACWAVE_TEST \
+        MACWAVE_TEST="$ROOT" \
+        "$PYTHON" "$BASE/lib/wave.py" "$@"
+}
+
+echo "========== 1. wave version --json =========="
+
+doc=$(run_wave version --json 2>&1)
+json_ok "version 就是安装树里的那个" "$doc" \
+    'assert doc["version"] == "9.9.9@2026-01-01T0000Z", doc'
+json_ok "带协议号" "$doc" 'assert doc["protocol"] == 1, doc'
+json_ok "capabilities 是排好序的字符串数组" "$doc" '
+assert isinstance(doc["capabilities"], list)
+assert all(isinstance(c, str) for c in doc["capabilities"])
+assert doc["capabilities"] == sorted(doc["capabilities"]), doc["capabilities"]
+'
+json_ok "图形界面要的那几项都在" "$doc" '
+wanted = {"status", "outdated", "outdated-json", "catalog", "catalog-json", "json-progress"}
+missing = wanted - set(doc["capabilities"])
+assert not missing, missing
+'
+json_ok "顺带给排查用的平台与安装根" "$doc" '
+assert doc["platform"].startswith(("macos-", "linux-")), doc["platform"]
+assert doc["base_dir"].endswith("/opt/macwave") or ".linuxwave" in doc["base_dir"], doc
+'
+
+echo "========== 2. capabilities 跟着命令表走 =========="
+
+# 命令表里加一条命令，它就该自动出现 —— 手写清单一定会走散
+RESULT=$("$PYTHON" - "$BASE" <<'PY'
+import json, sys
+from pathlib import Path
+
+base = Path(sys.argv[1])
+sys.path[:0] = [str(base / name) for name in
+                ("lib", "config", "pkg", "net", "cli", "surfboard")]
+import commands
+import help
+
+listed = sorted(command.name for command in commands.all() if command.listed)
+found = help.capabilities()
+print("missing" if set(listed) - set(found) else "ok")
+PY
+)
+[[ "$RESULT" == "ok" ]] && pass "每条 listed 命令都出现在 capabilities 里" \
+    || fail "capabilities 漏了命令表里的命令"
+
+echo "========== 3. wave -V --json 是同一份 =========="
+
+doc2=$(run_wave -V --json 2>&1)
+[[ "$doc" == "$doc2" ]] && pass "-V --json 与 version --json 输出相同" \
+    || fail "-V --json 与 version --json 不一致"
+
+echo "========== 4. 不带 --json 时的老形状 =========="
+
+out=$(run_wave -V 2>&1)
+[[ "$out" == "🌊 Summerwave 9.9.9@2026-01-01T0000Z" ]] \
+    && pass "-V 仍是一行给人看的版本号" \
+    || fail "-V 的输出形状变了：$out"
+
+echo "========== 5. 帮助 =========="
+
+out=$(run_wave version --help 2>&1)
+[[ "$out" == *"--json"* ]] && pass "version --help 提到 --json" \
+    || fail "version --help 没提 --json"
+
+echo
+echo "=========================================="
+echo -e "🌊 Passed: $PASSED"
+echo -e "🌊 Failed: $FAILED"
+echo "=========================================="
+
+[[ "$FAILED" -eq 0 ]] || exit 1
+echo -e "${GREEN}🌊 All version tests passed${RESET}"
