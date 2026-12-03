@@ -147,6 +147,38 @@ deps: "
 
 ---
 
+## 二点五、上游发了新版本（自动更新器开的那个 PR）
+
+包已经在了，只是多了一版。**PR 合并之后还不算完** —— 自动更新器只写
+`sha256`/`file`/`url` 三个字段，**产物不会自己出现**。不补产物的话：
+`mirror-sync` 第 5 步每天失败（cron 报 `rc=1`），客户端能查到新版本、装到一半 404。
+
+四条命令：
+
+```bash
+# 1. 把缺的产物一次补齐（重打 → 上传 → 回填 sha256/file）。默认只报告，--apply 才动手。
+/opt/homebrew/bin/python3 scripts/fill_missing_artifacts.py            # 先看缺什么
+/opt/homebrew/bin/python3 scripts/fill_missing_artifacts.py --apply    # 真跑，默认 4 并发
+
+# 2. 回填后的索引提交推送
+git -C ../SeaLane commit -am 'feat(index): 回填新版本的 sha256/file' && git -C ../SeaLane push
+
+# 3. 同步镜像（产物 + versions 清单；不同步等于线上没有）
+ssh <镜像> /root/mirror-sync/sync-run.sh
+
+# 4. 真装一次新版本（沙箱即可，别碰 /opt/macwave）
+MACWAVE_TEST=/tmp/s1 bash install.sh --ci && MACWAVE_TEST=/tmp/s1 /tmp/s1/opt/macwave/lib/wave install <名>@<新版本>
+```
+
+几个坑，`fill_missing_artifacts.py` 已经替你处理，但看日志时要认得出：
+
+| 现象 | 含义 |
+| --- | --- |
+| `resolves to an upstream source tarball` | 这个包上游只发源码，没有 macOS 产物 —— 要去 `build/ports/` 加端口，脚本帮不了 |
+| `not provided by staging tree: /opt/homebrew/…` | 产物链着构建机的库，要么上游本来就这样（换版本），要么要自己编 |
+| 同一个 dylib 有两份（`zlib` 与 `libzlib`） | 依赖闭包里有两个提供者，重定位会判「歧义」，得统一到其中一个 |
+| `the payload cannot start on this machine` | 冒烟失败：依赖没装全，或者根本跑不起来 —— 不要上传 |
+
 ## 三、正确的顺序
 
 ### 第 1 步：查清上游的下载地址
