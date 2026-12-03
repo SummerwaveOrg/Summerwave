@@ -130,6 +130,41 @@ PYEOF
 check "源码树被认出来" "$(printf '%s\n' "$OUT3" | grep '^source_is_source:' | awk '{print $2}')" "True"
 check "纯脚本包不误判" "$(printf '%s\n' "$OUT3" | grep '^script_is_source:' | awk '{print $2}')" "False"
 
+# ---- 上游把整棵树套在顶目录里：要下沉一层，否则装完链接一条都建不出来 ----
+OUT4="$("$PYTHON" - "$SCRIPT_DIR" "$WORK" <<'PYEOF'
+import sys, importlib.util, pathlib
+script_dir, base = sys.argv[1], pathlib.Path(sys.argv[2])
+spec = importlib.util.spec_from_file_location("pb", f"{script_dir}/prepare_bottle.py")
+pb = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(pb)
+
+# node 的形状：<顶目录>/{bin,lib,include,share}
+node = base / "wrap" / "node-v24.11.1-darwin-arm64"
+(node / "bin").mkdir(parents=True)
+(node / "lib").mkdir()
+(node / "bin" / "node").write_text("x")
+print("wrapped:", pb.flatten_wrapper(base / "wrap"))
+print("has_bin:", (base / "wrap" / "bin" / "node").is_file())
+print("wrapper_gone:", not node.exists())
+
+# 已经是对的树：不许动
+flat = base / "flat"; (flat / "bin").mkdir(parents=True)
+(flat / "bin" / "node").write_text("x")
+print("flat_untouched:", pb.flatten_wrapper(flat) is None)
+
+# 只有 lib/ 的包（libcxx 那种）：lib 是内容目录，不是包装目录
+libonly = base / "libonly"; (libonly / "lib").mkdir(parents=True)
+(libonly / "lib" / "a.dylib").write_text("x")
+print("lib_untouched:", pb.flatten_wrapper(libonly) is None)
+PYEOF
+)"
+
+check "包装目录被下沉" "$(printf '%s\n' "$OUT4" | grep '^wrapped:' | awk '{print $2}')" "node-v24.11.1-darwin-arm64"
+check "下沉后 bin/ 在版本根上" "$(printf '%s\n' "$OUT4" | grep '^has_bin:' | awk '{print $2}')" "True"
+check "包装目录本身被删掉" "$(printf '%s\n' "$OUT4" | grep '^wrapper_gone:' | awk '{print $2}')" "True"
+check "已经很平的树不动" "$(printf '%s\n' "$OUT4" | grep '^flat_untouched:' | awk '{print $2}')" "True"
+check "只有 lib/ 的包不当成包装目录" "$(printf '%s\n' "$OUT4" | grep '^lib_untouched:' | awk '{print $2}')" "True"
+
 # ---- binary 改写 Mach-O 之后必须重新签名（否则 arm64 的 dyld 会卡在 amfid 评估） ----
 if command -v clang >/dev/null 2>&1 && command -v codesign >/dev/null 2>&1; then
     SIG="$WORK/sig"; mkdir -p "$SIG/lib" "$SIG/info"

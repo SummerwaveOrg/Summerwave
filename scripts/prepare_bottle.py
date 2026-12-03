@@ -556,6 +556,32 @@ def looks_like_source(root):
     return True
 
 
+# 上游把整棵树套在一个顶目录里的情况很常见（node 的
+# `node-v24.11.1-darwin-arm64/`、nvim 的 `nvim-macos-arm64/`）。客户端装整树包时
+# 会替用户下沉这一层，但我们打包时的 staging 不会 —— 结果产物里多一层，装完
+# `Shore/<名>/<版本>/<那个顶目录>/bin/...`，链接一条都建不出来。
+#
+# 判据与客户端 `mw_extract_all` 一致：只有一个顶层条目、它是目录、而且名字不是
+# 「内容目录」（bin/lib/include 这些本身就是树的内容，下沉会把 libcxx 那种只有
+# lib/ 的包摊平）。
+CONTENT_DIRS = {"bin", "lib", "include", "share", "etc", "libexec", "man", "sbin",
+                "Frameworks", "ssl", "info", "python", "Note"}
+
+
+def flatten_wrapper(target):
+    """把 `<target>/<唯一顶目录>/…` 提上一层；不适用时什么都不做。"""
+    entries = list(target.iterdir())
+    if len(entries) != 1:
+        return None
+    only = entries[0]
+    if not only.is_dir() or only.is_symlink() or only.name in CONTENT_DIRS:
+        return None
+    for entry in sorted(only.iterdir()):
+        shutil.move(str(entry), str(target / entry.name))
+    only.rmdir()
+    return only.name
+
+
 def stage_target(stage, kind, name, version):
     # 包与依赖同构（0.1.0 起）：<stage>/Shore/<名>/<版本>/。kind 只影响记录字段，
     # 不影响落盘位置 —— 这正是「卸载只要看一个根」的来源。
@@ -666,6 +692,10 @@ def prepare(infosource, kind, name, version, arch, out_dir, keep, prune=(), ca_b
                                            fields, work, source=source, cache=cache,
                                            os_name=os_name)
             extract(payload, target, upstream_name)
+            stretched = flatten_wrapper(target)
+            if stretched:
+                print(f"🌊 unpacked the wrapper directory {stretched}/ into the "
+                      f"version root")
             # 记录里的 `url` 有时指向上游**源码**发布（那说明这条从来没发过 macOS 产物，
             # oniguruma 就是这样）。这种包重打没有意义：源码树搬过去也跑不起来。
             # 不拦的话产物里会躺着一棵源码树，而 relocate 只认 Mach-O，看不见它，
