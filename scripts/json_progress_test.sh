@@ -233,11 +233,13 @@ if not errors:
     problems.append("没有 error 事件")
 elif not errors[-1].get("message"):
     problems.append("error 事件没有 message")
+elif not errors[-1].get("code"):
+    problems.append("error 事件没有 code（界面只能去匹配文案）")
 print("; ".join(problems))
 PY
 )
 if [ -z "$problems" ]; then
-    pass "失败时发出 error 事件，且带 message"
+    pass "失败时发出 error 事件，且带 message 与 code"
 else
     fail "$problems"
 fi

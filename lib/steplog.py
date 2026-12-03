@@ -124,15 +124,20 @@ def hint_line(line, first=False):
     print(f"{BOLD}{prefix}{RESET}{line}")
 
 
-def fail(reason, request=None, response=None, hint=None, extra=None, usage=False):
+def fail(reason, request=None, response=None, hint=None, extra=None, usage=False,
+         code=None):
     # Single exit point for failures: step, request, response, reason, next action.
     # usage=True 表示「命令行本身用错」（未知旗标、旗标用错命令）：配色跟
     # help.py 的「未知命令」保持一致，而不是整行上黄。
     #
     # --json-progress 也要在这里收口：fd 1 已指向 /dev/null，下面这些 print 谁也
     # 看不见，所以先发一条 error 事件，再走原来的退出路径。
+    import errorcode
     import progressjson
-    progressjson.error(reason, hint=hint, extra=extra)
+    # usage=True 就是「命令行写错了」这一类的唯一判据，不必每处再写一遍码。
+    if code is None:
+        code = errorcode.USAGE if usage else errorcode.FAILED
+    progressjson.error(reason, hint=hint, extra=extra, code=code)
 
     print(f"{RED_BOLD}🌊 Error: {reason}{RESET}")
 

@@ -95,12 +95,14 @@ def done(package_name, version, bin_name=None, linked=None):
     event("done", package=package_name, version=version, bin=bin_name, linked=linked)
 
 
-def error(message, hint=None, extra=None):
+def error(message, hint=None, extra=None, code=None):
+    # code 是机器可读的失败分类（lib/errorcode.py）。GUI 按它分支，不匹配文案 ——
+    # 文案会跟着翻译与措辞改动，码只加不改。
     if isinstance(hint, (list, tuple)):
         hint = [str(item) for item in hint]
     elif hint is not None:
         hint = [str(hint)]
-    event("error", message=str(message), hint=hint, detail=extra)
+    event("error", message=str(message), hint=hint, detail=extra, code=code)
 
 
 if __name__ == "__main__":

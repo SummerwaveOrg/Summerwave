@@ -496,6 +496,26 @@ wave outdated                      Only the installed packages that have an upda
 
 卸载某个版本会把链接改指向次高版本，没有版本剩余时则删除该链接。`uninstall --no-link`
 保持链接原样，但**拒绝执行**会让链接指向“你正在卸载的那个版本”的操作。
+**错误码。** 通过 `--json-progress` 报出来的每个失败，其 `error` 事件都带一个稳定的
+`code`，图形界面按它分支，不必去匹配会跟着翻译变的英文句子：
+
+```
+E_NETWORK     连不上（网络、DNS、超时、代理）
+E_TLS         证书被拒（过期、自签、主机名不符）
+E_HTTP        对端回了错误状态码
+E_NOT_FOUND   索引或镜像里没有这个名字
+E_DATA        索引记录本身有缺陷（缺字段、校验和不对）
+E_PERMISSION  没有写安装树的权限
+E_DISK        空间不足或写盘失败
+E_LOCKED      另一个 wave 正持有锁
+E_DECLINED    在询问里答否，或没有终端可问
+E_USAGE       命令行本身写错
+E_FAILED      失败，且不属于以上任何一类
+```
+
+码只加不改；含义变了就换新码。`wave version --json` 会列出这份 CLI 支持的
+capabilities，界面据此判断对面是老版本还是新版本。
+
 ## 🌊 演示图片
 
 <p align="center">

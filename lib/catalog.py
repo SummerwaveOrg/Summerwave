@@ -24,6 +24,7 @@ RESET = '\033[0m'
 
 import common
 import domains
+import errorcode
 import flags
 import indexcache
 import steplog
@@ -232,7 +233,8 @@ def handle_catalog(input_string):
     if document is None:
         steplog.fail("cannot read the package index",
                      hint=["check the network and any --proxy setting, then retry",
-                           "if you are behind a mirror, ask for its catalog.json"])
+                           "if you are behind a mirror, ask for its catalog.json"],
+                     code=errorcode.NETWORK)
         return 1
 
     if as_json:

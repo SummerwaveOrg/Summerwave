@@ -518,6 +518,26 @@ asked — deleting is not undoable, keeping a version is.
 Uninstalling a version re-points the link to the next highest one, and removes the link
 when no version is left. `uninstall --no-link` keeps the link as-is, and **refuses to run**
 when that would leave the link pointing at the version you are removing.
+**Error codes.** Every failure reported through `--json-progress` carries a stable `code`
+on its `error` event, so a GUI can branch without matching English sentences:
+
+```
+E_NETWORK     cannot reach the server (network, DNS, timeout, proxy)
+E_TLS         the certificate was rejected (expired, self-signed, wrong host)
+E_HTTP        the server answered with an error status
+E_NOT_FOUND   the index or the mirror does not have this name
+E_DATA        the index record is broken (missing field, bad checksum)
+E_PERMISSION  not allowed to write where the install tree lives
+E_DISK        out of space, or the write failed
+E_LOCKED      another wave process holds the lock
+E_DECLINED    declined at a prompt, or there was no terminal to ask
+E_USAGE       the command line itself is wrong
+E_FAILED      failed, and it does not fit any other code
+```
+
+Codes are added, never renamed; a changed meaning gets a new code. `wave version --json`
+lists the capabilities this build has, so a GUI can tell an old CLI from a new one.
+
 ## 🌊 Demo Pictures
 
 <p align="center">
