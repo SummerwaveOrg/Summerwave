@@ -562,7 +562,7 @@ def stage_target(stage, kind, name, version):
     return stage / "Shore" / name / version
 
 
-def graft_payload(target, version, spec, work):
+def graft_payload(target, version, spec, work, source_rel="site-packages"):
     """把一个纯 Python 的包塞进目标树的 site-packages。
 
     pip 就这样进 python3：conda 的 pip 是 noarch —— 解开只有 `site-packages/pip/…`，
@@ -571,7 +571,7 @@ def graft_payload(target, version, spec, work):
 
     `spec` 是 (url, sha256, 相对目标)。相对目标里的 `{pyver}` 换成 `3.15` 这种。
     """
-    url, expect, dest_rel = spec
+    url, expect, dest_rel, source_rel = spec
     if not expect:
         sys.exit("🌊 Error: --graft needs --graft-sha256; an unverified payload is not grafted")
     dest_rel = dest_rel.format(pyver=".".join(version.split(".")[:2]))
@@ -591,9 +591,11 @@ def graft_payload(target, version, spec, work):
     unpacked = scratch / "tree"
     unpacked.mkdir(parents=True, exist_ok=True)
     extract(payload, unpacked, None)
-    source = unpacked / "site-packages"
+    # 默认从 site-packages 拷（pip 就是这样）；rustc 要的是 lib/rustlib，
+    # 整个归档根都算，所以允许 --graft-from 指定，空串表示归档根。
+    source = unpacked / source_rel if source_rel else unpacked
     if not source.is_dir():
-        sys.exit(f"🌊 Error: the graft payload has no site-packages/ ({url})")
+        sys.exit(f"🌊 Error: the graft payload has no {source_rel or '.'}/ ({url})")
 
     dest = target / dest_rel
     dest.mkdir(parents=True, exist_ok=True)
@@ -945,6 +947,9 @@ def main():
                              "--graft-sha256 <hex> --graft-dest lib/python{pyver}/site-packages' "
                              "(this is how pip gets into python3)")
     parser.add_argument("--graft-sha256", default="")
+    parser.add_argument("--graft-from", default="site-packages",
+                        help="which subtree of the graft payload to copy "
+                             "(empty string = the archive root)")
     parser.add_argument("--graft-dest", default="lib/python{pyver}/site-packages")
     parser.add_argument("--prune", default="",
                         help="comma separated globs deleted from the package tree before "
@@ -969,7 +974,8 @@ def main():
     if not (args.kind and args.name and args.version):
         parser.error("either --all, or --kind + --name + --version")
     prune = tuple(x.strip() for x in args.prune.split(",") if x.strip())
-    graft = (args.graft, args.graft_sha256, args.graft_dest) if args.graft else None
+    graft = ((args.graft, args.graft_sha256, args.graft_dest, args.graft_from)
+             if args.graft else None)
     prepare(Path(args.infosource), args.kind, args.name, args.version,
             args.arch, Path(args.out), args.keep, prune=prune, ca_bundle=args.ca_bundle,
             source=args.source, graft=graft,
