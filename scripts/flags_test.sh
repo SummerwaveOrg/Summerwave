@@ -198,6 +198,29 @@ for read_only in ("list", "search", "info", "latest", "mirror", "linkquery"):
     if read_only in owners:
         add(f"{read_only} 不该出现在 -s 的命令清单里（它存在的目的就是打印）")
 
+# 10) -y / --yes 必须真的被安装命令认下来。
+#     帮助里写着 `-y, --yes`，而 cli/common.parse() 只把它读成 assume_yes、
+#     不从命令行里摘掉它 —— 白名单一旦漏了，图形界面（每次安装都带 --yes）
+#     连第一次安装都过不去，报的还是「illegal option」。
+import pkginstaller
+
+for spelling in ("-y", "--yes"):
+    try:
+        pkginstaller.parse_flags(f"wave install jq {spelling}", "install")
+    except SystemExit:
+        add(f"install 不认 {spelling}，但 --help 里写着它可以用")
+    try:
+        pkginstaller.parse_flags(f"wave upgrade jq {spelling}", "upgrade")
+    except SystemExit:
+        add(f"upgrade 不认 {spelling}，但 --help 里写着它可以用")
+
+# 顺手确认白名单不是靠「什么都放行」蒙对的
+try:
+    pkginstaller.parse_flags("wave install jq -s", "install")
+    add("install 开始接受 -s 了 —— 白名单放得太宽")
+except SystemExit:
+    pass
+
 if problems:
     for p in problems:
         print(f"FAIL {p}")

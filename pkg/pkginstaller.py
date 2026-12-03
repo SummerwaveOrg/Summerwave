@@ -146,6 +146,10 @@ ALLOWED_FLAGS = {
     "--limit-rate", "--proxy", "--ver", "--max-time",
     "--connect-timeout", "--content-time",
     "-F", "--force",
+    # `-y / --yes` 由 cli/common.parse() 读成 assume_yes，但它不会把这个词从
+    # 命令行里摘掉 —— 白名单漏了它，帮助里写着的 -y/--yes 就变成 illegal option，
+    # 图形界面（每次都带 --yes）连第一次安装都走不过去。
+    "-y", "--yes",
 } | set(flags_module.NO_LINK)
 
 # 只对 upgrade 有意义的参数。单列出来是为了在 install 里用错时能说清原因，
