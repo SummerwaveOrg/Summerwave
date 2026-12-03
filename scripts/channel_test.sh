@@ -180,6 +180,30 @@ else
     fail "发布列表缺失时行为不对：$OUT"
 fi
 
+echo "========== 6. 本机版本是合成形式（真实安装写进 config.sh 的样子） =========="
+
+# 真机从来不是 `MACWAVE_VERSION='0.1.2'` 这种裸版本号：install.sh / selfupdate.sh
+# 写的是 `0.1.1@2026-11-29T0500Z`，构建号另存一份。探针给的却是「版本 + 构建号」
+# 两个字段 —— 两边形状不同。2026-12-03 之前 newer_release 直接拿两边比，于是
+# epoch 99 的本机版本永远大于 epoch 0 的探针版本，`wave selfupdate` 永远说
+# 「已是最新」，落后几个版本也升不动。上面几条用例都用裸版本号，正好绕开了它。
+installed "0.1.1@2026-11-29T0500Z" "2026-11-29T0500Z"
+publish "$RC_NEW" "$STABLE"
+OUT=$(wave)
+if grep -q "already up to date" <<< "$OUT"; then
+    fail "本机版本写成合成形式后，更新的预发布没被认出来：$OUT"
+else
+    pass "合成形式的版本号也认得出版本更新"
+fi
+
+installed "0.1.3@2026-11-29T1146Z" "2026-11-29T1146Z" stable
+OUT=$(wave)
+if grep -q "already up to date" <<< "$OUT"; then
+    pass "同一版（合成形式）仍然判「已是最新」"
+else
+    fail "同一版被当成新版了：$OUT"
+fi
+
 echo
 echo "=========================================="
 echo -e "🌊 Passed: $PASSED"
