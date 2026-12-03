@@ -313,14 +313,35 @@ def is_newer_build(candidate, current):
 def newer_release(probe_version, probe_build, current_version, current_build):
     """探针里那一份是不是比本机这份新。
 
-    客户端版本用 client_key()（发布标志优先于任何老版本号）。版本相同（同一秒发布）
-    时再看构建号 —— 秒级已经足够区分，构建号只是给「同一秒真的发了两版」兜底。
+    两边形状**不一样**，必须先归一：探针是「版本」与「构建时刻」两个字段，
+    本机 `var/config.sh` 里存的是合成过的 `<版本>@<时刻>`。不归一就会出现
+    2026-12-03 那次：本机 `0.1.1@2026-11-29T0500Z`（epoch 99），探针 `0.1.3`
+    （epoch 0）—— 发布标志永远大于普通版本号这条规则把结论翻成了
+    「已是最新」，于是 `wave selfupdate` 永远升不动。
+
+    版本相同时再看构建号 —— 秒级已经足够区分，构建号只是给「同一秒真的发了两版」兜底。
     """
     if not current_version:
         return True
-    if client_key(probe_version) != client_key(current_version):
-        return client_key(probe_version) > client_key(current_version)
+    probe = stamped(probe_version, probe_build)
+    current = stamped(current_version, current_build)
+    if client_key(probe) != client_key(current):
+        return client_key(probe) > client_key(current)
     return is_newer_build(probe_build, current_build)
+
+
+def stamped(version, build):
+    """把「版本 + 构建号」拼成 `<版本>@<时刻>`；拼不出来就原样返回版本。
+
+    构建号只在它本身是 `<YYYY-MM-DDTHHMMZ>` 时才拼 —— 4.x 的 `323R1250` 那种
+    周次编号拼上去谁也解析不了，那种情况保持原样（它本来就该靠 build_key 比）。
+    """
+    text = str(version or "").strip()
+    stamp = str(build or "").strip()
+    if not text or not stamp or is_release_stamp(text):
+        return text
+    candidate = f"{text}@{stamp}"
+    return candidate if _VERSION_STAMP_RE.match(candidate) else text
 
 
 def sort_versions(versions, reverse=True):

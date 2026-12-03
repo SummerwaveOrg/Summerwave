@@ -260,7 +260,7 @@ components = [line.split("#", 1)[0].strip()
 sys.path[:0] = [f"{repo}/{name}" for name in components if name]
 
 from versioncompare import (client_key, client_is_newer, is_release_stamp,
-                            normalize_channel, build_key, is_newer_build, newer_release)
+                            normalize_channel, build_key, is_newer_build, newer_release, stamped)
 
 passed = 0
 failed = 0
@@ -333,6 +333,32 @@ check("重发能被识别为新版",
       client_is_newer("0.1.0@2026-11-29T0300Z", "0.1.0@2026-11-29T0247Z"), True)
 check("同一份不算新版",
       client_is_newer("0.1.0@2026-11-29T0247Z", "0.1.0@2026-11-29T0247Z"), False)
+
+# ---- 探针与本机的形状不一样（2026-12-03 真实事故） ----
+# 探针（GitHub 发布 tag）给的是「版本 + 构建时刻」两个字段，本机 config.sh 存的是
+# 合成过的 `<版本>@<时刻>`。不归一就直接比，会把发布标志那条规则用反：
+# 本机 epoch 99 的 `0.1.1@…` 永远大于探针 epoch 0 的 `0.1.3`，于是
+# `wave selfupdate` 明明落后两个版本却报「已是最新」。
+check("老本机 + 新探针：认得出是新版",
+      newer_release("0.1.3", "2026-11-29T1146Z",
+                    "0.1.1@2026-11-29T0500Z", "2026-11-29T0500Z"), True)
+check("老本机 + 同版本更晚时刻：认得出是新版",
+      newer_release("0.1.1", "2026-11-29T0600Z",
+                    "0.1.1@2026-11-29T0500Z", "2026-11-29T0500Z"), True)
+check("同一版：不是新版",
+      newer_release("0.1.1", "2026-11-29T0500Z",
+                    "0.1.1@2026-11-29T0500Z", "2026-11-29T0500Z"), False)
+check("探针版本更旧：不是新版",
+      newer_release("0.1.0", "2026-11-29T0247Z",
+                    "0.1.1@2026-11-29T0500Z", "2026-11-29T0500Z"), False)
+check("4.x 老本机（构建号不是时刻）也能升上来",
+      newer_release("0.1.3", "2026-11-29T1146Z", "4.7.0", "323R1250"), True)
+check("两边都没时刻时仍能比",
+      newer_release("4.8.0", "330R0900", "4.7.0", "323R1250"), True)
+check("拼时刻：版本 + 时刻合体", stamped("0.1.3", "2026-11-29T1146Z"), "0.1.3@2026-11-29T1146Z")
+check("拼时刻：4.x 的周次编号不拼", stamped("4.7.0", "323R1250"), "4.7.0")
+check("拼时刻：已经是合成形式就原样",
+      stamped("0.1.1@2026-11-29T0500Z", "2026-11-29T0500Z"), "0.1.1@2026-11-29T0500Z")
 
 print(f"# summary {passed} {failed}")
 PYEOF
