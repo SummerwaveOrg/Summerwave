@@ -31,3 +31,12 @@
 - 卸载 Python 后链接会被清理；如果共享的 `global` 指向被删版本，会回退到 `system`。
 - 这个包只解决「让 pyenv 看见 Summerwave 的 Python」，不改变 Summerwave 自己的
   解释器选择：`wave` 仍然使用 `<安装根>/venv`。
+
+## PATH 与多用户
+
+- `PYENV_ROOT` 默认落在 `<安装根>/var/pyenv`，所以同一台机器上的所有用户共用同一套
+  `global` 选择与 shims；没有写权限的用户会自动退回 `$HOME/.pyenv`。
+- pyenv 的版本选择只有在 `$PYENV_ROOT/shims` 排在 `/opt/macwave/bin` 前面时才会影响
+  裸 `python3`。`wave shellenv` 把 `/opt/macwave/bin` 放前面；要让 `pyenv global/local`
+  真正决定 `python3`，按 pyenv 的常规做法执行 `eval "$(pyenv init -)"` 并保证它的
+  PATH 顺序在 `wave shellenv` 之后。`wave` 自己不受影响（它用 `<安装根>/venv`）。
