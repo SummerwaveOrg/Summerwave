@@ -346,8 +346,26 @@ release_publish() {
     mkdir -p "$dir" || return 1
     # uninstall.sh 也要同步：README 的卸载命令直接指向 <release>/download/uninstall.sh，
     # 漏掉它镜像上那条命令就 404。它不签名（文档里就是 curl | bash）。
-    for name in install.sh install.sh.sig uninstall.sh; do
-        curl -fsSL --max-time 300 \
+    #
+    # 那一串之外，`*.pkg` 也要搬：双击安装包随每个 release 分发（给不开终端的人），
+    # 55 MB，从镜像取比从 GitHub 取稳得多 —— 国内的 github.com release 通道
+    # 常常是 0 字节超时。名字从 `tags/$tag` 那份 JSON 里读，不写死。
+    local names=(install.sh install.sh.sig uninstall.sh)
+    local pkg
+    while IFS= read -r pkg; do
+        [[ -n "$pkg" ]] && names+=("$pkg")
+    done < <(python3 -c '
+import json, sys
+info = json.load(open(sys.argv[1]))
+for asset in info.get("assets", []):
+    if asset.get("name", "").endswith(".pkg"):
+        print(asset["name"])
+' "$dest/tags/$tag" 2>/dev/null)
+
+    for name in "${names[@]}"; do
+        # 已经有了就跳过：55 MB 每 6 小时重下一遍没有意义。
+        [[ -s "$dir/$name" ]] && continue
+        curl -fsSL --max-time 1800 \
             "https://github.com/SummerwaveOrg/Summerwave/releases/download/$tag/$name" \
             -o "$dir/$name" || return 1
     done
