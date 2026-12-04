@@ -83,7 +83,10 @@ those settings into a per-user file that every wave command reads
 (macOS: ~/Library/Application Support/Summerwave/env.sh, Linux:
 ~/.config/summerwave/env.sh), which is what makes a mirror reachable
 from a GUI started by the Finder — no shell environment involved. A real
-environment variable still wins over the file.
+environment variable still wins over the file. `set --all <base>` takes
+one site address (e.g. https://user:pass@mirror.example.cn/Summerwave)
+and writes all six entries — the site layout is ours, so it can be
+derived.
 .TP
 .B catalog
 Print the whole index from a single cached snapshot: name, versions that

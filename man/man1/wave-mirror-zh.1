@@ -3,7 +3,7 @@
 .SH 名称
 wave-mirror-zh \- 显示每一类数据实际获取地址，包括仍在使用内置默认值的项。`set` 与 `unset` 把这些设置写进用户级文件，每条 wave 命令都会读它（macOS：`~/Library/Application Support/Summerwave/env.sh`，Linux：`~/.config/summerwave/env.sh`）—— 从 Finder 启动的图形界面因此也拿得到镜像地址，不必先去改 shell 配置。真正的环境变量仍然优先于这个文件。
 .SH 用法
-.B wave mirror | wave mirror get [<name>] | wave mirror set <name> <value> | wave mirror unset <name>
+.B wave mirror | wave mirror get [<name>] | wave mirror set <name> <value> | wave mirror set \-\-all <base> | wave mirror unset <name>
 .SH 说明
 显示每一类数据实际获取地址，包括仍在使用内置默认值的项。`set` 与 `unset`
 把这些设置写进用户级文件，每条 wave 命令都会读它（macOS：
@@ -11,6 +11,9 @@ wave-mirror-zh \- 显示每一类数据实际获取地址，包括仍在使用�
 `~/.config/summerwave/env.sh`）—— 从 Finder 启动的图形界面因此也拿得到镜
 像地址，不必先去改 shell 配置。真正的环境变量仍然优先于这个文件。
 .SH 选项
+.TP
+.B \-\-all
+配合 set：一次写好站点地址（六类数据各自的路径由站点布局推导出来）
 .TP
 .B \-\-json
 以 JSON 格式输出配置

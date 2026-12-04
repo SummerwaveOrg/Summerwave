@@ -1,9 +1,9 @@
 .TH WAVE-MIRROR 1 "" "Summerwave" "Summerwave Manual"
 
 .SH NAME
-wave-mirror \- Show the address each kind of data is fetched from, including the built-in defaults for anything not overridden. `set` and `unset` write those settings into a per-user file that every wave command reads (macOS: ~/Library/Application Support/Summerwave/env.sh, Linux: ~/.config/summerwave/env.sh), which is what makes a mirror reachable from a GUI started by the Finder — no shell environment involved. A real environment variable still wins over the file.
+wave-mirror \- Show the address each kind of data is fetched from, including the built-in defaults for anything not overridden. `set` and `unset` write those settings into a per-user file that every wave command reads (macOS: ~/Library/Application Support/Summerwave/env.sh, Linux: ~/.config/summerwave/env.sh), which is what makes a mirror reachable from a GUI started by the Finder — no shell environment involved. A real environment variable still wins over the file. `set --all <base>` takes one site address (e.g. https://user:pass@mirror.example.cn/Summerwave) and writes all six entries — the site layout is ours, so it can be derived.
 .SH SYNOPSIS
-.B wave mirror | wave mirror get [<name>] | wave mirror set <name> <value> | wave mirror unset <name>
+.B wave mirror | wave mirror get [<name>] | wave mirror set <name> <value> | wave mirror set \-\-all <base> | wave mirror unset <name>
 .SH DESCRIPTION
 Show the address each kind of data is fetched from, including the
 built-in defaults for anything not overridden. `set` and `unset` write
@@ -11,8 +11,14 @@ those settings into a per-user file that every wave command reads
 (macOS: ~/Library/Application Support/Summerwave/env.sh, Linux:
 ~/.config/summerwave/env.sh), which is what makes a mirror reachable
 from a GUI started by the Finder — no shell environment involved. A real
-environment variable still wins over the file.
+environment variable still wins over the file. `set --all <base>` takes
+one site address (e.g. https://user:pass@mirror.example.cn/Summerwave)
+and writes all six entries — the site layout is ours, so it can be
+derived.
 .SH OPTIONS
+.TP
+.B \-\-all
+With set: one base address for every kind at once
 .TP
 .B \-\-json
 Print the configuration as JSON

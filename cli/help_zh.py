@@ -115,6 +115,7 @@ COMMANDS_ZH = {
                 "`~/.config/summerwave/env.sh`）—— 从 Finder 启动的图形界面因此也拿得到"
                 "镜像地址，不必先去改 shell 配置。真正的环境变量仍然优先于这个文件。",
         "flags": {
+            "--all": "配合 set：一次写好站点地址（六类数据各自的路径由站点布局推导出来）",
             "--json": "以 JSON 格式输出配置",
             "--yaml": "以 YAML 格式输出配置",
             "--toml": "以 TOML 格式输出配置",

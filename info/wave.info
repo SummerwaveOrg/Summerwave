@@ -62,7 +62,10 @@ store; nothing is compiled on the user's machine.
         ~/.config/summerwave/env.sh), which is what makes a mirror
         reachable from a GUI started by the Finder — no shell
         environment involved. A real environment variable still wins
-        over the file.
+        over the file. `set --all <base>` takes one site address
+        (e.g. https://user:pass@mirror.example.cn/Summerwave) and
+        writes all six entries — the site layout is ours, so it can
+        be derived.
 * catalog::	Print the whole index from a single cached snapshot: name,
         versions that run on this machine, and the one-line
         description. The snapshot is downloaded once and reused by
@@ -566,7 +569,13 @@ those settings into a per-user file that every wave command reads
 (macOS: ~/Library/Application Support/Summerwave/env.sh, Linux:
 ~/.config/summerwave/env.sh), which is what makes a mirror reachable
 from a GUI started by the Finder — no shell environment involved. A real
-environment variable still wins over the file.
+environment variable still wins over the file. `set --all <base>` takes
+one site address (e.g. https://user:pass@mirror.example.cn/Summerwave)
+and writes all six entries — the site layout is ours, so it can be
+derived.
+
+  --all
+      With set: one base address for every kind at once
 
   --json
       Print the configuration as JSON
