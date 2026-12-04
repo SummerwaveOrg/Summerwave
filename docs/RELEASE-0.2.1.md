@@ -77,3 +77,19 @@ curl -fsSL https://github.com/SummerwaveOrg/Summerwave/releases/latest/download/
 ```
 
 装好的 0.2.0 也可以直接 `wave selfupdate`。
+
+## 六、一个双击就装好的 .pkg（可选）
+
+除了 `install.sh`，这一版还附了一个磁盘镜像式的安装包：
+
+**`Summerwave-0.2.1@2026-12-04T0205Z.pkg`** —— 双击、下一步、装完。里面是
+Summerwave 0.2.1 加 Summerwave UI 0.2.0（universal，Apple Silicon 与 Intel 通用）。
+
+- **全程离线**：代码树、两份 macOS 自带 Python、`requests`/`packaging`/`urllib3`/`rich`
+  的十个轮子都在包里，安装过程一次网络请求都不发。
+- 装完之后 `/opt/macwave/bin` 通过 `/etc/paths.d/summerwave` 进 PATH —— 不猜你用
+  bash、zsh 还是 fish，新开一个终端窗口就生效。
+- 包是**未签名**的（我们手上没有 Developer ID），第一次打开请在图标上右键 →「打开」，
+  或在「系统设置 → 隐私与安全性」里放行一次。
+
+它和 `install.sh` 装出来的东西完全一样，只是不用开终端。
