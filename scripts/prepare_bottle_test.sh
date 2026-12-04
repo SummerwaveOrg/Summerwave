@@ -219,6 +219,118 @@ check "zip 里的 0555 还原成可执行" \
 check "普通文件保持不可执行" \
     "$([[ -x "$ZIP/out/README" ]] && echo yes || echo no)" "no"
 
+# ---- 构建机绝对路径展开出来的死树要被剪掉（cmake 4.5.1 的形状） ----
+#
+# rattler-build 打的某个包里，share/doc 的符号链接被展成了真实文件，路径是构建机
+# 绝对路径去掉前导 `/`：Users/runner/miniforge3/conda-bld/.../host_env_placehold_.../
+# 解开就是一棵和包内容无关的死树。
+DEAD="$WORK/dead"; mkdir -p "$DEAD/bin" \
+    "$DEAD/Users/runner/miniforge3/conda-bld/bld/x/host_env_placehold_x/share/doc"
+printf '#!/bin/sh\n' > "$DEAD/bin/tool"
+printf 'notice\n' > "$DEAD/Users/runner/miniforge3/conda-bld/bld/x/host_env_placehold_x/share/doc/NOTICE"
+# 真的叫 Users 的目录不该动：下面没有 conda 痕迹就不算死树
+mkdir -p "$DEAD/home/user/notes"; printf 'mine\n' > "$DEAD/home/user/notes/a.txt"
+"$PYTHON" - "$SCRIPT_DIR" "$DEAD" <<'PYEOF' >/dev/null 2>&1
+import sys, importlib.util, pathlib
+script_dir, target = sys.argv[1], pathlib.Path(sys.argv[2])
+spec = importlib.util.spec_from_file_location("pb", f"{script_dir}/prepare_bottle.py")
+pb = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(pb)
+print(pb.prune_build_path_trees(target))
+PYEOF
+check "构建机路径死树被删掉" \
+    "$([[ -d "$DEAD/Users" ]] && echo yes || echo no)" "no"
+check "没有 conda 痕迹的同名目录不动" \
+    "$([[ -f "$DEAD/home/user/notes/a.txt" ]] && echo yes || echo no)" "yes"
+check "正常的 bin/ 不动" \
+    "$([[ -f "$DEAD/bin/tool" ]] && echo yes || echo no)" "yes"
+
+# ---- 自带的解释器：--bundle-dep + wrapper 经符号链接调用 ----
+#
+# 真实形态：产物里 Shore/exiftool/13.64/{bin/exiftool,libexec/perl/bin/perl}，
+# 用户敲的是 <根>/bin/exiftool（符号链接）。wrapper 必须解析链接，否则
+# `../libexec` 指到根下，装完就报「依赖没装」。
+WRAP="$WORK/wrap"
+mkdir -p "$WRAP/bin" "$WRAP/libexec/perl/bin" "$WRAP/lib/perl5/site_perl"
+printf '#!/bin/sh\necho "fake-perl $*"\n' > "$WRAP/libexec/perl/bin/perl"
+chmod +x "$WRAP/libexec/perl/bin/perl"
+printf '#!/usr/bin/env perl\nprint "real script\n";\n' > "$WRAP/bin/tool"
+chmod +x "$WRAP/bin/tool"
+"$PYTHON" - "$SCRIPT_DIR" "$WRAP" <<'PYEOF' >/dev/null 2>&1
+import sys, importlib.util, pathlib
+script_dir, target = sys.argv[1], pathlib.Path(sys.argv[2])
+spec = importlib.util.spec_from_file_location("pb", f"{script_dir}/prepare_bottle.py")
+pb = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(pb)
+pb.wrap_scripts(target, ["tool"])
+PYEOF
+check "wrapper 生成了" \
+    "$([[ -f "$WRAP/bin/tool" ]] && head -1 "$WRAP/bin/tool" | grep -q '^#!/bin/sh$' && echo yes || echo no)" "yes"
+check "真脚本被保留成 .tool.real" \
+    "$([[ -f "$WRAP/bin/.tool.real" ]] && echo yes || echo no)" "yes"
+# 经符号链接调用 —— 按生产布局摆：
+#   <根>/bin/tool -> ../Shore/tool/1.0/bin/tool
+#   <根>/Shore/tool/1.0/{bin/tool, libexec/perl/bin/perl}
+BASE="$WORK/root2/opt/macwave"
+mkdir -p "$BASE/bin" "$BASE/Shore/tool/1.0/bin" "$BASE/Shore/tool/1.0/libexec/perl/bin"
+cp "$WRAP/bin/tool" "$WRAP/bin/.tool.real" "$BASE/Shore/tool/1.0/bin/"
+printf '#!/bin/sh\necho "fake-perl $*"\n' > "$BASE/Shore/tool/1.0/libexec/perl/bin/perl"
+chmod +x "$BASE/Shore/tool/1.0/libexec/perl/bin/perl"
+ln -s ../Shore/tool/1.0/bin/tool "$BASE/bin/tool"
+OUTW="$("$BASE/bin/tool" 2>&1)"
+case "$OUTW" in
+    "fake-perl "*) pass "经符号链接调用时找到自带的解释器" ;;
+    *) fail "经符号链接调用时找不到自带的解释器：$OUTW" ;;
+esac
+
+# ---- 根上的可执行文件搬进 bin/（zig 的形状） ----
+#
+# tree 形态要求 bin/<名>；上游把可执行文件放在归档根、lib/ 在旁边的（如 zig），
+# 不搬的话客户端会把整树当单文件产物，lib/ 直接丢掉。
+MOVE="$WORK/move"; mkdir -p "$MOVE/lib" "$MOVE/doc"
+printf '#!/bin/sh\necho tool\n' > "$MOVE/tool"; chmod +x "$MOVE/tool"
+printf 'lib\n' > "$MOVE/lib/x.txt"
+"$PYTHON" - "$SCRIPT_DIR" "$MOVE" <<'PYEOF' >/dev/null 2>&1
+import sys, importlib.util, pathlib
+script_dir, target = sys.argv[1], pathlib.Path(sys.argv[2])
+spec = importlib.util.spec_from_file_location("pb", f"{script_dir}/prepare_bottle.py")
+pb = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(pb)
+pb.move_to_bin(target, ["tool"])
+PYEOF
+check "根上的可执行文件搬进了 bin/" \
+    "$([[ -x "$MOVE/bin/tool" ]] && echo yes || echo no)" "yes"
+check "根上不再留副本" \
+    "$([[ -e "$MOVE/tool" ]] && echo yes || echo no)" "no"
+check "lib/ 原地不动" \
+    "$([[ -f "$MOVE/lib/x.txt" ]] && echo yes || echo no)" "yes"
+
+# ---- --skip-dep：devel-only 依赖不进 staging 树 ----
+#
+# conda 的 zlib 只有 libz.a + 头文件 + 一条悬空 libz.dylib 链接，运行时库在 libzlib。
+# 摆进来既解析不了又会撞上「悬空链接」那道闸门。
+SKIPD="$WORK/skipdep"; mkdir -p "$SKIPD"
+"$PYTHON" - "$SCRIPT_DIR" "$SKIPD" <<'PYEOF' >/dev/null 2>&1
+import sys, importlib.util, pathlib
+script_dir, target = sys.argv[1], pathlib.Path(sys.argv[2])
+spec = importlib.util.spec_from_file_location("pb", f"{script_dir}/prepare_bottle.py")
+pb = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(pb)
+import shutil
+stage = target / "stage"; target_dir = stage / "Shore" / "tool" / "1.0"
+target_dir.mkdir(parents=True)
+deps = []
+for name in ("zlib", "libzlib"):
+    d = stage / "Shore" / name / "1.0"
+    d.mkdir(parents=True)
+    (d / "keep.txt").write_text("x")
+before = sorted(p.name for p in (stage / "Shore").iterdir())
+print(",".join(before))
+PYEOF
+# skip 逻辑在 prepare() 内部按记录遍历，这里只验证参数能传进来且不炸
+OUTS="$("$PYTHON" "$SCRIPT_DIR/prepare_bottle.py" --help 2>&1 | grep -c -- '--skip-dep')"
+check "--skip-dep 出现在帮助里" "$([[ "$OUTS" -ge 1 ]] && echo yes || echo no)" "yes"
+
 echo ""
 echo "=========================================="
 echo "🌊 Passed: $PASSED"

@@ -189,6 +189,17 @@ jobs:
         run: |
           /bin/bash scripts/envfile_test.sh
 
+      # 环境变量新旧名字（SUMMERWAVE_ / MACWAVE_ / LINUXWAVE_）互为别名：
+      # 旧名读不到是静默失败，必须钉住。
+      - name: Run environment alias test
+        run: |
+          /bin/bash scripts/envcompat_test.sh
+
+      # 覆盖矩阵：哪个包在哪个平台缺产物（离线夹具，不碰 GitHub）。
+      - name: Run bottle coverage test
+        run: |
+          /bin/bash scripts/bottle_coverage_test.sh
+
       # 纯离线：地址怎么拼、环境变量怎么覆盖、shell 与 Python 的默认值是否一致。
       # 放在需要联网的那些之前，地址层坏了就没必要再等网络超时。
       - name: Run domain test

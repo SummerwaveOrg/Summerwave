@@ -10,6 +10,35 @@ set -eE
 set -u
 set -o pipefail
 
+# 环境变量的新旧名字（SUMMERWAVE_ / MACWAVE_ / LINUXWAVE_）：新的赢，旧的补齐。
+# 与 config/envcompat.py、lib/install.sh 同一套规则 —— 这个脚本可能在 wave 之外
+# 单独跑（用户 curl 下来执行），拿不到 Python 那份。
+summerwave_alias_env() {
+    local key base winner prefix name value
+    while IFS= read -r key; do
+        case "$key" in
+            SUMMERWAVE_*) base="${key#SUMMERWAVE_}" ;;
+            MACWAVE_*)    base="${key#MACWAVE_}" ;;
+            LINUXWAVE_*)  base="${key#LINUXWAVE_}" ;;
+            *) continue ;;
+        esac
+        [ -n "$base" ] || continue
+        winner=""
+        for prefix in SUMMERWAVE_ MACWAVE_ LINUXWAVE_; do
+            value="$(printenv "${prefix}${base}" 2>/dev/null || true)"
+            if [ -n "$value" ]; then winner="$value"; break; fi
+        done
+        [ -n "$winner" ] || continue
+        for prefix in SUMMERWAVE_ MACWAVE_ LINUXWAVE_; do
+            name="${prefix}${base}"
+            value="$(printenv "$name" 2>/dev/null || true)"
+            [ "$value" = "$winner" ] && continue
+            export "$name=$winner"
+        done
+    done < <(env | sed 's/=.*//')
+}
+summerwave_alias_env
+
 # 退出码要有语义
 # 0 = 卸载完成（包括“本来就没装”）
 # 1 = 用法错误（未知参数、没有终端可确认）

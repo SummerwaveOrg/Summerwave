@@ -77,19 +77,24 @@ DOMAINS = {
 
 # pip 的索引。不在 DOMAINS 里：它不是「Summerwave 的数据源」，没有协议校验，
 # 只由 install.sh 装依赖时用，`wave mirror` 负责展示。
-PIP_INDEX = "MACWAVE_PIP_INDEX"
+#
+# 下面三个变量还带着历史包袱：品牌换到 Summerwave 之后它们该叫 SUMMERWAVE_*，
+# 但旧名在外面（用户的 shell 配置、CI、镜像脚本）到处都在用。config/envcompat.py
+# 让两个前缀互为别名 —— 这里写新名，旧名由它在进程启动时补齐。
+PIP_INDEX = "SUMMERWAVE_PIP_INDEX"
 PIP_DEFAULT = "https://pypi.org/simple"
 
 # 额外的根证书（PEM）。企业网络里 TLS 被中间设备重签、或自建镜像用私有 CA 时，
 # 把它指向那家 CA 的根证书，校验就能通过 —— 不用 --skip-ssl 把校验整个关掉。
 # 没设时行为不变（用系统自带的证书库）。
-CACERT = "MACWAVE_CACERT"
+CACERT = "SUMMERWAVE_CACERT"
 
 # 测试根：设了它，整个进程把那个目录当成 /。
-# 只有这一个名字：Python 侧在 configpaths 里解析，三份 shell 各自解析同一个变量
-# （它们可能被 curl 下来直接执行，拿不到 Python 的值）。曾经还有一个派生的
+# 只有这一个名字：Python 侧在 configpaths 里解析，两份 shell 各自解析同一个变量
+# （它们可能被 curl 下来直接执行，拿不到 Python 的值；shell 侧用
+# `summerwave_alias_env` 做同样的新旧名补齐）。曾经还有一个派生的
 # MACWAVE_TEST_ROOT 往下游传，但全仓没有读取者，已删。
-TEST_ROOT = "MACWAVE_TEST"
+TEST_ROOT = "SUMMERWAVE_TEST"
 
 
 def kinds():

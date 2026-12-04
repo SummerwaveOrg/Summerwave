@@ -198,6 +198,72 @@ for read_only in ("list", "search", "info", "latest", "mirror", "linkquery"):
     if read_only in owners:
         add(f"{read_only} 不该出现在 -s 的命令清单里（它存在的目的就是打印）")
 
+# 10) -y / --yes 必须真的被安装命令认下来。
+#     帮助里写着 `-y, --yes`，而 cli/common.parse() 只把它读成 assume_yes、
+#     不从命令行里摘掉它 —— 白名单一旦漏了，图形界面（每次安装都带 --yes）
+#     连第一次安装都过不去，报的还是「illegal option」。
+import pkginstaller
+
+for spelling in ("-y", "--yes"):
+    try:
+        pkginstaller.parse_flags(f"wave install jq {spelling}", "install")
+    except SystemExit:
+        add(f"install 不认 {spelling}，但 --help 里写着它可以用")
+    try:
+        pkginstaller.parse_flags(f"wave upgrade jq {spelling}", "upgrade")
+    except SystemExit:
+        add(f"upgrade 不认 {spelling}，但 --help 里写着它可以用")
+
+# 顺手确认白名单不是靠「什么都放行」蒙对的
+try:
+    pkginstaller.parse_flags("wave install jq -s", "install")
+    add("install 开始接受 -s 了 —— 白名单放得太宽")
+except SystemExit:
+    pass
+
+# 11) 长旗标的**唯一前缀**要被拦下并给出完整写法。
+#     `--pro` 看着像 `--proxy` 的缩写，但它就是个未知旗标；一句「未知旗标」会让
+#     人以为自己拼错了，实际是少写了几个字母。这条路径只能靠 parse_flags 走，
+#     所以直接断言它的返回值（退出码是 1，文案走 stderr）。
+import contextlib
+import io
+
+
+def prefix_verdict(token):
+    """跑一次 parse_flags，返回它 stderr 的全文。"""
+    buffer = io.StringIO()
+    try:
+        with contextlib.redirect_stderr(buffer), contextlib.redirect_stdout(buffer):
+            pkginstaller.parse_flags(f"wave install jq {token}", "install")
+    except SystemExit as exit_request:
+        if exit_request.code != 1:
+            add(f"{token}: 退出码应当是 1，实际 {exit_request.code}")
+    else:
+        add(f"{token}: 应当被拦下，实际接受了")
+    return buffer.getvalue()
+
+
+text = re.sub(r"\x1b\[[0-9;]*m", "", prefix_verdict("--pro"))  # 颜色码会把整句切断
+for needle in ("short prefix matching may cause ambiguity, please output the complete option",
+               "You probably meant: --proxy",
+               "--proxy"):
+    if needle.lower() not in text.lower():
+        add(f"--pro 的报错里少了 {needle!r}")
+if "^" not in text:
+    add("--pro 的报错里没有 ^ 指针，用户看不出错在哪一段")
+
+# 完整写法当然要能用；`--ver` 本身是合法旗标，不能被自己的前缀判定误伤
+for spelling in ("--proxy=http://127.0.0.1:8080", "--ver=1.0"):
+    try:
+        pkginstaller.parse_flags(f"wave install jq {spelling}", "install")
+    except SystemExit:
+        add(f"{spelling} 是完整写法，不该被拒")
+
+# 短旗标不缩写：-p 不该被提示成 --proxy 的前缀
+short = re.sub(r"\x1b\[[0-9;]*m", "", prefix_verdict("-p"))
+if "You probably meant" in short:
+    add("-p 被当成 --proxy 的前缀了；短旗标不参与前缀匹配")
+
 if problems:
     for p in problems:
         print(f"FAIL {p}")

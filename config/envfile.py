@@ -33,6 +33,7 @@ FILE_NAME = "env.sh"
 # 认得的键：全部 SUMMERWAVE_*_DOMAIN + pip 索引 + 额外的根证书。
 # 白名单而不是「什么都收」：这个文件会被 CLI 读成环境变量，能写进来的键就等于能
 # 改 CLI 的行为（例如将来某个 PYTHON* 变量），多一个都得想清楚。
+import envcompat
 import envvar
 
 KINDS = envvar.kinds()
@@ -41,7 +42,10 @@ KINDS = envvar.kinds()
 def allowed_keys():
     keys = {envvar.name(kind) for kind in KINDS}
     keys.add(envvar.PIP_INDEX)
-    keys.add("MACWAVE_CACERT")
+    keys.add(envvar.CACERT)
+    # 旧名也认：手写过 `MACWAVE_CACERT=…` 的那份文件不该被当成「不是 Summerwave
+    # 管的键」而拒读。写入时统一用新名（见 set_value 的调用方），所以旧名只进不出。
+    keys.update(twin for key in list(keys) for twin in envcompat.twins(key))
     return keys
 
 

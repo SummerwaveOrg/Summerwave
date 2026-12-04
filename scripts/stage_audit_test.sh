@@ -201,6 +201,23 @@ contains "冒烟抓到 dyld 失败" "$OUT" '"status": "dyld-error"'
 contains "冒烟放过能跑的" "$OUT" '"status": "ok"'
 contains "冒烟把挂住的判成 timeout" "$OUT" '"status": "timeout"'
 
+# 帮助文本里出现 "Uni**code signature** byte sequence" 时不许被当成签名失败：
+# 短标记 `code signature` 命中了这段正常文本，ICU 的 genbrk 因此被判成 dyld-error，
+# cmake 整包打不出来（2026-12-03）。
+printf '#!/bin/sh\necho "If the rule file does not have a Unicode signature byte sequence"\nexit 1\n' \
+    > "$S/Shore/foo/1.0/bin/helpful"
+chmod +x "$S/Shore/foo/1.0/bin/helpful"
+OUT2="$("$PYTHON" - "$S" "$AUDIT" <<'PYEOF'
+import json, sys
+sys.path.insert(0, sys.argv[2].rsplit("/", 1)[0])
+import stage_audit
+rows = {r["path"]: r["status"] for r in stage_audit.smoke(sys.argv[1], timeout=1)}
+print(json.dumps(rows, ensure_ascii=False))
+PYEOF
+)"
+contains "帮助文本里的 Unicode signature 不算签名失败" \
+    "$OUT2" '"Shore/foo/1.0/bin/helpful": "ok"'
+
 echo "========== 10. 单文件产物（没有 bin/）也要冒烟 =========="
 S="$WORK/single"; mkdir -p "$S/Shore/bar/2.0"
 clang -o "$S/Shore/bar/2.0/bar" -x c - <<'EOF' 2>/dev/null

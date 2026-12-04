@@ -116,10 +116,11 @@ File: wave-zh.info, Node: 全局旗标, Up: Top
   -F, --force
       当前 macOS 版本低于软件包声明要求时仍继续安装
 
-  MACWAVE_PIP_INDEX
-      环境变量。Python 依赖的 pip 源，默认 pypi.org/simple
+  SUMMERWAVE_PIP_INDEX
+      环境变量。Python 依赖的 pip 源，默认 pypi.org/simple（旧的
+      MACWAVE_ / LINUXWAVE_ 写法仍然认）
 
-  MACWAVE_CACERT
+  SUMMERWAVE_CACERT
       环境变量。额外的根证书（PEM），用于企业网络重签或私有 CA 的镜像；
       不设则用系统证书库
 
@@ -504,8 +505,8 @@ File: wave-zh.info, Node: mirror, Next: catalog, Prev: relink, Up: Top
       输出 export 行
 
   --only-set
-      配合 --raw：只导出用户改过的源（MACWAVE_*_DOMAIN 变量），其余继续
-      走内置默认值
+      配合 --raw：只导出用户改过的源（SUMMERWAVE_*_DOMAIN 变量），其余继
+      续走内置默认值
 
   --show-password
       输出真实密码

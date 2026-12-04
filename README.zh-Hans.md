@@ -49,7 +49,7 @@ macOS 12.7.6（Intel）上端到端实测通过——也就是说 12 技术上�
 
 ## 🌊 最新版本
 
-0.2.0，发布于 2026-12-03
+0.2.1，发布于 2026-12-04
 
 ## 🌊 关于Summerwave
 
@@ -557,6 +557,7 @@ ast-grep         by ast-grep
 atuin            by atuinsh
 bat              by David Peter
 batt             by charlie0129
+broot            by Denys Seguret (Canop)
 btm              by Clement Tsang
 btop             by Aristocratos
 bun              by Oven
@@ -566,6 +567,7 @@ choma            by opa334
 circleci         by CircleCI
 cloc             by Al Danial
 cloudflared      by cloudflare
+cmake            by Kitware, Inc.
 columbula        by Sha0huaZhang
 cosign           by Sigstore
 delta            by dandavison
@@ -578,6 +580,7 @@ doggo            by mr-karan
 dtc              by Device Tree Compiler contributors
 duckdb           by duckdb
 dust             by bootandy
+exiftool         by Phil Harvey
 eza              by Christina Sørensen and the eza community
 fd               by David Peter
 ffmpeg           by FFmpeg Team
@@ -595,6 +598,7 @@ gitui            by gitui-org
 glow             by charmbracelet
 golangci-lint    by golangci
 gpatch           by Free Software Foundation
+gpg              by The GnuPG Project
 gping            by orf
 grpcurl          by fullstorydev
 gtar             by Free Software Foundation
@@ -628,6 +632,7 @@ mise             by jdx
 mkcert           by FiloSottile
 mlr              by John Kerl
 ncdu             by Yoran Heling
+nnn              by Arun Prakash Jana
 node             by OpenJS Foundation
 nu               by Nushell contributors
 nvim             by neovim
@@ -646,6 +651,7 @@ sccache          by Mozilla
 shellcheck       by koalaman
 shfmt            by mvdan
 sk               by skim-rs
+skopeo           by the containers project
 sops             by getsops
 spf              by yorukot
 starship         by starship
@@ -658,6 +664,7 @@ testdisk         by Christophe Grenier
 tldr             by tealdeer-rs
 tmux             by Nicholas Marriott and contributors
 tofu             by opentofu
+tokei            by Erin P. (XAMPPRocky)
 tree             by Steve Baker, Thomas Moore, et al.
 trivy            by aquasecurity
 trollrestore     by JJTech (@JJTech0130)
@@ -675,6 +682,7 @@ yazi             by sxyazi
 yq               by Mike Farah
 yt-dlp           by yt-dlp
 zellij           by zellij-org
+zig              by Zig Software Foundation
 zoxide           by Ajeet D'Souza
 ```
 ## 🌊 开发 Summerwave

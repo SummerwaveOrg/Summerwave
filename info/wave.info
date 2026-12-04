@@ -152,10 +152,11 @@ File: wave.info, Node: GLOBAL FLAGS, Up: Top
       Install anyway when the running macOS is older than the package
       declares
 
-  MACWAVE_PIP_INDEX
+  SUMMERWAVE_PIP_INDEX
       Env var. pip index for the Python deps; default pypi.org/simple
+      (the old MACWAVE_/LINUXWAVE_ spellings are still read)
 
-  MACWAVE_CACERT
+  SUMMERWAVE_CACERT
       Env var. PEM file with extra root certificates for corporate TLS
       inspection or a private-CA mirror (unset = system trust store)
 

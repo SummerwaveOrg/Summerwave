@@ -17,6 +17,11 @@ sys.path.insert(0, str(ROOT / "config"))
 sys.path.insert(0, str(ROOT / "cli"))
 
 try:
+    # 环境变量的新旧名（SUMMERWAVE_* / MACWAVE_*）在这里先对齐：configerror 一上来
+    # 就要读测试根，等不到分发前那一段。
+    from envcompat import apply as apply_env_aliases
+    apply_env_aliases()
+
     from configerror import check_environment, check_dependencies
     check_environment()
     check_dependencies()
@@ -143,6 +148,10 @@ def main():
         # 真正的环境变量优先 —— apply() 只补空缺。放在分发之前、任何请求之前。
         import envfile
         envfile.apply()
+
+        # 用户设置文件里可能写的还是旧名（MACWAVE_API_DOMAIN）；再对齐一次，
+        # 让「文件里一个名字、环境里另一个名字」也能同时生效。
+        apply_env_aliases()
 
         # `--skip-ssl` 在这里只**记录**，真正生效要等确认之后（见 net/tls.py）。
         # install / upgrade 会先弹一句安全询问，用户答否时不能跳过校验；

@@ -146,6 +146,10 @@ ALLOWED_FLAGS = {
     "--limit-rate", "--proxy", "--ver", "--max-time",
     "--connect-timeout", "--content-time",
     "-F", "--force",
+    # `-y / --yes` 由 cli/common.parse() 读成 assume_yes，但它不会把这个词从
+    # 命令行里摘掉 —— 白名单漏了它，帮助里写着的 -y/--yes 就变成 illegal option，
+    # 图形界面（每次都带 --yes）连第一次安装都走不过去。
+    "-y", "--yes",
 } | set(flags_module.NO_LINK)
 
 # 只对 upgrade 有意义的参数。单列出来是为了在 install 里用错时能说清原因，
@@ -380,6 +384,19 @@ def parse_flags(input_string, command="install", shown=None):
                 hint=["Did you mean:"] + [f"  {GREEN}{item}{RESET}" for item in commands]
                      + [f"{GREEN}`wave {commands[0].split()[1]} --help`{RESET} lists the rest"],
                 usage=True)
+        # 少写了几个字母（`--pro` 之于 `--proxy`）与拼错不是一回事：前者是有人以为
+        # 长旗标能像 git 那样缩写，真给个「Did you mean」只会让他以为下次写对了就行。
+        # 所以这一条单列：明说「不缩写，请写完整」，再把完整写法摆出来。
+        prefixes = flags_module.prefix_matches(flag, ALLOWED_FLAGS)
+        if prefixes:
+            listed = " / ".join(f"{GREEN}{item}{RESET}" for item in prefixes)
+            steplog.fail(
+                f"unsafe short prefix {flag} for `wave {command}`",
+                extra=_flag_pointer((shown or input_string).strip(), flag),
+                hint=["Short prefix matching may cause ambiguity, please output the complete option.",
+                      f"You probably meant: {listed}"],
+                usage=True)
+
         # 拼错时给一个候选再报错。--connect-time 与 --connect-timeout 只差三个
         # 字母，只说 "illegal option" 等于让用户自己回去翻 --help；
         # 候选只从**当前命令的白名单**里取，所以不会推荐一条这里不接受的长参数。
