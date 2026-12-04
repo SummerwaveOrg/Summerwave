@@ -116,12 +116,45 @@ cp "$INSTALLER" "$RES/install.sh" || die "cannot copy the installer"
 chmod 755 "$RES/install.sh"
 
 # -------------------- 3. 代码树（离线） --------------------
-# 安装器按清单一条条比 sha256；这里铺成 file:// 目录树，它就从本地拷。
-# 用 git archive 而不是 cp -R：产物与 tag 一一对应，未提交的改动进不来。
-step "Laying out the $REF tree"
-git -C "$REPO_DIR" archive --format=tar "$REF" 2>/dev/null | tar -xf - -C "$RES/core/$REF" \
+# 只铺**安装器清单里那些文件**，不是整个仓库。清单就在 install.sh 里
+# （`MANIFEST_EOF` 那一段），是这一版真正会写进 /opt/macwave 的集合。
+# 直接把 git archive 整棵树铺进去也能装（多出来的没人读），但那是白扛 6 MB 的
+# release-4.6.0/ 与整个 build/ —— 而我们要发给朋友的文件越小越好。
+step "Laying out the tree (only what the installer installs)"
+mkdir -p "$WORK/tree"
+git -C "$REPO_DIR" archive --format=tar "$REF" | tar -xf - -C "$WORK/tree" \
     || die "cannot export the tree at $REF (is the tag there?)"
-[[ -f "$RES/core/$REF/lib/wave.py" ]] || die "the exported tree looks wrong (no lib/wave.py)"
+"${MACWAVE_PYTHON:-python3}" - "$INSTALLER" "$WORK/tree" "$RES/core/$REF" <<'PY' \
+    || die "cannot stage the tree"
+import pathlib, shutil, sys
+
+installer, source, dest = (pathlib.Path(arg) for arg in sys.argv[1:4])
+lines = installer.read_text(encoding="utf-8").splitlines()
+start = next((i for i, line in enumerate(lines) if "<<'MANIFEST_EOF'" in line), None)
+if start is None:
+    raise SystemExit("no MANIFEST_EOF block in the installer")
+end = next((i for i, line in enumerate(lines) if i > start and line.strip() == "MANIFEST_EOF"), None)
+if end is None:
+    raise SystemExit("the MANIFEST_EOF block is not terminated")
+
+copied = 0
+for line in lines[start + 1:end]:
+    fields = line.split()
+    if len(fields) != 3:
+        continue
+    rel, exec_flag = fields[0], fields[1]
+    src = source / rel
+    if not src.is_file():
+        raise SystemExit(f"the tree at this tag has no {rel}, but the installer installs it")
+    dst = dest / rel
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(src, dst)
+    if exec_flag == "1":
+        dst.chmod(dst.stat().st_mode | 0o111)
+    copied += 1
+print(f"   {copied} file(s) from the installer manifest")
+PY
+[[ -f "$RES/core/$REF/lib/wave.py" ]] || die "the staged tree looks wrong (no lib/wave.py)"
 
 # -------------------- 4. 自带 Python（两个 macOS 架构） --------------------
 # 一个包要能在两种 Mac 上装，所以两份都塞进去（各约 26 MB）。版本与校验值只从
