@@ -31,7 +31,7 @@
 | stage 布局 | `<stage>/opt/macwave/Shore/<名>/<版本>/` | `<stage>/bin/<名>@<版本>/` |
 | 重定位 | `mw_relocate_stage`（走 `relocate_rpath.py`） | `scripts/relocate_stage.sh` |
 | 索引里的 `file` | `"<名>@<版本>.macos-<arch>.tar.bz2"` | `"<名>-<arch>"` |
-| 现状 | `zlib` `openssl` `ncurses` `pcre2` `zstd` `swipl` | `aria2c` `bash` `git` `fish` `patch` `tar` `dtc` `hx` `nu` `choma` `checkra1n` `testdisk` `xcodegen` `ast-grep` |
+| 现状 | `zlib` `openssl` `ncurses` `pcre2` `zstd` `swipl` `pyenv` | `aria2c` `bash` `git` `fish` `patch` `tar` `dtc` `hx` `nu` `choma` `checkra1n` `testdisk` `xcodegen` `ast-grep` |
 
 单文件端口是 4.x「`bin/<名>@<版本>/` 里躺一个裸文件」时代的写法，**0.1.0 的布局不支持**
 （版本目录是整棵树，`install: "tree"`）。它们要用的上游版本没变，所以没有立刻重写；

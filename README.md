@@ -664,6 +664,7 @@ ollama           by ollama
 palera1n         by palera1n Team
 pandoc           by John MacFarlane
 protoc           by Google LLC
+pyenv            by pyenv contributors
 rclone           by rclone
 restic           by restic
 rg               by Andrew Gallant
