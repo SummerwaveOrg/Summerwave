@@ -185,7 +185,7 @@ for needle in "sealane/HEAD" "/Summerwave/bottle" "/Summerwave/deps" \
               "/Summerwave/core" "/Summerwave/release" "/Summerwave/python"; do
     case "$out" in
         *"$needle"*) ;;
-        *) fail "set --all 之后缺少 $needle：$(printf '%s' "$out" | head -3)" ;;
+        *) fail "set --all 之后缺少 ${needle}：$(printf '%s' "$out" | head -3)" ;;
     esac
 done
 pass "六条地址都指向同一个站点"

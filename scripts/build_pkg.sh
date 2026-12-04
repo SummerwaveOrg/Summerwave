@@ -315,10 +315,22 @@ if ! SUMMERWAVE_CORE_DOMAIN="file://$RES/core" \
     exit 1
 fi
 
-# PATH：不猜对方的 shell。/etc/paths.d 是 macOS 自己的机制，登录 shell（Terminal
-# 打开的那种）都会读到；fish 也走 path_helper。
-echo "/opt/macwave/bin" > /etc/paths.d/summerwave
+# PATH 与 MANPATH：不猜对方的 shell。/etc/paths.d 与 /etc/manpaths.d 是 macOS
+# 自己的机制（/etc/zprofile 里 path_helper 读它们），登录 shell 自动带上。
+#
+# **两行都不能少**：`wave` 命令本身在 /opt/macwave/lib/ 里（lib/wave 是启动器），
+# bin/ 只放软件包的可执行文件。只写 bin 的话，装完新开终端敲 `wave` 是
+# command not found —— 而这台开发机上看不出来，因为 ~/.zprofile 里早就有
+# install.sh 让我们加的那行 shellenv。`shellenv` 输出的正是这两个目录。
+cat > /etc/paths.d/summerwave <<'PATHS'
+/opt/macwave/bin
+/opt/macwave/lib
+PATHS
 chmod 644 /etc/paths.d/summerwave
+
+mkdir -p /etc/manpaths.d
+echo "/opt/macwave/man" > /etc/manpaths.d/summerwave
+chmod 644 /etc/manpaths.d/summerwave
 
 # 包里那份安装器与代码树已经用完，留在磁盘上只会占 60 MB。
 rm -rf /usr/local/share/summerwave
@@ -363,10 +375,16 @@ cat > "$WORK/readme.html" <<README
 </body></html>
 README
 
+# 装完这一页：**不用再抄任何命令**。PATH 已经写进 /etc/paths.d 与
+# /etc/manpaths.d（相当于 install.sh 最后让人 eval 的那两步），所以这里只提醒
+# 「新开终端窗口」—— 已经开着的窗口读不到新路径。
 cat > "$WORK/conclusion.html" <<'CONCLUSION'
 <html><head><meta charset="utf-8"></head><body>
 <h3>装好了</h3>
 <p>在「应用程序」里找到 <b>Summerwave</b> 就能开始用了。</p>
+<p><code>wave</code> 命令也已经配好（PATH 与 man 手册都写进了系统设置），
+   <b>新开一个终端窗口</b>就能用；已经开着的窗口读不到新路径。</p>
+<p>不需要执行 <code>eval</code> 或改 <code>.zshrc</code>。</p>
 </body></html>
 CONCLUSION
 
