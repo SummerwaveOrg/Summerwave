@@ -362,12 +362,29 @@ for asset in info.get("assets", []):
         print(asset["name"])
 ' "$dest/tags/$tag" 2>/dev/null)
 
+    # 期望的字节数：从 tags JSON 里读。**不能只看「文件存在」**——同一个 tag 下的
+    # 资产被重新上传过（0.2.1 的 pkg 修完 PATH 后重传了一次），只看存在就永远
+    # 停在旧的那份，而镜像上的下载链接照样 200，谁也发现不了。
+    local want_size
     for name in "${names[@]}"; do
-        # 已经有了就跳过：55 MB 每 6 小时重下一遍没有意义。
-        [[ -s "$dir/$name" ]] && continue
+        want_size="$(python3 -c '
+import json, sys
+info = json.load(open(sys.argv[1]))
+for asset in info.get("assets", []):
+    if asset.get("name") == sys.argv[2]:
+        print(asset.get("size", 0))
+        break
+' "$dest/tags/$tag" "$name" 2>/dev/null)"
+        if [[ -s "$dir/$name" ]]; then
+            # 大小对得上就不重下（55 MB 每 6 小时重下一遍没有意义）。
+            if [[ -z "$want_size" || "$(wc -c < "$dir/$name" | tr -d ' ')" == "$want_size" ]]; then
+                continue
+            fi
+            note "$name 大小变了（$(wc -c < "$dir/$name" | tr -d ' ') → ${want_size}），重下"
+        fi
         curl -fsSL --max-time 1800 \
             "https://github.com/SummerwaveOrg/Summerwave/releases/download/$tag/$name" \
-            -o "$dir/$name" || return 1
+            -o "$dir/$name.part" && mv "$dir/$name.part" "$dir/$name" || return 1
     done
 
     python3 - "$dest" "$tag" <<'PY_RELEASE'
