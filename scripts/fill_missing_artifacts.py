@@ -41,6 +41,7 @@ import components  # noqa: E402
 components.add_to_sys_path()
 
 import domains  # noqa: E402
+import platforminfo  # noqa: E402
 from sync_payloads import read_record, records  # noqa: E402
 
 DEFAULT_INFOSOURCE = REPO.parent / "SeaLane"
@@ -93,7 +94,12 @@ def find_missing(infosource, assets, kinds):
         _sha, _url, upstream = read_record(record)
         if not upstream:
             continue
-        filename = domains.payload_filename(name, version, arch, upstream, os_name=os_name)
+        # 期望产物名必须与 prepare_bottle 的 repacked_name() 一致：**一律 .tar.bz2**。
+        # 不能从上游文件名推扩展名 —— 上游是裸可执行文件（cloudflared-fips-linux-amd64
+        # 这种）时，payload_suffix 会给出空串，于是这里去找一个不带扩展名的产物，
+        # 而 prepare_bottle 实际写的是 .tar.bz2：报告说缺、构建说成了、上传找不到文件。
+        filename = (f"{name}@{version}."
+                    f"{platforminfo.bottle_tag(arch, os_name=os_name)}.tar.bz2")
         if filename not in assets.get(name, set()):
             missing.append((kind, os_name, arch, name, version, filename))
     return sorted(set(missing))
