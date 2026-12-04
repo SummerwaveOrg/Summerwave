@@ -8,8 +8,8 @@
 # 以前那条「/opt/macwave_config 优先于 ~/.config/macwave_config」的读取链整个
 # 删掉了 —— 一台机器只该有一棵树，装在哪里是产品决定，不是用户配置。
 #
-# 唯一的例外是测试根：MACWAVE_TEST 把某个目录当成 /，rooted() 负责把写死的
-# 绝对路径映射进去。
+# 唯一的例外是测试根：SUMMERWAVE_TEST（旧名 MACWAVE_TEST / LINUXWAVE_TEST）
+# 把某个目录当成 /，rooted() 负责把写死的绝对路径映射进去。
 
 import os
 import sys
@@ -18,6 +18,7 @@ from pathlib import Path
 
 # 环境变量的名字只有一处（config/envvar.py）。本文件是它的同层邻居，
 # 也是「测试根」这条路径上唯一的读取者。
+import envcompat
 import envvar
 import platforminfo
 
@@ -30,11 +31,25 @@ RESET = '\033[0m'
 
 # -------------------- 测试根（隔离） --------------------
 
+def test_root_name():
+    """测试根的环境变量名：三个前缀里第一个有值的。
+
+    为什么不用 envvar.TEST_ROOT 一个名字：这里是整个程序**最早**被读的东西
+    （configerror 一上来就要判「装了没」），早到 envcompat 的别名对齐都可能还没
+    跑过。测试脚本与装机脚本都还写着旧名，所以这里自己把三个名字都看一眼。
+    """
+    for prefix in envcompat.PREFIXES:
+        name = prefix + "TEST"
+        if (os.environ.get(name) or "").strip():
+            return name
+    return envvar.TEST_ROOT
+
+
 def _resolve_test_root():
-    # MACWAVE_TEST 指向一个目录时，程序把这个目录当作 /：所有绝对路径都挂到它
+    # 测试根指向一个目录时，程序把这个目录当作 /：所有绝对路径都挂到它
     # 下面，HOME 也搬进去，于是配置目录、安装目录、下载缓存全落在里面，完全不
     # 碰真实系统。没设置时（正常使用）一切照旧。
-    raw = os.environ.get(envvar.TEST_ROOT)
+    raw = (os.environ.get(test_root_name()) or "").strip()
     if not raw:
         return None
 
@@ -60,12 +75,12 @@ if TEST_ROOT is not None:
     _test_home.mkdir(parents=True, exist_ok=True)
     os.environ["HOME"] = str(_test_home)
     # 子进程（含 shell 脚本）继承 HOME，也就继承了这份重定向 —— 不必再导出
-    # 任何「测试根在哪」的变量，那些脚本自己读 MACWAVE_TEST。
+    # 任何「测试根在哪」的变量：那些脚本自己读（旧名也认，见 test_root_name）。
 
 
 def rooted(path):
     # 把绝对路径映射到测试根之下；没开测试模式时原样返回。
-    # 例如 /opt/macwave → $MACWAVE_TEST/opt/macwave
+    # 例如 /opt/macwave → $SUMMERWAVE_TEST/opt/macwave
     path = Path(path)
     if TEST_ROOT is None or not path.is_absolute():
         return path

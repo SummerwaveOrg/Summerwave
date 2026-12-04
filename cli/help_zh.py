@@ -27,9 +27,10 @@ GLOBAL_FLAGS_ZH = {
     "--content-time <string>": "接收数据的最大时长",
     "--ver <string>": "安装指定版本（仅 install；`--ver=1.0` 这种写法也认）",
     "-F, --force": "当前 macOS 版本低于软件包声明要求时仍继续安装",
-    "MACWAVE_PIP_INDEX": "环境变量。Python 依赖的 pip 源，默认 pypi.org/simple",
-    "MACWAVE_CACERT": "环境变量。额外的根证书（PEM），用于企业网络重签或私有 CA 的镜像；"
-                      "不设则用系统证书库",
+    "SUMMERWAVE_PIP_INDEX": "环境变量。Python 依赖的 pip 源，默认 pypi.org/simple"
+                            "（旧的 MACWAVE_ / LINUXWAVE_ 写法仍然认）",
+    "SUMMERWAVE_CACERT": "环境变量。额外的根证书（PEM），用于企业网络重签或私有 CA 的镜像；"
+                         "不设则用系统证书库",
 }
 
 # 与 help.COMMAND_HELP 一一对应：命令 → {desc, flags:{旗标写法: 说明}}
@@ -118,7 +119,7 @@ COMMANDS_ZH = {
             "--yaml": "以 YAML 格式输出配置",
             "--toml": "以 TOML 格式输出配置",
             "--raw": "输出 export 行",
-            "--only-set": "配合 --raw：只导出用户改过的源（MACWAVE_*_DOMAIN 变量），"
+            "--only-set": "配合 --raw：只导出用户改过的源（SUMMERWAVE_*_DOMAIN 变量），"
                           "其余继续走内置默认值",
             "--show-password": "输出真实密码",
             "--hide-user": "隐藏用户名",

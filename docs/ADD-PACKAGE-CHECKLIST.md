@@ -370,7 +370,7 @@ python3 scripts/prepare_bottle.py --kind pkg --name python3 --version 3.15.2 \
 
 # 源码交叉编（swipl / watch / gstat）：build/ports/<名>/build.sh <arch>
 SUMMERWAVE_DEPS_DOMAIN=https://<凭据>@mirror.repohub.top/Summerwave/deps \
-    bash build/ports/swipl/build.sh amd64
+    /bin/bash build/ports/swipl/build.sh amd64
 ```
 
 交叉编有两处必须显式给，否则产物在 Intel 上是坏的：`-DSWIPL_ARCH=x86_64-darwin`

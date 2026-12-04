@@ -241,7 +241,7 @@ mw_say "  工作区     $SRC"
 (( DRY_RUN )) && mw_say "  模式       演练（不写文件）"
 hr
 
-mw_say "第 1/6 步 · 取同步工具与当前发布线"
+mw_say "第 1/8 步 · 取同步工具与当前发布线"
 
 if (( DRY_RUN )); then
     note "演练模式：跳过工具克隆"
@@ -287,7 +287,7 @@ else
 fi
 
 hr
-mw_say "第 2/6 步 · 同步索引、解释器与发布接口"
+mw_say "第 2/8 步 · 同步索引、解释器与发布接口"
 # SeaLane（索引仓）要铺进一层 `HEAD/`：客户端默认地址是
 # `…/SummerwaveOrg/SeaLane/HEAD`（HEAD 是默认分支的别名），拼路径时直接接
 # `<名>/_<名>@<版本>.macos-<arch>`（0.1.0 起单一命名空间，平台标签编在记录名里）。站点上那层
@@ -387,9 +387,9 @@ tree python     Python     main "$DEST/python" '*.tar.gz'
 
 hr
 if [[ -z "$TAGS" ]]; then
-    mw_say "第 3/6 步 · 同步 core 发布 tag —— 跳过（仓库还没发过版）"
+    mw_say "第 3/8 步 · 同步 core 发布 tag —— 跳过（仓库还没发过版）"
 else
-    mw_say "第 3/6 步 · 同步 core 发布 tag（客户端拼的是 <CORE>/<tag>/…）"
+    mw_say "第 3/8 步 · 同步 core 发布 tag（客户端拼的是 <CORE>/<tag>/…）"
 fi
 CORE_OK=1
 for t in $TAGS; do
@@ -440,7 +440,7 @@ elif (( ! DRY_RUN )) && (( ! CORE_OK )); then
     note "有 core tag 没同步成功，跳过清理（避免删掉仍在服务的版本）"
 fi
 
-mw_say "第 4/7 步 · 补齐自带解释器的压缩包"
+mw_say "第 4/8 步 · 补齐自带解释器的压缩包"
 
 # 0.1.0 起，解释器的版本、文件名、sha256 与 asset id 都在
 # config/portable_python.toml（四个平台各一节）。镜像模式客户端拼
@@ -515,7 +515,7 @@ else
 fi
 
 hr
-mw_say "第 5/7 步 · 补齐产物（bottle / deps）"
+mw_say "第 5/8 步 · 补齐产物（bottle / deps）"
 if (( DRY_RUN )); then
     note "演练模式：跳过（真跑时从 $ORG/Bottle 的 Release 取 bottle/ 与 deps/ 两类产物，逐字节校验 sha256）"
 elif (( NO_PAYLOADS )); then
@@ -559,7 +559,7 @@ else
 fi
 
 hr
-mw_say "第 6/7 步 · 重建 versions 清单与 catalog.json"
+mw_say "第 6/8 步 · 重建 versions 清单与 catalog.json"
 if (( DRY_RUN )); then
     note "演练模式：跳过"
 else
@@ -596,7 +596,7 @@ else
 fi
 
 hr
-mw_say "第 7/7 步 · 部署地板审计（产物能不能在声明的最低 macOS 上跑）"
+mw_say "第 7/8 步 · 部署地板审计（产物能不能在声明的最低 macOS 上跑）"
 
 # 为什么要在同步里做：minos 超标是「装得上、跑起来才炸」，客户端看不出任何异常。
 # 这一步读每个 Mach-O 的 LC_BUILD_VERSION.minos，只要有一条超过地板就算失败 ——
@@ -635,6 +635,31 @@ else
         done
         if (( floor_problems == 0 )); then
             note "超过地板的产物：0（这是必要条件，真能跑还要在旧系统上实跑）"
+        fi
+    fi
+fi
+
+hr
+# -------------------- 第 8 步：WaveUI 站点与 dmg --------------------
+#
+# 与前面七步是两回事：前面同步的是 Summerwave 的**数据层**（索引 + 产物），
+# 这一步同步的是 WaveUI 的**展示层**（静态页面）与它那几个 dmg。
+#
+# dmg 只从 GitHub Release 取 —— 仓库里 dmg/ 目录是本地调试构建，绝不进镜像。
+# 站点从 gh-pages 取，所以「镜像上看到的」= 「ui.summerwave.org 上看到的」。
+if (( DRY_RUN )); then
+    mw_say "第 8/8 步 · WaveUI 站点与 dmg —— 跳过（演练模式）"
+else
+    mw_say "第 8/8 步 · WaveUI 站点与 dmg"
+    WAVEUI_SYNC="$(dirname "${BASH_SOURCE[0]}")/waveui-sync.sh"
+    if [[ ! -f "$WAVEUI_SYNC" ]]; then
+        note "waveui-sync.sh 还没同步到服务器：跳过"
+    else
+        ROOT="$ROOT" OWNER="$OWNER" bash "$WAVEUI_SYNC" 2>&1 | sed 's/^/  /'
+        waveui_rc=${PIPESTATUS[0]}
+        if (( waveui_rc != 0 )); then
+            FAIL=$((FAIL + 1))
+            no "WaveUI" "站点或 dmg 没同步完整"
         fi
     fi
 fi

@@ -19,6 +19,46 @@ set -u
 set -o pipefail
 
 # ==========================================
+# 环境变量的新旧名字（SUMMERWAVE_ / MACWAVE_ / LINUXWAVE_）
+# ==========================================
+#
+# 与 config/envcompat.py 同一条规则：**新的赢，旧的补齐**，优先级
+# SUMMERWAVE_ > MACWAVE_ > LINUXWAVE_。装机脚本是 curl 下来直接执行的，
+# 拿不到 Python 那份，所以这一小段要自己来一遍 —— 否则用户 .zshrc 里写的
+# `MACWAVE_API_DOMAIN=…` 装机时就悄悄没生效，装完才发现连的是官方源。
+#
+# 放在最前面：下面每一段（测试根、镜像地址、pip 源）都可能用到这些变量。
+summerwave_alias_env() {
+    local key base winner prefix name value
+    # 只取键名：env 的值里可能有换行，逐行读会把值当成键。
+    while IFS= read -r key; do
+        case "$key" in
+            SUMMERWAVE_*) base="${key#SUMMERWAVE_}" ;;
+            MACWAVE_*)    base="${key#MACWAVE_}" ;;
+            LINUXWAVE_*)  base="${key#LINUXWAVE_}" ;;
+            *) continue ;;
+        esac
+        [ -n "$base" ] || continue
+        # 取值按优先级来：先看新名，再看两个旧名。
+        # 用 printenv 而不是 ${!name}：macOS 自带的 bash 3.2 不支持
+        # ${!name:-default} 这种组合，写 eval 又是在拼命令 —— 两者都不该出现。
+        winner=""
+        for prefix in SUMMERWAVE_ MACWAVE_ LINUXWAVE_; do
+            value="$(printenv "${prefix}${base}" 2>/dev/null || true)"
+            if [ -n "$value" ]; then winner="$value"; break; fi
+        done
+        [ -n "$winner" ] || continue
+        for prefix in SUMMERWAVE_ MACWAVE_ LINUXWAVE_; do
+            name="${prefix}${base}"
+            value="$(printenv "$name" 2>/dev/null || true)"
+            [ "$value" = "$winner" ] && continue
+            export "$name=$winner"
+        done
+    done < <(env | sed 's/=.*//')
+}
+summerwave_alias_env
+
+# ==========================================
 # --raw：无 🌊、无颜色、井号进度条
 # ==========================================
 #

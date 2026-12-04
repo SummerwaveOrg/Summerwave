@@ -33,6 +33,16 @@
 unset MACWAVE_LANG LC_ALL LC_MESSAGES
 export LANG=en_US.UTF-8
 
+# 外层 shell 里可能设着镜像地址（开发机上常常是，取值来自 .zshrc 或一次性的 export），
+# `SUMMERWAVE_*` 与两个旧名都算。不清掉的话安装器会绕开下面的离线镜像去连真实地址，
+# 沙箱里必然失败 —— 而报错看起来像「网络不通」，离真正的原因很远。
+for _alias_var in $(env | grep -E '^(SUMMERWAVE|MACWAVE|LINUXWAVE)_[A-Z0-9_]*=' | cut -d= -f1); do
+    case "$_alias_var" in
+        *DOMAIN|*PIP_INDEX|*CACERT) unset "$_alias_var" ;;
+    esac
+done
+unset _alias_var
+
 # 这些用例用的是赝品镜像，里面没有 latest.toml.sig，而验签 4.7 起是强制的
 # （不通过就不装）。真实验签由 signature_test.sh 单独覆盖，这里放开。
 export MACWAVE_ALLOW_UNSIGNED=1

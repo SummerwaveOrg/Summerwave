@@ -147,6 +147,10 @@ CMAKE_ARGS=(
     -DPKG_CONFIG_EXECUTABLE="$PKG_CONFIG_BIN"
     -DCMAKE_OSX_ARCHITECTURES="$(mw_clang_arch "$ARCH")"
     -DCMAKE_OSX_DEPLOYMENT_TARGET="$(mw_deployment_target "$ARCH")"
+    # SWI 拿 CMAKE_SYSTEM_PROCESSOR 拼架构子目录（lib/swipl/lib/<arch>-darwin）。
+    # 交叉编时那个值是**构建机**的，所以必须显式给，否则 amd64 产物里的
+    # @loader_path 会指向 arm64-darwin。
+    -DSWIPL_ARCH="$(mw_clang_arch "$ARCH")-darwin"
     -DGMP_INCLUDE_DIRS="$DEP_GMP/include"
     -DGMP_LIBRARIES="$DEP_GMP/lib/libgmp.dylib"
     -DGMP_LIBRARIES_DIR="$DEP_GMP/lib"

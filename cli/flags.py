@@ -243,6 +243,23 @@ def describe(flag):
     return f"{flag} only applies to {listed}"
 
 
+def prefix_matches(flag, candidates=None):
+    """`flag` 是某个长旗标的**真前缀**时，返回全部候选；否则空列表。
+
+    为什么要有这个判断：`--pro` 看起来像 `--proxy` 的缩写，但不接受缩写的命令
+    里它就是个未知旗标。只说 "illegal option --pro" 会让人以为拼错了，实际是
+    少写了几个字母 —— 两种情况该给不同的指引（见 pkginstaller 的报错）。
+
+    只对长旗标成立：短旗标（`-X`、`-sX`）从来不缩写，`-p` 不该匹配到 `-proxy`
+    之类的东西。`--name=value` 里的值不算前缀的一部分。
+    """
+    if not flag.startswith("--") or len(flag) <= 2:
+        return []
+    pool = ALL if candidates is None else candidates
+    return sorted(name for name in pool
+                  if name.startswith(flag) and name != flag)
+
+
 def unknown_flags(words):
     """words 里不属于任何命令的旗标，按出现顺序去重返回。"""
     seen = []

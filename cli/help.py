@@ -97,9 +97,10 @@ GLOBAL_FLAGS = [
     ("--content-time <string>", "Maximum time to receive data"),
     ("--ver <string>", "Install a specific version (install only; --ver=1.0 works too)"),
     ("-F, --force", "Install anyway when the running macOS is older than the package declares"),
-    ("MACWAVE_PIP_INDEX", "Env var. pip index for the Python deps; default pypi.org/simple"),
-    ("MACWAVE_CACERT", "Env var. PEM file with extra root certificates for corporate TLS "
-                       "inspection or a private-CA mirror (unset = system trust store)"),
+    ("SUMMERWAVE_PIP_INDEX", "Env var. pip index for the Python deps; default pypi.org/simple "
+                             "(the old MACWAVE_/LINUXWAVE_ spellings are still read)"),
+    ("SUMMERWAVE_CACERT", "Env var. PEM file with extra root certificates for corporate TLS "
+                          "inspection or a private-CA mirror (unset = system trust store)"),
 ]
 
 
@@ -108,7 +109,7 @@ GLOBAL_FLAGS = [
 #
 # 每节 {"id", "title", "rows": [(kind, 写法, 说明)]}，kind 决定上什么色：
 #   command  绿色命令名 + 黄色占位符（"wave link <name>"）
-#   flag     青色旗标 + 黄色占位符（"-s, --silent"、"MACWAVE_PIP_INDEX"）
+#   flag     青色旗标 + 黄色占位符（"-s, --silent"、"SUMMERWAVE_PIP_INDEX"）
 #
 # `id` 是给中文表当锚点用的 —— 中文只提供「标题 + 每条说明」，结构照英文走，
 # 所以两边不可能出现「英文有一节、中文少一节」。scripts/docs_test.sh 逐项比对。
