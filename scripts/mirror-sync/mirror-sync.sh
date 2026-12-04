@@ -246,7 +246,10 @@ mw_say "第 1/8 步 · 取同步工具与当前发布线"
 if (( DRY_RUN )); then
     note "演练模式：跳过工具克隆"
 else
-    if git_update tools Summerwave main; then
+    # 跟哪条分支取工具：默认 1.0（活跃开发线，sync_payloads / build_catalog /
+    # audit_min_os 都在这条线上迭代）。main 是已发布线，只在发版时才动 ——
+    # 拿它当工具来源，服务器就会一直跑几个月前的脚本。
+    if git_update tools Summerwave "${TOOLS_REF:-1.0}"; then
         ok "同步工具" "$SRC/tools"
     else
         no "同步工具" "取不到 Summerwave 仓库，后面都做不了"
