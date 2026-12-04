@@ -348,8 +348,34 @@ python3 scripts/bottle_coverage.py --missing macos-amd64
 | `no payload` | 装到下载那一步 404 | 有记录，但 Bottle 上没有对应产物 |
 
 「只发 Apple Silicon 上游」这类**永久缺口**要写进本文件（见下方清单），否则下一个
-人会当成自己的漏做。当前已知：`batt` / `macmon` / `gitui`（上游只发 arm64）、
-`gstat`（Homebrew ghcr blob，Intel 那份要另取）、`watch`（只有源码）。
+人会当成自己的漏做。当前已知：`batt` / `macmon` / `gitui`（上游只发 arm64）。
+
+`gstat` / `watch` / `python3` / `ruby` / `swipl` 曾经也在这份名单上，现在都能补了 ——
+它们的 macOS 侧来源分别是 Homebrew ghcr（Intel 那份已下架）、procps 源码、
+conda 闭包 + pip graft、conda 闭包、SWI 源码。补法：
+
+```bash
+# conda 闭包（python3 / ruby）：先解析依赖记录并下产物，再用 prepare_bottle 打根包
+python3 scripts/conda_closure.py --name ruby --version 4.0.10 --arch amd64 \
+    --infosource /tmp/ad/index --cache /tmp/ad/cache
+python3 scripts/prepare_bottle.py --kind pkg --name ruby --version 4.0.10 \
+    --arch amd64 --infosource /tmp/ad/index --cache /tmp/ad/cache --out /tmp/ad/out
+
+# python3 还要 graft pip（noarch，两个架构同一份字节）
+python3 scripts/prepare_bottle.py --kind pkg --name python3 --version 3.15.2 \
+    --arch amd64 --infosource /tmp/ad/index --cache /tmp/ad/cache --out /tmp/ad/out \
+    --ca-bundle --prune __pycache__ \
+    --graft https://conda.anaconda.org/conda-forge/noarch/pip-26.2.2-pyh145f28c_2.conda \
+    --graft-sha256 05d34ae3b49973c05c0f2f0f742e202acc6145f733460a0798944b231efd5c1a
+
+# 源码交叉编（swipl / watch / gstat）：build/ports/<名>/build.sh <arch>
+SUMMERWAVE_DEPS_DOMAIN=https://<凭据>@mirror.repohub.top/Summerwave/deps \
+    bash build/ports/swipl/build.sh amd64
+```
+
+交叉编有两处必须显式给，否则产物在 Intel 上是坏的：`-DSWIPL_ARCH=x86_64-darwin`
+（SWI 默认拿构建机的 CPU 拼架构子目录）、以及 `-Wl,-headerpad_max_install_names`
+（改 `@rpath` 要留空间）。
 
 arm64 机器上验 amd64 产物可以走 Rosetta，但必须**按真实布局摆好**：
 
