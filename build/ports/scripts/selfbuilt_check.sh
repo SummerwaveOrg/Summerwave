@@ -116,6 +116,10 @@ else
     done < <(find "$ROOT" -type f ! -type l)
 fi
 
+if [[ ${#MACHOS[@]} -eq 0 && "${MW_ALLOW_NO_MACHO:-0}" == "1" ]]; then
+    echo "🌊 No Mach-O files in $ARTIFACT (script-only tree; allowed by MW_ALLOW_NO_MACHO=1)"
+    exit 0
+fi
 [[ ${#MACHOS[@]} -gt 0 ]] || die "no Mach-O files found in $ARTIFACT"
 
 echo "🌊 Checking ${#MACHOS[@]} Mach-O file(s) from $ARTIFACT"

@@ -558,6 +558,7 @@ age              by FiloSottile
 aria2c           by Tatsuhiro Tsujikawa
 ast-grep         by ast-grep
 atuin            by atuinsh
+autoconf         by Free Software Foundation
 bat              by David Peter
 batt             by charlie0129
 broot            by Denys Seguret (Canop)
