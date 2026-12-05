@@ -135,12 +135,20 @@ else
     echo "    两次: $TWICE"
 fi
 
-# 已经在了就不动：这保证「.zprofile 与 .zshrc 都写了这一行」不会出乱子
-ALREADY=$(sh -c "PATH=\"\$1:\$PATH\"; eval \"\$2\"; printf '%s' \"\$PATH\"" _ "$BASE/bin" "$PROBE")
-if [[ "$ALREADY" == "$BASE/bin:"* ]]; then
-    pass "已存在时保持原样，不重复插入"
+# 两个目录都在时不动：这保证「.zprofile 与 .zshrc 都写了这一行」不会出乱子
+ALREADY=$(sh -c "PATH=\"\$1:\$2:\$PATH\"; eval \"\$3\"; printf '%s' \"\$PATH\"" _ "$BASE/bin" "$BASE/sbin" "$PROBE")
+if [[ "$ALREADY" == "$BASE/bin:$BASE/sbin:"* ]]; then
+    pass "两个目录都在时保持原样，不重复插入"
 else
-    fail "已存在时仍然改写了 PATH：$ALREADY"
+    fail "两个目录都在时仍然改写了 PATH：$ALREADY"
+fi
+
+# 旧 PATH 里已经有 bin、只缺 sbin：必须只补 sbin，不能因为 bin 存在就整段跳过
+PARTIAL=$(sh -c "PATH=\"\$1:/usr/bin:/bin\"; eval \"\$2\"; printf '%s' \"\$PATH\"" _ "$BASE/bin" "$PROBE")
+if [[ "$PARTIAL" == "$BASE/sbin:$BASE/bin:/usr/bin:/bin" ]]; then
+    pass "只缺 sbin 时补上 sbin"
+else
+    fail "只缺 sbin 时没有正确补齐：$PARTIAL"
 fi
 
 echo

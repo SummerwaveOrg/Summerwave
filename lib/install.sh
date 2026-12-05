@@ -2631,8 +2631,15 @@ entry="$lib_dir/wave.py"
 # 每次开终端都要跑（走 Python 那条路实测 160ms，这里 2ms）。
 # 输出必须与 lib/shellenv.py **逐字一致** —— scripts/shellenv_test.sh 会比对两份。
 if [ "$#" -eq 1 ] && [ "$1" = "shellenv" ]; then
-    printf 'case ":$PATH:" in\n  *":%s:"*) ;;\n  *) export PATH="%s:%s${PATH:+:$PATH}" ;;\nesac\n' \
-        "$root_dir/bin" "$root_dir/bin" "$root_dir/sbin"
+    _mw_bin="$root_dir/bin"
+    _mw_sbin="$root_dir/sbin"
+    printf '_mw_add=""\n'
+    printf 'case ":$PATH:" in\n  *":%s:"*) ;;\n  *) _mw_add="%s" ;;\nesac\n' \
+        "$_mw_bin" "$_mw_bin"
+    printf 'case ":$PATH:" in\n  *":%s:"*) ;;\n  *) _mw_add="${_mw_add:+$_mw_add:}%s" ;;\nesac\n' \
+        "$_mw_sbin" "$_mw_sbin"
+    printf 'if [ -n "$_mw_add" ]; then export PATH="$_mw_add${PATH:+:$PATH}"; fi\n'
+    printf 'unset _mw_add\n'
     printf 'case ":${MANPATH:-}:" in\n  *":%s:"*) ;;\n  *) export MANPATH="%s${MANPATH:+:$MANPATH}" ;;\nesac\n' \
         "$root_dir/man" "$root_dir/man"
     exit 0
