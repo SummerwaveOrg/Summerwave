@@ -618,6 +618,16 @@ min_os: "12.0"
 写错值（既不是 `binary` 也不是 `tree`）客户端会直接拒绝安装，`validate_update_records.py`
 也会拦下。
 
+需要 root 的命令（`checkra1n`、`palera1n` 这类）在版本记录里多写一行：
+
+```
+sudo: "true"
+```
+
+它只影响链接位置：主命令与整树包 `bin/` 下的其余命令进 `<根>/sbin/`，不进
+`<根>/bin/`；客户端**不会**自动加 `sudo`。目录分工、`sudo` 的 `secure_path`
+和迁移规则见 [PATH-AND-SBIN.md](./PATH-AND-SBIN.md)。
+
 安装时 `depsmanager.sh` 会在包目录根下写一个空文件 `Shore/{名}/{版本}/.is_a_tree`。
 它是**给装好之后的逻辑看的**，索引里不写它：
 

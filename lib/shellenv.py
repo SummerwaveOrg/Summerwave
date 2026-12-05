@@ -30,8 +30,9 @@ UNSAFE = set('"$`\\\n\r')
 
 
 def render(base_dir: Path) -> str:
-    # 0.1.0 起 links/ 并进了 bin/：PATH 里只需要 bin（链接）与 lib（启动器）。
-    dirs = [base_dir / "bin", base_dir / "lib"]
+    # PATH 里只需要 bin（命令链接，含 bin/wave -> ../lib/wave）和 sbin（root 命令）。
+    # lib/ 不放 PATH：它只放代码与启动器，不是给用户敲的命令目录。
+    dirs = [base_dir / "bin", base_dir / "sbin"]
 
     for path in dirs:
         bad = UNSAFE & set(str(path))
@@ -42,11 +43,11 @@ def render(base_dir: Path) -> str:
             )
 
     joined = ":".join(str(path) for path in dirs)
-    lib_dir = dirs[-1]
+    bin_dir = dirs[0]
     man_dir = base_dir / "man"
 
     # case 守卫让这段代码可以重复 eval：嵌套的 login shell（`zsh -l` 里再 `zsh -l`）
-    # 会再次执行 .zprofile，没有守卫时 PATH 会一层层堆叠同样的三个目录。
+    # 会再次执行 .zprofile，没有守卫时 PATH 会一层层堆叠同样的目录。
     # 已经存在时什么都不做 —— 而不是「换一份新的」，因为那份旧的可能仍有效。
     #
     # MANPATH 跟着一起发：man 页装在 <base_dir>/man/man1，不在系统的搜索路径里。
@@ -54,7 +55,7 @@ def render(base_dir: Path) -> str:
     # 装了等于没装。守卫同样按「这个目录已经在 MANPATH 里」来判断。
     return (
         f'case ":$PATH:" in\n'
-        f'  *":{lib_dir}:"*) ;;\n'
+        f'  *":{bin_dir}:"*) ;;\n'
         f'  *) export PATH="{joined}${{PATH:+:$PATH}}" ;;\n'
         f'esac\n'
         f'case ":${{MANPATH:-}}:" in\n'

@@ -215,9 +215,9 @@ done < "$WORK/python-plan.tsv"
 
 # -------------------- 4a. 内置 curl（离线） --------------------
 #
-# 安装器的 install_sbin_curl 会从 SUMMERWAVE_RUNTIME_DOMAIN 取 curl；不把两份
+# 安装器的 install_libexec_curl 会从 SUMMERWAVE_RUNTIME_DOMAIN 取 curl；不把两份
 # macOS curl 也放进包里的话，离线安装会在最后一步尝试连 GitHub，然后静默地少一个
-# sbin/curl。版本与 sha256 只从 lib/install.sh 读 —— 那是安装器实际使用的来源。
+# libexec/curl。版本与 sha256 只从 lib/install.sh 读 —— 那是安装器实际使用的来源。
 step "Bundling the built-in curl"
 "${MACWAVE_PYTHON:-python3}" - "$REPO_DIR/lib/install.sh" <<'PYPLAN' > "$WORK/curl-plan.tsv" \
     || die "cannot read the curl pins from lib/install.sh"

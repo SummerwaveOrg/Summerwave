@@ -34,6 +34,7 @@ from configpaths import (
     load_base_dir,
     require_safe_token,
     bin_dir,
+    sbin_dir,
     pkg_dir,
     payload_root,
 )
@@ -43,7 +44,9 @@ BASE_DIR = load_base_dir()
 # 0.1.0 起分成两处：PAYLOAD 是解开的包（<根>/Shore/<名>/<版本>），BIN_DIR 只放链接。
 PAYLOAD = payload_root()
 BIN_DIR = bin_dir()
+SBIN_DIR = sbin_dir()
 TREE_MARKER = ".is_a_tree"
+SUDO_MARKER = ".needs_sudo"
 
 
 # -------------------- 版本库 --------------------
@@ -96,6 +99,20 @@ def is_tree_package(name, version):
     return (pkg_dir(name, version) / TREE_MARKER).is_file()
 
 
+def is_sudo_package(name, version):
+    # 需要 root 的包：安装时由 depsmanager.sh 写在包目录根下（.needs_sudo）。
+    # 链接落在 <根>/sbin/，而不是 <根>/bin/。
+    return (pkg_dir(name, version) / SUDO_MARKER).is_file()
+
+
+def link_dirs():
+    return (BIN_DIR, SBIN_DIR)
+
+
+def link_dir_for(name, version):
+    return SBIN_DIR if is_sudo_package(name, version) else BIN_DIR
+
+
 def link_target(name, version, bin_name=None):
     # 链接应当指向哪个相对路径（相对 <根>/bin）。形态由安装目录里的标记决定，
     # 索引里的 install 字段只在安装那一刻用，这里不重新读索引。
@@ -132,15 +149,17 @@ def _link_owner(link_name):
     # 整树包的附属命令（git-upload-pack、fdtget 这种）链接名**不是**包名，
     # 只看名字会把它当成「一个没链接的包」；目标路径里的 ../Shore/{名}/{版本}/
     # 那两段才是权威。
-    link = BIN_DIR / link_name
-    if not link.is_symlink():
-        return None
-
-    target = os.readlink(link)
-    if os.path.basename(target) != link_name:
-        return None
-
-    return _owner_from_target(target)
+    for directory in link_dirs():
+        link = directory / link_name
+        if not link.is_symlink():
+            continue
+        target = os.readlink(link)
+        if os.path.basename(target) != link_name:
+            continue
+        owner = _owner_from_target(target)
+        if owner is not None:
+            return owner
+    return None
 
 
 def _owner_from_target(target):
@@ -171,32 +190,52 @@ def is_dangling(name):
 
 
 def unversioned_links():
-    # bin/ 下所有不带版本号的软链接（带版本号的链接名里一定有 @）
-    if not BIN_DIR.is_dir():
-        return []
-
+    # bin/ 与 sbin/ 下所有不带版本号的软链接（带版本号的链接名里一定有 @）
     names = []
-    for entry in BIN_DIR.iterdir():
-        # 点开头的不是我们建的链接：macOS 打出来的 ._xxx（AppleDouble）会跟着
-        # 整树包一起落进 bin/，而 `unlink --all` 拿去交给 require_safe_token 会被
-        # 判成非法包名，于是整条命令报错退出。
-        if entry.name.startswith("."):
+    for directory in link_dirs():
+        if not directory.is_dir():
             continue
-        if entry.is_symlink() and "@" not in entry.name:
-            names.append(entry.name)
-    return sorted(names)
+        for entry in directory.iterdir():
+            # 点开头的不是我们建的链接：macOS 打出来的 ._xxx（AppleDouble）会跟着
+            # 整树包一起落进 bin/，而 `unlink --all` 拿去交给 require_safe_token 会被
+            # 判成非法包名，于是整条命令报错退出。
+            if entry.name.startswith("."):
+                continue
+            if entry.is_symlink() and "@" not in entry.name:
+                # bin/wave -> ../lib/wave 是客户端入口，不是软件包链接；
+                # 把它当成包名交给 `unlink --all` 会删掉 wave 自己。
+                if _owner_from_target(os.readlink(entry)) is None:
+                    continue
+                names.append(entry.name)
+    return sorted(set(names))
 
 
 # -------------------- 链接操作 --------------------
 
 def create_link(name, version):
-    # 建立或重指 bin/{名称}；已存在（含悬空链接）先删掉再建
+    # 建立或重指 bin/{名称}（sudo 包是 sbin/{名称}）；已存在（含悬空链接）先删掉再建
     name = require_safe_token(name, "package name")
     version = require_safe_token(version, "package version")
-    BIN_DIR.mkdir(parents=True, exist_ok=True)
+    target_dir = link_dir_for(name, version)
+    target_dir.mkdir(parents=True, exist_ok=True)
 
-    link = BIN_DIR / name
-    assert_inside_entry(link, BIN_DIR, "link path")
+    # 改分类（旧版本在 bin、新版本声明 sudo）时，先清掉另一个目录里指向本包的所有链接。
+    # 不能只看主命令：整树包的 fdtget、git-upload-pack 这些附属命令也要跟着搬。
+    for directory in link_dirs():
+        if directory == target_dir or not directory.is_dir():
+            continue
+        for stale in directory.iterdir():
+            if not stale.is_symlink() or "@" in stale.name:
+                continue
+            target = os.readlink(stale)
+            if os.path.basename(target) != stale.name:
+                continue
+            owner = _owner_from_target(target)
+            if owner and owner[0] == name:
+                stale.unlink()
+
+    link = target_dir / name
+    assert_inside_entry(link, target_dir, "link path")
     if link.is_symlink() or link.exists():
         link.unlink()
     # 安装/重装是「我要这个命令」，之前 unlink 的意图作废（不然装完还是没链接）。
@@ -209,8 +248,8 @@ def create_link(name, version):
 
     # 整树包里的其余命令也各链一条，否则 dtc/testdisk 这类装完只剩主命令可用
     for extra in extra_bin_names(name, version):
-        extra_link = BIN_DIR / extra
-        assert_inside_entry(extra_link, BIN_DIR, "link path")
+        extra_link = target_dir / extra
+        assert_inside_entry(extra_link, target_dir, "link path")
         if extra_link.is_symlink() or extra_link.exists():
             extra_link.unlink()
         extra_link.symlink_to(link_target(name, version, extra))
@@ -219,21 +258,21 @@ def create_link(name, version):
 
 
 def linked_bin_names(name):
-    # bin/ 下所有指回 {名称}@{版本} 这个包的命令（含主命令与其余命令）
-    if not BIN_DIR.is_dir():
-        return []
-
+    # bin/ 与 sbin/ 下所有指回 {名称}@{版本} 这个包的命令（含主命令与其余命令）
     names = []
-    for entry in BIN_DIR.iterdir():
-        if not entry.is_symlink() or "@" in entry.name:
+    for directory in link_dirs():
+        if not directory.is_dir():
             continue
-        target = os.readlink(entry)
-        if os.path.basename(target) != entry.name:
-            continue
-        owner = _owner_from_target(target)
-        if owner and owner[0] == name:
-            names.append(entry.name)
-    return sorted(names)
+        for entry in directory.iterdir():
+            if not entry.is_symlink() or "@" in entry.name:
+                continue
+            target = os.readlink(entry)
+            if os.path.basename(target) != entry.name:
+                continue
+            owner = _owner_from_target(target)
+            if owner and owner[0] == name:
+                names.append(entry.name)
+    return sorted(set(names))
 
 
 def remove_package_links(name):
@@ -245,10 +284,12 @@ def remove_package_links(name):
     """
     name = require_safe_token(name, "package name")
     removed = []
-    for link_name in linked_bin_names(name):
-        link = BIN_DIR / link_name
-        assert_inside_entry(link, BIN_DIR, "link path")
-        if link.is_symlink() or link.exists():
+    for directory in link_dirs():
+        for link_name in linked_bin_names(name):
+            link = directory / link_name
+            if not (link.is_symlink() or link.exists()):
+                continue
+            assert_inside_entry(link, directory, "link path")
             link.unlink()
             removed.append(link_name)
     return removed
@@ -265,36 +306,39 @@ def remove_versioned_links(name, version):
     version = require_safe_token(version, "package version")
 
     removed = []
-    if not BIN_DIR.is_dir():
-        return removed
-
-    for entry in BIN_DIR.iterdir():
-        if not entry.is_symlink():
+    for directory in link_dirs():
+        if not directory.is_dir():
             continue
-        # 不带版本号的那一条归 refresh_link 管：还有旧版本时它要降指过去，
-        # 一条不剩时才该消失。在这里删掉会把「卸载 2.0 后降到 1.0」变成「没链接」。
-        if "@" not in entry.name:
-            continue
-        target = os.readlink(entry)
-        # 链接名去掉 @版本 后缀要与目标文件同名，避免把别的包的同名链接删掉。
-        if os.path.basename(target) != entry.name.partition("@")[0]:
-            continue
-        owner = _owner_from_target(target)
-        if owner == (name, version):
-            assert_inside_entry(entry, BIN_DIR, "link path")
-            entry.unlink()
-            removed.append(entry.name)
+        for entry in directory.iterdir():
+            if not entry.is_symlink():
+                continue
+            # 不带版本号的那一条归 refresh_link 管：还有旧版本时它要降指过去，
+            # 一条不剩时才该消失。在这里删掉会把「卸载 2.0 后降到 1.0」变成「没链接」。
+            if "@" not in entry.name:
+                continue
+            target = os.readlink(entry)
+            # 链接名去掉 @版本 后缀要与目标文件同名，避免把别的包的同名链接删掉。
+            if os.path.basename(target) != entry.name.partition("@")[0]:
+                continue
+            owner = _owner_from_target(target)
+            if owner == (name, version):
+                assert_inside_entry(entry, directory, "link path")
+                entry.unlink()
+                removed.append(entry.name)
     return removed
 
 
 def remove_link(name):
     name = require_safe_token(name, "package name")
-    link = BIN_DIR / name
-    assert_inside_entry(link, BIN_DIR, "link path")
-    if link.is_symlink() or link.exists():
+    removed = False
+    for directory in link_dirs():
+        link = directory / name
+        if not (link.is_symlink() or link.exists()):
+            continue
+        assert_inside_entry(link, directory, "link path")
         link.unlink()
-        return True
-    return False
+        removed = True
+    return removed
 
 
 def link_package(name, requested_version=None):
@@ -374,13 +418,14 @@ def relink_missing(packages=None):
         if version not in versions:
             version = get_max_version(versions)
 
+        target_dir = link_dir_for(name, version)
         for bin_name in [name] + extra_bin_names(name, version):
             if "@" in bin_name or bin_name in refused:
                 continue
-            link = BIN_DIR / bin_name
+            link = target_dir / bin_name
             if link.is_symlink() or link.exists():
                 continue
-            assert_inside_entry(link, BIN_DIR, "link path")
+            assert_inside_entry(link, target_dir, "link path")
             link.symlink_to(link_target(name, version, bin_name))
             created.append(bin_name)
     return created

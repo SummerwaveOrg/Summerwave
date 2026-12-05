@@ -7,10 +7,11 @@
 # 请求级策略 requests 表达不了（requests 只会 HTTP/1.1，也不支持按协议白名单
 # 跟随重定向）。需要它们时改走 curl。
 #
-# curl 的位置固定为 <安装根>/sbin/curl，不指向 Shore/：
+# curl 的位置固定为 <安装根>/libexec/curl，不指向 Shore/：
 #   * 它不是普通软件包，`wave uninstall` 不会把网络能力一起卸掉；
 #   * 和用户自己的 curl 隔离，PATH 上的 curl 被换掉也不影响 wave；
-#   * macOS 是 /opt/macwave/sbin/curl，Linux 是 /home/linuxwave/.linuxwave/sbin/curl ——
+#   * sbin/ 留给「需要 sudo 的用户命令」，内部工具不该占那个命名；
+#   * macOS 是 /opt/macwave/libexec/curl，Linux 是 /home/linuxwave/.linuxwave/libexec/curl ——
 #     所以这里只用 load_base_dir() 拼绝对路径，不写死任何一个。
 #
 # 找不到自带 curl 时才退回 PATH 上的 curl。新旗标（HTTP 版本 / 协议 / TLS）
@@ -30,7 +31,13 @@ def bundled_path(base_dir=None):
     if base_dir is None:
         from configpaths import load_base_dir
         base_dir = load_base_dir()
-    return Path(base_dir) / "sbin" / "curl"
+    path = Path(base_dir) / "libexec" / "curl"
+    if path.is_file():
+        return path
+    # 0.3.x 及更早把 curl 放在 sbin/；升级后的第一次 selfupdate 可能还没把
+    # 旧文件搬走，读旧位置兜底一次。安装器会在下一轮删掉旧文件。
+    legacy = Path(base_dir) / "sbin" / "curl"
+    return legacy if legacy.is_file() else path
 
 
 def path(base_dir=None):

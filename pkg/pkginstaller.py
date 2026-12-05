@@ -1543,6 +1543,19 @@ def _install_single_locked(input_string):
                   'please report it to the administrator'],
                 code=errorcode.DATA)
 
+    # 5.1.2 是否需要 root：sudo: "true" 时链接进 <根>/sbin/，而不是 bin/。
+    # 这是**作者声明**，不从二进制里猜 —— 一个程序是否需要 root 只有上游知道。
+    sudo_value = (get_field(version_fields, "sudo") or "").strip().lower()
+    if sudo_value not in ("", "true", "false", "1", "0"):
+        steplog.fail(
+            f"the version record for {ParsePkgName}@{ParsePkgVersion} has an unknown sudo field",
+            request=pkg_version_url,
+            extra=f"got {sudo_value!r}",
+            hint=['expected "true" or "false" (or omitted); this is an index data defect, '
+                  'please report it to the administrator'],
+                code=errorcode.DATA)
+    needs_sudo = sudo_value in ("true", "1")
+
     # 5.2 实验性：版本记录可以声明 min_os，低于它时警告并问一句（4.3 转正）。
     # 放在下载之前：答复是「不装」时不该先花带宽。
     if not confirm_min_os(resp.text, ParsePkgName, ParsePkgVersion, config["force"]):
@@ -1602,6 +1615,7 @@ def _install_single_locked(input_string):
         "",
         original_filename,
         install_mode,
+        "1" if needs_sudo else "0",
     ])
     deps_string = "\n".join(dep_refs)
 
@@ -1664,6 +1678,7 @@ def _install_single_locked(input_string):
         name=bin_name, version=ParsePkgVersion, arch=ARCH,
         requested=True, linked=linked,
         tree=(install_mode == "tree"),
+        sudo=needs_sudo,
         deps=dep_refs,
         commands=(receipt.tree_commands(target_dir) if install_mode == "tree" else [bin_name]),
         link_note=None if linked else "not linked (--no-link or link failure)",

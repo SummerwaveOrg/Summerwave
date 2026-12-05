@@ -2,7 +2,7 @@
 
 # network_flags_test.sh
 # --http-version / --proto / --proto-redir / --proto-default / --tls-version /
-# --tls-max 的解析、curl 参数映射，以及 <base>/sbin/curl 的绝对路径调用。
+# --tls-max 的解析、curl 参数映射，以及 <base>/libexec/curl 的绝对路径调用。
 #
 # 全程离线：curl 用一个会记录参数并写固定内容的假脚本代替，不碰网络。
 
@@ -27,8 +27,8 @@ WORK=$(mktemp -d "${TMPDIR:-/tmp}/network-flags.XXXXXX")
 WORK=$(cd "$WORK" && pwd -P)
 trap 'rm -rf "$WORK"' EXIT
 BASE="$WORK/opt/macwave"
-mkdir -p "$BASE/sbin" "$BASE/downloads/tmp"
-cat > "$BASE/sbin/curl" <<'FAKE'
+mkdir -p "$BASE/libexec" "$BASE/downloads/tmp"
+cat > "$BASE/libexec/curl" <<'FAKE'
 #!/bin/sh
 printf '%s\n' "$@" > "$CURL_ARGS_LOG"
 out=""
@@ -43,7 +43,7 @@ case " $* " in
 esac
 exit 0
 FAKE
-chmod 755 "$BASE/sbin/curl"
+chmod 755 "$BASE/libexec/curl"
 
 cat > "$WORK/test.py" <<'PY'
 import os, sys
@@ -86,7 +86,7 @@ cfg = {
     "tls_version": "1.2",
     "tls_max": "1.3",
 }
-exe = os.path.join(os.environ["BASE"], "sbin", "curl")
+exe = os.path.join(os.environ["BASE"], "libexec", "curl")
 args = curl.base_args(cfg, exe)
 for expected in ("--http2", "--proto", "=https", "--proto-redir", "--proto-default",
                  "https", "--tlsv1.2", "--tls-max", "1.3", "--limit-rate", "1024",
@@ -115,11 +115,11 @@ else
     fail "解析或参数映射失败"
 fi
 
-echo "========== 下载走 <base>/sbin/curl =========="
+echo "========== 下载走 <base>/libexec/curl =========="
 # 重新放回假 curl；它会记录收到的参数并写 8 字节。
-cp "$BASE/sbin/curl" "$BASE/sbin/curl.bak" 2>/dev/null || true
-if [ ! -x "$BASE/sbin/curl" ]; then
-    cp "$BASE/sbin/curl.bak" "$BASE/sbin/curl" 2>/dev/null || true
+cp "$BASE/libexec/curl" "$BASE/libexec/curl.bak" 2>/dev/null || true
+if [ ! -x "$BASE/libexec/curl" ]; then
+    cp "$BASE/libexec/curl.bak" "$BASE/libexec/curl" 2>/dev/null || true
 fi
 cat > "$WORK/download.py" <<'PY'
 import os, sys
@@ -135,8 +135,8 @@ pkginstaller.download_file("https://example.invalid/x", out, cfg, "wave install 
 print(out.read_text())
 PY
 # 假 curl 在 test.py 里被删掉过；重建一个（内容相同）
-mkdir -p "$BASE/sbin"
-cat > "$BASE/sbin/curl" <<'FAKE'
+mkdir -p "$BASE/libexec"
+cat > "$BASE/libexec/curl" <<'FAKE'
 #!/bin/sh
 printf '%s\n' "$@" > "$CURL_ARGS_LOG"
 out=""; prev=""
@@ -150,13 +150,13 @@ case " $* " in
 esac
 exit 0
 FAKE
-chmod 755 "$BASE/sbin/curl"
+chmod 755 "$BASE/libexec/curl"
 OUT="$WORK/out.bin" CURL_ARGS_LOG="$WORK/args.log" SUMMERWAVE_TEST="$WORK" REPO="$REPO_DIR" \
     "$PYTHON" "$WORK/download.py" >/dev/null 2>&1
 if [ -f "$WORK/out.bin" ] && [ "$(cat "$WORK/out.bin")" = "abcdefgh" ]; then
     pass "下载写入的是假 curl 的输出"
 else
-    fail "下载没有走 sbin/curl"
+    fail "下载没有走 libexec/curl"
 fi
 if grep -q -- "--http2" "$WORK/args.log" 2>/dev/null; then
     pass "curl 收到了 --http2"

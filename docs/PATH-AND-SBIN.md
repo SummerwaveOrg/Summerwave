@@ -1,0 +1,72 @@
+# PATH、`bin/`、`sbin/`、`libexec/`
+
+## 目录分工
+
+| 目录 | 放什么 | 在 PATH 里？ |
+| --- | --- | --- |
+| `bin/` | 普通命令的裸名软链接；`bin/wave` 是 `lib/wave` 的软链接 | 是 |
+| `sbin/` | 需要 root 的命令（`checkra1n`、`palera1n`…） | 是（但不会自动提权） |
+| `libexec/` | 客户端自己用的内部程序，目前只有 `curl` | 否 |
+| `lib/` | `wave` 启动器与 Python 代码 | 否 |
+
+`wave shellenv` 只输出：
+
+```
+export PATH="<base>/bin:<base>/sbin:$PATH"
+```
+
+`<base>/lib` **不再进 PATH**。`wave` 从 `bin/wave` 进入 PATH，而
+`bin/wave -> ../lib/wave`；启动器会解析自己的真实路径，所以仍然能找到
+`lib/wave.py` 和 `lib/` 下的组件。
+
+## 包怎么决定进 `bin/` 还是 `sbin/`
+
+不是看文件权限，也不是看二进制里有没有 setuid，而是看 **SeaLane 版本记录里的
+作者声明**：
+
+```
+sudo: "true"
+```
+
+- 缺省 / `false`：链接进 `bin/`。
+- `true`：主命令和整树包 `bin/` 下的其余命令都进 `sbin/`。
+- 安装时 `depsmanager.sh` 在包目录根下写 `.needs_sudo`，`linker.py` 和
+  `shellenv.py` 之外的链接逻辑都据此判断。
+- 写错值（不是 `true` / `false` / 省略）客户端会拒绝安装；这是索引数据缺陷。
+
+这个字段由包作者声明，因为「是否需要 root」只有上游知道。客户端不会去猜：
+一个程序可以打开 `/dev` 设备、也可以只是拒绝非 root，静态扫描判断不了。
+
+## `sbin/` 不等于自动 sudo
+
+`sbin/` 是**命名约定**，不是安全边界。Homebrew 和 MacPorts 也这么用：
+
+- Homebrew 的 `brew shellenv` 会把 `$(brew --prefix)/bin` 和
+  `$(brew --prefix)/sbin` 一起加进 PATH；`nginx`、`dnsmasq` 这类守护进程/管理命令
+  在 `sbin/`，但 Homebrew 不会替你加 `sudo`。
+- MacPorts 的 `/opt/local/sbin` 同理，`path_helper`/用户 PATH 会包含它；
+  `port` 也不自动提权。
+- 真正需要 root 的程序自己会检查 `geteuid()`；`sbin/` 只是告诉用户「这是管理命令」，
+  并让 `sudo /opt/macwave/sbin/<名>` 成为自然写法。
+
+所以「必须 sudo」要拆成两层：
+
+1. **安装层**：`sudo: "true"` 把链接放进 `sbin/`，不再放进普通命令的 `bin/`。
+2. **运行层**：程序自己拒绝非 root；我们不替用户自动 `sudo`，也不改 sudoers。
+
+`sudo` 有自己的 `secure_path`，通常不含 `/opt/macwave/sbin`，所以正确写法是：
+
+```bash
+sudo /opt/macwave/sbin/checkra1n -c
+```
+
+而不是 `sudo checkra1n`。普通用户直接跑 `/opt/macwave/sbin/checkra1n` 会由程序
+自己报权限错误；如果它没检查，那就是上游的缺陷，客户端不冒充安全边界。
+
+## 迁移
+
+- 旧版把自带 `curl` 放在 `<base>/sbin/curl`。新安装器会搬到
+  `<base>/libexec/curl`，然后删掉旧文件。
+- 旧版 `checkra1n` 链接在 `<base>/bin/`。新版本带 `sudo: "true"` 重装后，
+  `linker` 会摘掉 `bin/` 里指向同一个包的旧链接，改建到 `sbin/`。
+- `bin/wave` 由安装器创建；`lib/` 从 PATH 移除后，`wave` 仍然可用。

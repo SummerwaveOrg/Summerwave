@@ -21,7 +21,7 @@
 import os
 import sys
 
-from configpaths import bin_dir, load_base_dir, payload_root
+from configpaths import bin_dir, sbin_dir, load_base_dir, payload_root
 from receipt import read_note
 import silent
 
@@ -34,6 +34,7 @@ BASE_DIR = load_base_dir()
 # 0.1.0 起：PAYLOAD 是解开的包（<根>/Shore/<名>/<版本>），BIN_DIR 只放链接。
 PAYLOAD = payload_root()
 BIN_DIR = bin_dir()
+SBIN_DIR = sbin_dir()
 DOWNLOAD_TMP = BASE_DIR / "downloads" / "tmp"
 COMPONENTS = ("cli", "config", "lib", "net", "pkg", "surfboard")
 TREE_MARKER = ".is_a_tree"
@@ -159,7 +160,7 @@ def check_installed():
 
 
 def check_links():
-    """bin/ 里的悬空链接，以及该有却没有的不带版本号链接。"""
+    """bin/ 与 sbin/ 里的悬空链接，以及该有却没有的不带版本号链接。"""
     findings = []
     if not BIN_DIR.is_dir():
         if _installed_dirs():
@@ -168,17 +169,20 @@ def check_links():
         return findings
 
     linked = {}
-    for entry in sorted(os.listdir(str(BIN_DIR))):
-        path = BIN_DIR / entry
-        if not path.is_symlink():
+    for directory, label in ((BIN_DIR, "bin"), (SBIN_DIR, "sbin")):
+        if not directory.is_dir():
             continue
-        if not os.path.exists(str(path)):
-            findings.append(Finding("links", f"bin/{entry} points at something that is gone",
-                                    f"wave link {entry.partition('@')[0]}"))
-            continue
-        if "@" in entry:
-            continue
-        linked[entry] = os.readlink(str(path))
+        for entry in sorted(os.listdir(str(directory))):
+            path = directory / entry
+            if not path.is_symlink():
+                continue
+            if not os.path.exists(str(path)):
+                findings.append(Finding("links", f"{label}/{entry} points at something that is gone",
+                                        f"wave link {entry.partition('@')[0]}"))
+                continue
+            if "@" in entry:
+                continue
+            linked[entry] = os.readlink(str(path))
 
     by_name = {}
     for name, version in _installed_dirs():

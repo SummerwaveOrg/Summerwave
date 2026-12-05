@@ -53,7 +53,7 @@ HOME_DIR="$WORK/home"
 # 安装根按平台写死，MACWAVE_TEST 把它映射进测试根：问客户端要，不自己拼。
 export MACWAVE_TEST="$TEST_ROOT"
 BASE="$(sandbox_base_dir "$TEST_ROOT")"
-mkdir -p "$HOME_DIR" "$BASE/var"
+mkdir -p "$HOME_DIR" "$BASE/var" "$BASE/bin" "$BASE/sbin"
 copy_components "$BASE/"
 printf "MACWAVE_VERSION='4.3.0'\n" > "$BASE/var/config.sh"
 
@@ -72,6 +72,7 @@ fi
 
 sed 's|#__MACWAVE_PYTHON__|MACWAVE_PYTHON=""|' "$WORK/launcher.tpl" > "$BASE/lib/wave"
 chmod 755 "$BASE/lib/wave"
+ln -sfn ../lib/wave "$BASE/bin/wave"
 
 echo "========== 1. 启动器与 Python 逐字一致 =========="
 
@@ -106,10 +107,10 @@ else
     pass "没有 🌊 之类的装饰"
 fi
 
-if [[ "$FROM_LAUNCHER" == *"$BASE/bin"* && "$FROM_LAUNCHER" == *"$BASE/lib"* ]]; then
-    pass "两个目录都在（bin / lib）"
+if [[ "$FROM_LAUNCHER" == *"$BASE/bin"* && "$FROM_LAUNCHER" == *"$BASE/sbin"* && "$FROM_LAUNCHER" != *"$BASE/lib"* ]]; then
+    pass "PATH 只含 bin / sbin，不含 lib"
 else
-    fail "缺少目录：$FROM_LAUNCHER"
+    fail "PATH 目录不对：$FROM_LAUNCHER"
 fi
 
 echo
@@ -118,8 +119,8 @@ echo "========== 3. eval 之后 wave 能用，且可重复 eval =========="
 # 用一个干净的 sh，把 lib 从 PATH 里拿掉，只靠 eval 加回来
 PROBE=$(PATH=/usr/bin:/bin "$BASE/lib/wave" shellenv)
 RESOLVED=$(PATH=/usr/bin:/bin sh -c "eval \"\$1\"; command -v wave || true" _ "$PROBE")
-if [[ "$RESOLVED" == "$BASE/lib/wave" ]]; then
-    pass "eval 之后 command -v wave 指向启动器"
+if [[ "$RESOLVED" == "$BASE/bin/wave" ]]; then
+    pass "eval 之后 command -v wave 指向 bin/wave"
 else
     fail "eval 之后找不到 wave（得到：${RESOLVED:-空}）"
 fi
@@ -135,8 +136,8 @@ else
 fi
 
 # 已经在了就不动：这保证「.zprofile 与 .zshrc 都写了这一行」不会出乱子
-ALREADY=$(sh -c "PATH=\"\$1:\$PATH\"; eval \"\$2\"; printf '%s' \"\$PATH\"" _ "$BASE/lib" "$PROBE")
-if [[ "$ALREADY" == "$BASE/lib:"* ]]; then
+ALREADY=$(sh -c "PATH=\"\$1:\$PATH\"; eval \"\$2\"; printf '%s' \"\$PATH\"" _ "$BASE/bin" "$PROBE")
+if [[ "$ALREADY" == "$BASE/bin:"* ]]; then
     pass "已存在时保持原样，不重复插入"
 else
     fail "已存在时仍然改写了 PATH：$ALREADY"

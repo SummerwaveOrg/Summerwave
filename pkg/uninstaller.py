@@ -25,6 +25,7 @@ from configpaths import (
     require_safe_token,
     to_tilde,
     bin_dir,
+    sbin_dir,
     payload_root,
     pkg_dir,
 )
@@ -41,6 +42,7 @@ BASE_DIR = load_base_dir()
 # 0.1.0 起：PAYLOAD 是解开的包（<根>/Shore/<名>/<版本>），BIN_DIR 只放链接。
 PAYLOAD = payload_root()
 BIN_DIR = bin_dir()
+SBIN_DIR = sbin_dir()
 
 
 # -------------------- 依赖库检查 --------------------
@@ -116,20 +118,20 @@ def has_depender_tag(dep_path):
 def remove_dep_links(dep_path):
     # 依赖包保留了整棵目录，bin/ 下可能有多个可执行文件，
     # 因此按软链接指向反查，清掉所有指向该依赖目录的链接。
-    if not BIN_DIR.is_dir():
-        return
-
     resolved_dep = dep_path.resolve()
 
-    for link in BIN_DIR.iterdir():
-        if not link.is_symlink():
+    for directory in (BIN_DIR, SBIN_DIR):
+        if not directory.is_dir():
             continue
-        try:
-            target = (link.parent / os.readlink(link)).resolve()
-        except OSError:
-            continue
-        if target == resolved_dep or resolved_dep in target.parents:
-            link.unlink()
+        for link in directory.iterdir():
+            if not link.is_symlink():
+                continue
+            try:
+                target = (link.parent / os.readlink(link)).resolve()
+            except OSError:
+                continue
+            if target == resolved_dep or resolved_dep in target.parents:
+                link.unlink()
 
 
 def remove_dependency(artifact_dir, depender_name, depender_version, visited=None):
@@ -175,15 +177,17 @@ def remove_one(pkg_name, version):
 
     target = pkg_dir(pkg_name, version)
     backup = PAYLOAD / pkg_name / f"{version}.bak"
-    link = BIN_DIR / f"{pkg_name}@{version}"
-    backup_link = BIN_DIR / f"{pkg_name}@{version}.bak"
+    versioned_links = [(directory / f"{pkg_name}@{version}", directory)
+                       for directory in (BIN_DIR, SBIN_DIR)]
+    versioned_links += [(directory / f"{pkg_name}@{version}.bak", directory)
+                        for directory in (BIN_DIR, SBIN_DIR)]
 
     # 要递归删除的路径必须先确认落在安装目录里
     for path, root in ((target, PAYLOAD), (backup, PAYLOAD)):
         assert_inside(path, root, "uninstall path")
 
     # 软链接只删链接本身，不能跟到 bin/ 里的目标去
-    for path, root in ((link, BIN_DIR), (backup_link, BIN_DIR)):
+    for path, root in versioned_links:
         assert_inside_entry(path, root, "uninstall path")
 
     silent.say(f"🌊 Deleting {to_tilde(target)}...")
@@ -201,7 +205,7 @@ def remove_one(pkg_name, version):
         backup.unlink()
 
     # 软链接可能是悬空的，用 is_symlink 判断
-    for link_path in (link, backup_link):
+    for link_path, _root in versioned_links:
         if link_path.is_symlink() or link_path.exists():
             link_path.unlink()
 

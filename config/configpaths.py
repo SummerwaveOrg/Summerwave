@@ -133,6 +133,8 @@ STATE_FILE_NAME = "config.sh"
 # 0.1.0 把它们分开了：PAYLOAD_ROOT 是包树，BIN_DIR 只放链接。）
 PAYLOAD_ROOT_NAME = "Shore"
 BIN_DIR_NAME = "bin"
+SBIN_DIR_NAME = "sbin"
+LIBEXEC_DIR_NAME = "libexec"
 RECEIPT_NAME = "Note"
 
 
@@ -142,8 +144,18 @@ def payload_root(base_dir=None):
 
 
 def bin_dir(base_dir=None):
-    # PATH 里唯一要加的目录；0.1.0 起这里只有无版本号的软链接。
+    # 普通命令的链接目录；PATH 里唯一要加的目录。
     return (base_dir or load_base_dir()) / BIN_DIR_NAME
+
+
+def sbin_dir(base_dir=None):
+    # 需要 root 的命令：不放进 PATH，调用时写 /opt/macwave/sbin/<名>（配 sudo）。
+    return (base_dir or load_base_dir()) / SBIN_DIR_NAME
+
+
+def libexec_dir(base_dir=None):
+    # 客户端自己用的内部可执行文件（目前是自带 curl），不是给用户敲的命令。
+    return (base_dir or load_base_dir()) / LIBEXEC_DIR_NAME
 
 
 def pkg_dir(name, version, base_dir=None):

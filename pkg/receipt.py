@@ -98,7 +98,7 @@ def read_note(target_dir):
 
 
 def write_note(target_dir, name, version, arch,
-               requested, linked, tree,
+               requested, linked, tree, sudo=False,
                deps=(), commands=(), link_note=None, bottle=None):
 
     # 写一份收据。任何异常都只警告、不让安装失败 —— 收据是「方便以后查」，
@@ -113,6 +113,7 @@ def write_note(target_dir, name, version, arch,
         "linked": bool(linked),
         "link_note": link_note,
         "tree": bool(tree),
+        "sudo": bool(sudo),
         "deps": [str(value) for value in deps if str(value).strip()],
         "commands": [str(value) for value in commands if str(value).strip()],
         "bottle": bottle or {},

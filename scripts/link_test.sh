@@ -35,6 +35,7 @@ sandbox_install_tree "$SANDBOX_ROOT"
 BASE_DIR="$SANDBOX_BASE"
 PAYLOAD_DIR="$BASE_DIR/Shore"
 BIN_DIR="$BASE_DIR/bin"
+SBIN_DIR="$BASE_DIR/sbin"
 
 PKG="test_bin_no_ext"
 VER="1.0"
@@ -96,10 +97,21 @@ install_fake_tree() {
     ln -sfn "../Shore/$PKG/$version/bin/$PKG-extra" "$BIN_DIR/$PKG-extra@$version"
 }
 
+install_fake_sudo() {
+    local version="$1"
+    mkdir -p "$PAYLOAD_DIR/$PKG/$version/bin" "$SBIN_DIR"
+    printf '#!/bin/sh\necho "Sudo Tool!"\n' > "$PAYLOAD_DIR/$PKG/$version/bin/$PKG"
+    chmod +x "$PAYLOAD_DIR/$PKG/$version/bin/$PKG"
+    : > "$PAYLOAD_DIR/$PKG/$version/.is_a_tree"
+    : > "$PAYLOAD_DIR/$PKG/$version/.needs_sudo"
+    ln -sfn "../Shore/$PKG/$version/bin/$PKG" "$SBIN_DIR/$PKG@$version"
+}
+
 cleanup() {
     rm -rf "${PAYLOAD_DIR:?}/${PKG:?}/${VER:?}" "$BIN_DIR/$PKG@2.0"
     rm -f "$BIN_DIR/$PKG@$VER" "$BIN_DIR/$PKG@2.0" "$UNV" "$BIN_DIR/$PKG-extra" \
-        "$BIN_DIR/$PKG-extra@$VER" "$BIN_DIR/$PKG-extra@2.0"
+        "$BIN_DIR/$PKG-extra@$VER" "$BIN_DIR/$PKG-extra@2.0" \
+        "$SBIN_DIR/$PKG" "$SBIN_DIR/$PKG@4.0" "$SBIN_DIR/$PKG@$VER"
     # 整个沙箱一起删：这个测试现在跑在自己的安装树里，不再碰真实安装。
     rm -rf "$SANDBOX_ROOT"
 }
@@ -135,6 +147,11 @@ VERSIONED_BEFORE=$(ls "$BIN_DIR" | grep -c '@' || true)
 python3 "$WAVE_BIN" unlink -a >/dev/null
 check "unlink -a 清空无版本号链接" "$(unversioned_count)" "0"
 check "unlink -a 不动带版本号的链接" "$(ls "$BIN_DIR" | grep -c '@' || true)" "$VERSIONED_BEFORE"
+# bin/wave 是客户端入口（-> ../lib/wave），不是软件包链接；unlink -a 不能删它。
+ln -sfn ../lib/wave "$BIN_DIR/wave"
+python3 "$WAVE_BIN" unlink -a >/dev/null
+check "unlink -a 不删 bin/wave" "$(link_state "$BIN_DIR/wave")" "yes"
+rm -f "$BIN_DIR/wave"
 python3 "$WAVE_BIN" link -a >/dev/null
 check "link -a 后仍指向 $PKG => $VER" "$(python3 "$WAVE_BIN" linkquery "$PKG")" "🌊 $PKG => $VER"
 check "link -a 不动带版本号的链接" "$(ls "$BIN_DIR" | grep -c '@' || true)" "$VERSIONED_BEFORE"
@@ -316,6 +333,20 @@ check "10.7 没有可补的时候直说" \
 
 rm -f "$BIN_DIR/$PKG-new"
 rm -rf "${PAYLOAD_DIR:?}/${PKG:?}/3.0"
+
+echo ""
+echo "========== 11. sudo 包链接进 sbin/ =========="
+install_fake_sudo "4.0"
+python3 "$WAVE_BIN" link "$PKG@4.0" </dev/null >/dev/null
+check "11.1 sudo 包的主链接在 sbin/" "$(link_state "$SBIN_DIR/$PKG")" "yes"
+check "11.2 sudo 包不再出现在 bin/" "$(link_state "$BIN_DIR/$PKG")" "no"
+check "11.3 linkquery 仍能看到版本" "$(python3 "$WAVE_BIN" linkquery "$PKG")" "🌊 $PKG => 4.0"
+python3 "$WAVE_BIN" unlink "$PKG" </dev/null >/dev/null
+check "11.4 unlink 摘掉的是 sbin/ 的链接" "$(link_state "$SBIN_DIR/$PKG")" "no"
+python3 "$WAVE_BIN" link "$PKG" </dev/null >/dev/null
+check "11.5 link 重新建到 sbin/" "$(link_state "$SBIN_DIR/$PKG")" "yes"
+rm -rf "${PAYLOAD_DIR:?}/${PKG:?}/4.0"
+rm -f "$SBIN_DIR/$PKG" "$SBIN_DIR/$PKG@4.0"
 
 echo ""
 echo "=========================================="

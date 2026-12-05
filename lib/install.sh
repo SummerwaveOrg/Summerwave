@@ -2081,9 +2081,11 @@ INFO_DIR="$BASE_DIR/info"
 KEYS_DIR="$BASE_DIR/Keys"
 DEPS_DIR="$SHORE_DIR"
 DOWNLOAD_DIR="$BASE_DIR/downloads/tmp"
-# 自带 curl：网络能力的一部分，不是软件包。绝对路径 <base>/sbin/curl，
+# 自带 curl：网络能力的一部分，不是软件包。绝对路径 <base>/libexec/curl，
 # 不链接 Shore/ —— 卸载任何包都不该把下载能力一起卸掉。
+# sbin/ 从 0.3.3 起留给「需要 sudo 的用户命令」；内部工具放 libexec/。
 SBIN_DIR="$BASE_DIR/sbin"
+LIBEXEC_DIR="$BASE_DIR/libexec"
 
 # 状态：一棵树一份，就在树里。<base>/var/config.sh 记版本号与构建号，
 # 没有 config.json、没有外部配置目录（见 config/configpaths.py）。
@@ -2134,15 +2136,16 @@ mw_plan "🌊 Dry run: would create the installation tree under $DISPLAY_DIR (--
     "🌊 试运行：将在 ${DISPLAY_DIR} 下建出安装树（--verbose 会列出每个目录）。"
 run_cmd mkdir -p "$INSTALL_DIR" "$SHORE_DIR" "$REPO_DIR" "$SURFBOARD_DIR" "$LIB_DIR" \
     "$NET_DIR" "$CLI_DIR" "$CONFIG_CODE_DIR" "$MAN_DIR/man1" "$INFO_DIR" "$KEYS_DIR" \
-    "$DOWNLOAD_DIR" "$STATE_DIR" "$SBIN_DIR"
+    "$DOWNLOAD_DIR" "$STATE_DIR" "$SBIN_DIR" "$LIBEXEC_DIR"
 
 # 自带 curl 的来源，按优先级：
-#   1. 发布树里的 sbin/curl（构建流水线放置）；
-#   2. 已经装好的 <base>/sbin/curl（升级时保留）；
-#   3. 从 Runtime 下载 curl@<version>.<platform>（按平台校验 sha256）。
+#   1. 发布树里的 libexec/curl（构建流水线放置）；
+#   2. 已经装好的 <base>/libexec/curl（升级时保留）；
+#   3. 0.3.x 的旧位置 <base>/sbin/curl（升级时搬过来，然后删掉旧文件）；
+#   4. 从 Runtime 下载 curl@<version>.<platform>（按平台校验 sha256）。
 # 复制失败不阻断安装：普通下载仍走 requests，只有显式 --http-version/--proto/
 # --tls-* 时才需要它，那时缺了会给出明确错误。
-install_sbin_curl() {
+install_libexec_curl() {
     local source="" tag="$MW_OS_TAG-$MW_ARCH_TAG" sha="" url tmp
     case "$tag" in
         macos-arm64) sha="3680e78c807e4ad5d24b22b315cfa4ad2f1abb5a50d7cb65654299b93fb8c728" ;;
@@ -2151,22 +2154,28 @@ install_sbin_curl() {
         linux-arm64) sha="1957db60d935cdf7ad1755a8c72df11dfaf7c68f89e6f76a11b48faa4c8aa01f" ;;
     esac
 
-    if [[ -n "${CORE_TREE:-}" && -x "$CORE_TREE/sbin/curl" ]]; then
-        source="$CORE_TREE/sbin/curl"
+    if [[ -n "${CORE_TREE:-}" && -x "$CORE_TREE/libexec/curl" ]]; then
+        source="$CORE_TREE/libexec/curl"
+    elif [[ -x "$LIBEXEC_DIR/curl" ]]; then
+        mw_detail "🌊   Bundled curl kept: $LIBEXEC_DIR/curl" \
+                  "🌊   保留自带 curl：$LIBEXEC_DIR/curl"
+        run_cmd rm -f "$SBIN_DIR/curl" || true
+        return 0
     elif [[ -x "$SBIN_DIR/curl" ]]; then
-        mw_detail "🌊   Bundled curl kept: $SBIN_DIR/curl" \
-                  "🌊   保留自带 curl：$SBIN_DIR/curl"
+        mw_detail "🌊   Moving bundled curl: $SBIN_DIR/curl -> $LIBEXEC_DIR/curl" \
+                  "🌊   迁移自带 curl：$SBIN_DIR/curl -> $LIBEXEC_DIR/curl"
+        run_cmd mv "$SBIN_DIR/curl" "$LIBEXEC_DIR/curl" || return 0
         return 0
     elif [[ -n "$sha" ]]; then
         url="$RUNTIME_URL/curl-$CURL_VERSION/curl@$CURL_VERSION.$tag"
         tmp="$(mw_mktemp summerwave-curl)"
-        mw_plan "🌊   Bundled curl: $SBIN_DIR/curl" "🌊   自带 curl：$SBIN_DIR/curl"
+        mw_plan "🌊   Bundled curl: $LIBEXEC_DIR/curl" "🌊   自带 curl：$LIBEXEC_DIR/curl"
         if ! mw_dry_run; then
             if mw_download "$url" "$tmp" 120; then
                 if [[ "$(mw_sha256 "$tmp")" == "$sha" ]]; then
-                    run_cmd cp "$tmp" "$SBIN_DIR/curl.new" || { rm -f "$tmp"; return 0; }
-                    run_cmd chmod 755 "$SBIN_DIR/curl.new" || { rm -f "$tmp"; return 0; }
-                    run_cmd mv "$SBIN_DIR/curl.new" "$SBIN_DIR/curl" || { rm -f "$tmp"; return 0; }
+                    run_cmd cp "$tmp" "$LIBEXEC_DIR/curl.new" || { rm -f "$tmp"; return 0; }
+                    run_cmd chmod 755 "$LIBEXEC_DIR/curl.new" || { rm -f "$tmp"; return 0; }
+                    run_cmd mv "$LIBEXEC_DIR/curl.new" "$LIBEXEC_DIR/curl" || { rm -f "$tmp"; return 0; }
                 else
                     mw_note "🌊 Bundled curl failed its sha256 check; keeping the system one"
                 fi
@@ -2182,13 +2191,15 @@ install_sbin_curl() {
         return 0
     fi
 
-    mw_plan "🌊   Bundled curl: $SBIN_DIR/curl" "🌊   自带 curl：$SBIN_DIR/curl"
+    mw_plan "🌊   Bundled curl: $LIBEXEC_DIR/curl" "🌊   自带 curl：$LIBEXEC_DIR/curl"
     if mw_dry_run; then
         return 0
     fi
-    run_cmd cp "$source" "$SBIN_DIR/curl.new" || return 0
-    run_cmd chmod 755 "$SBIN_DIR/curl.new" || return 0
-    run_cmd mv "$SBIN_DIR/curl.new" "$SBIN_DIR/curl" || return 0
+    run_cmd cp "$source" "$LIBEXEC_DIR/curl.new" || return 0
+    run_cmd chmod 755 "$LIBEXEC_DIR/curl.new" || return 0
+    run_cmd mv "$LIBEXEC_DIR/curl.new" "$LIBEXEC_DIR/curl" || return 0
+    # 旧位置的文件不再需要；sbin 现在只放 sudo 命令。
+    run_cmd rm -f "$SBIN_DIR/curl" || true
 }
 
 # 状态文件（<base>/var/config.sh）不在这里写：它是「装好了」的凭据，必须等
@@ -2208,7 +2219,7 @@ if ! mw_dry_run; then
 fi
 
 # 自带 curl 不属于 sync_tree 的清单（那是 Python/资源目录），单独落地。
-mw_try install_sbin_curl
+mw_try install_libexec_curl
 
 # ==========================================
 # 写入版本凭据（必须在文件全部到位之后）
@@ -2595,7 +2606,7 @@ entry="$lib_dir/wave.py"
 # 输出必须与 lib/shellenv.py **逐字一致** —— scripts/shellenv_test.sh 会比对两份。
 if [ "$#" -eq 1 ] && [ "$1" = "shellenv" ]; then
     printf 'case ":$PATH:" in\n  *":%s:"*) ;;\n  *) export PATH="%s:%s${PATH:+:$PATH}" ;;\nesac\n' \
-        "$root_dir/lib" "$root_dir/bin" "$root_dir/lib"
+        "$root_dir/bin" "$root_dir/bin" "$root_dir/sbin"
     printf 'case ":${MANPATH:-}:" in\n  *":%s:"*) ;;\n  *) export MANPATH="%s${MANPATH:+:$MANPATH}" ;;\nesac\n' \
         "$root_dir/man" "$root_dir/man"
     exit 0
@@ -2662,7 +2673,12 @@ LAUNCHER
 
 write_launcher "$BASE_DIR" "$PYTHON_BIN"
 if ! mw_dry_run; then
-    mw_say "🌊 Launcher written: lib/wave" "🌊 启动器已写入：lib/wave"
+    # PATH 上只保留 bin/ 与 sbin/：wave 通过 bin/wave 这条链接进入 PATH，
+    # 不再需要把 lib/（代码目录）放进 PATH。
+    run_cmd mkdir -p "$BASE_DIR/bin"
+    run_cmd ln -sfn ../lib/wave "$BASE_DIR/bin/wave"
+    mw_say "🌊 Launcher written: lib/wave (bin/wave → ../lib/wave)" \
+        "🌊 启动器已写入：lib/wave（bin/wave → ../lib/wave）"
 fi
 
 # ==========================================
@@ -2739,10 +2755,11 @@ PATH_LINE="export PATH=\"$INSTALL_DIR:$LINKS_DIR:$LIB_DIR:\$PATH\""
 INSTALL_DIR_DISPLAY=$(home_to_tilde_arg "$INSTALL_DIR")
 LINKS_DIR_DISPLAY=$(home_to_tilde_arg "$LINKS_DIR")
 LIB_DIR_DISPLAY=$(home_to_tilde_arg "$LIB_DIR")
+SBIN_DIR_DISPLAY=$(home_to_tilde_arg "$SBIN_DIR")
 if [[ "$SHELL_FAMILY" == "csh" ]]; then
     # csh 的双引号里 ~ 不展开，而守卫模式又必须对展开后的 $PATH 生效，只能写 $HOME
     # （它在双引号内会展开）：输出里没有绝对家目录，只是用 $HOME 代替了 ~。
-    SHELLENV_DISPLAY="if ( \"\$PATH\" !~ *\"$(home_to_homevar "$LIB_DIR")\"* ) setenv PATH \"$(home_to_homevar "$INSTALL_DIR"):$(home_to_homevar "$LIB_DIR"):\$PATH\""
+    SHELLENV_DISPLAY="if ( \"\$PATH\" !~ *\"$(home_to_homevar "$INSTALL_DIR")\"* ) setenv PATH \"$(home_to_homevar "$INSTALL_DIR"):$(home_to_homevar "$SBIN_DIR"):\$PATH\""
 else
     SHELLENV_DISPLAY="eval \"\$($LIB_DIR_DISPLAY/wave shellenv)\""
 fi
@@ -2767,7 +2784,7 @@ remove_lw_path_entries() {
 # rc 里的写法五花八门（手写 export、shellenv、别名），解析必然漏。
 path_has_macwave() {
     case ":$PATH:" in
-        *":$LIB_DIR:"*|*":$LINKS_DIR:"*) return 0 ;;
+        *":$LINKS_DIR:"*|*":$SBIN_DIR:"*) return 0 ;;
     esac
     return 1
 }
@@ -2889,7 +2906,7 @@ if mw_verbose; then
         "🌊 不在 '$(admin_group)' 组里的用户仍然能运行已装的包，"
     mw_detail "🌊 but changing them needs the full path (sudo has its own PATH):" \
         "🌊 但改动它们要用全路径（sudo 用的是它自己的 PATH）："
-    echo -e "${YELLOW}    sudo $BASE_DIR/lib/wave install <package>${RESET}"
+    echo -e "${YELLOW}    sudo $BASE_DIR/bin/wave install <package>${RESET}"
     echo ""
 fi
 

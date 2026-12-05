@@ -17,7 +17,7 @@ RESET = '\033[0m'
 
 # -------------------- 配置加载 --------------------
 
-from configpaths import bin_dir, load_base_dir, payload_root, require_safe_token
+from configpaths import bin_dir, sbin_dir, load_base_dir, payload_root, require_safe_token
 import catalog
 import common
 import domains
@@ -356,18 +356,20 @@ def _linked_version(payload_root_path, name):
     # 不带版本号的链接指向哪个版本：读出链接目标，再相对 payload 根取第二段。
     # 链接可能是 <根>/Shore/<名>/<版本>/<可执行文件>（binary）或
     # <根>/Shore/<名>/<版本>/bin/<可执行文件>（tree），两种都归到 <版本>。
-    link = bin_dir() / name
-    try:
-        if not link.is_symlink():
-            return None
-        target = link.resolve()
-    except OSError:
-        return None
-    try:
-        parts = target.relative_to(payload_root_path.resolve()).parts
-    except ValueError:
-        return None
-    return parts[1] if len(parts) >= 2 else None
+    for directory in (bin_dir(), sbin_dir()):
+        link = directory / name
+        try:
+            if not link.is_symlink():
+                continue
+            target = link.resolve()
+        except OSError:
+            continue
+        try:
+            parts = target.relative_to(payload_root_path.resolve()).parts
+        except ValueError:
+            continue
+        return parts[1] if len(parts) >= 2 else None
+    return None
 
 
 def _installing_user(version_dir, note):

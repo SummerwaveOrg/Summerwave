@@ -54,6 +54,9 @@ MW_RELATIVE_DIR=""
 MW_LINK_PATH=""
 MW_ORIGINAL_NAME=""
 MW_INSTALL_MODE="binary"
+MW_SUDO="0"
+MW_LINK_SUBDIR="bin"
+MW_SUDO_MARKER=".needs_sudo"
 
 # -------------------- 拆解长字符串 --------------------
 
@@ -81,6 +84,9 @@ mw_parse_info() {
     # 第 9 行是安装形态，缺省即普通软件包（只取一个可执行文件），
     # 老索引与老调用方不写这一行也照旧工作。
     MW_INSTALL_MODE="${lines[8]:-binary}"
+    # 第 10 行是 sudo 声明：1 = 链接进 sbin/（不进普通用户 PATH 的默认位置）；
+    # 缺省 0，老索引与依赖安装都照旧进 bin/。
+    MW_SUDO="${lines[9]:-0}"
 
     if [[ -z "$MW_NAME" || -z "$MW_VERSION" || -z "$MW_TARGET_DIR" || -z "$MW_BASE_DIR" || -z "$MW_BIN_NAME" ]]; then
         echo -e "${RED_BOLD}🌊 Error: Incomplete install info.${RESET}"
@@ -91,6 +97,14 @@ mw_parse_info() {
         binary|tree) ;;
         *)
             echo -e "${RED_BOLD}🌊 Error: Unknown install mode '$MW_INSTALL_MODE'.${RESET}" >&2
+            exit 1
+            ;;
+    esac
+
+    case "$MW_SUDO" in
+        0|1) ;;
+        *)
+            echo -e "${RED_BOLD}🌊 Error: Unknown sudo flag '$MW_SUDO'.${RESET}" >&2
             exit 1
             ;;
     esac
@@ -424,11 +438,23 @@ mw_create_link() {
         return 0
     fi
 
-    local links_dir="$base_dir/bin"
+    local links_dir="$base_dir/${MW_LINK_SUBDIR:-bin}"
     local link_path="$links_dir/$link_name"
     mw_assert_inside "$link_path"
 
     mkdir -p "$links_dir"
+
+    # 重装/改分类：清掉另一个目录里指向同一个包同一个版本的旧链接。
+    # 只看“名字”会误删别的包的同名命令，所以必须核对目标路径。
+    local other_path
+    for other in bin sbin; do
+        [[ "$other" == "${MW_LINK_SUBDIR:-bin}" ]] && continue
+        other_path="$base_dir/$other/$link_name"
+        [[ -L "$other_path" ]] || continue
+        case "$(readlink "$other_path")" in
+            *"/$MW_NAME/"*) rm -f "$other_path" ;;
+        esac
+    done
 
     # 重装场景：软链接已存在则先删除再创建
     if [[ -L "$link_path" || -e "$link_path" ]]; then
@@ -605,6 +631,12 @@ mw_install_artifact() {
     fi
     mw_assert_inside "$MW_TARGET_DIR"
 
+    # 包声明 sudo 时，主命令与整树里的其它命令都链进 sbin/；依赖永远进 bin/。
+    MW_LINK_SUBDIR="bin"
+    if [[ "$artifact_kind" == "package" && "$MW_SUDO" == "1" ]]; then
+        MW_LINK_SUBDIR="sbin"
+    fi
+
     local unzip_script="$MW_BASE_DIR/pkg/pkgunzip.sh"
     if [[ ! -f "$unzip_script" ]]; then
         echo -e "${RED_BOLD}🌊 Error: pkgunzip.sh not found.${RESET}"
@@ -641,6 +673,12 @@ mw_install_artifact() {
 
     rm -rf "$extract_dir"
     rm -f "$original_file"
+
+    # 安装形态可能从 sudo 改成非 sudo（或反过来）：标记始终按本次声明重写。
+    rm -f "$MW_TARGET_DIR/$MW_SUDO_MARKER"
+    if [[ "$MW_SUDO" == "1" ]]; then
+        : > "$MW_TARGET_DIR/$MW_SUDO_MARKER"
+    fi
 
     mw_write_deps_file "$MW_TARGET_DIR" "$deps_str"
 }
