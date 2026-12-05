@@ -7,7 +7,8 @@
 ## 0. 前置检查
 
 - 工作树干净，`1.0` 上的测试通过；
-- `gpg` 可用，发布公钥 `MacWave Release <macwaveorg@outlook.com>` 存在；
+- RSA 私钥与公钥可用：`~/MD/密钥/private/macwave-rsa.key` 与
+  `Keys/macwave-rsa.pub.pem`（`selfupdate` 用 `openssl dgst` 验，不是 GPG）；
 - Xcode 命令行工具可用（`pkgbuild`、`productbuild`、`lipo`）；
 - WaveUI 的 universal app 已经构建（见第 3 步）。
 
@@ -112,9 +113,14 @@ python3 scripts/build_installer.py \
     --ref "$TAG" \
     --out dist/install.sh
 
-gpg --armor --detach-sign -o dist/install.sh.sig dist/install.sh
-gpg --verify dist/install.sh.sig dist/install.sh
+openssl dgst -sha256 -sign "$HOME/MD/密钥/private/macwave-rsa.key" \
+    -out dist/install.sh.sig dist/install.sh
+openssl dgst -sha256 -verify Keys/macwave-rsa.pub.pem \
+    -signature dist/install.sh.sig dist/install.sh
 ```
+
+`selfupdate` 验的是 **RSA 分离签名**（`openssl dgst -verify`），不是 GPG。
+签名文件是 256 字节的二进制，不是 `-----BEGIN PGP SIGNATURE-----`。
 
 `build_installer.py` 会把这一版的清单内嵌进 `install.sh`，清单取自 `--ref` 指向的
 git 树。签名必须在生成之后做；之后不要再改 `install.sh`。
@@ -186,6 +192,6 @@ curl -sI "https://mirror.repohub.top/Summerwave/runtime/curl-8.23.0/manifest.jso
 
 ```text
 改 README / 写 RELEASE 说明 → 快进 main → 打 tag 并推送
-→ 构建 universal app → build_pkg.sh → build_installer.py + gpg 签名
+→ 构建 universal app → build_pkg.sh → build_installer.py + RSA 签名
 → 复制 uninstall.sh → gh release create → 官网版本 → 镜像抽查
 ```

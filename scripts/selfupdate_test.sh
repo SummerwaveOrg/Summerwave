@@ -479,6 +479,35 @@ real_download(12345, "v0.1.2", os.path.join(work, "never"))
 check("GitHub 按 asset id 拼 URL",
       seen.get("url", "").endswith("/releases/assets/12345"), seen.get("url", ""))
 
+# ⑤ 镜像地址带 user:pass@ 时必须走 curl。urllib 会把 user:pass@host 当成
+#    host:port，报 "nonnumeric port"；这是 0.3.0 自更新在带凭据镜像上的真实故障。
+class _Result:
+    returncode = 0
+    stderr = ""
+
+
+def _fake_curl(argv, **kwargs):
+    seen["curl"] = argv
+    out = argv[argv.index("-o") + 1]
+    with open(out, "wb") as handle:
+        handle.write(b"#!/bin/bash\n")
+    return _Result()
+
+
+saved_run = selfupdate.subprocess.run
+selfupdate.subprocess.run = _fake_curl
+os.environ["SUMMERWAVE_RELEASE_DOMAIN"] = \
+    "https://user:pass@mirror.example.com/Summerwave"
+dest = os.path.join(work, "with-auth.sh")
+real_download("install.sh", "v0.1.2", dest)
+check("带凭据的镜像下载走 curl",
+      os.path.exists(dest) and "-o" in seen.get("curl", []),
+      seen.get("curl", []))
+check("curl 收到带凭据的 URL",
+      any("user:pass@mirror.example.com" in str(arg) for arg in seen.get("curl", [])),
+      seen.get("curl", []))
+selfupdate.subprocess.run = saved_run
+
 if saved is None:
     del os.environ["SUMMERWAVE_RELEASE_DOMAIN"]
 else:
