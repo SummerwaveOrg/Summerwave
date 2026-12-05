@@ -11,7 +11,7 @@
 
 ```json
 {
-  "version": "0.3.5@2026-12-05T1527Z",
+  "version": "0.3.6@2026-12-05T1746Z",
   "protocol": 1,
   "capabilities": ["catalog", "catalog-json", "doctor", "index", "json-progress",
                    "latest", "latest-json", "outdated", "outdated-json", "status",
