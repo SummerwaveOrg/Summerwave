@@ -259,7 +259,13 @@ chmod 755 "$SUDO_ROOT/Shore/tree/1.0/bin/tool" \
 chmod 700 "$SUDO_ROOT/sbin"
 
 out=$(/bin/bash -c '
-mode() { stat -f %Lp "$1" 2>/dev/null || stat -c %a "$1"; }
+mode() {
+    if stat -c %a "$1" >/dev/null 2>&1; then
+        stat -c %a "$1"
+    else
+        stat -f %Lp "$1"
+    fi
+}
 SHORE_DIR="$1/Shore"
 SBIN_DIR="$1/sbin"
 as_privileged() { case "$1" in chown) return 0 ;; *) "$@" ;; esac; }

@@ -81,7 +81,7 @@ lipo -archs .build/pkg-app/Summerwave.app/Contents/MacOS/Summerwave
 
 ```bash
 cd ../Summerwave
-bash scripts/build_pkg.sh \
+/bin/bash scripts/build_pkg.sh \
     --version "$VERSION" \
     --ref "$TAG" \
     --app ../WaveUI/.build/pkg-app/Summerwave.app \
