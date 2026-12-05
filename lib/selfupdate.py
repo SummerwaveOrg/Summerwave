@@ -264,10 +264,12 @@ def _asset_ids(tag):
     api 这条一直通，且拿到 id 之后可以用 octet-stream 直接取字节。
     """
     url = domains.release_path("tags", tag)
-    request = urllib.request.Request(url, headers={
-        "Accept": "application/vnd.github+json", "User-Agent": tls.user_agent()})
-    with urllib.request.urlopen(request, timeout=30, **tls.urlopen_kwargs()) as response:
-        payload = json.loads(response.read().decode("utf-8"))
+    # fetch_text 会在 URL 带 user:pass@ 时改走 curl —— urllib 不认 userinfo，
+    # 会把它当成 host:port（镜像凭据写在 SUMMERWAVE_RELEASE_DOMAIN 里时必然失败）。
+    text = domains.fetch_text(url, timeout=30)
+    if text is None:
+        raise RuntimeError(f"cannot read the release data for {tag}")
+    payload = json.loads(text)
     return {asset.get("name"): asset.get("id") for asset in payload.get("assets", [])}
 
 
@@ -287,12 +289,25 @@ def _download_asset(asset, tag, destination):
         url = domains.release_path("download", tag, asset)
         headers = {}
     headers["User-Agent"] = tls.user_agent()
-    request = urllib.request.Request(url, headers=headers)
     part = destination + ".part"
     try:
-        with urllib.request.urlopen(request, timeout=600, **tls.urlopen_kwargs()) as response, \
-                open(part, "wb") as out:
-            shutil.copyfileobj(response, out)
+        if domains._has_userinfo(url):
+            # urllib 不认 user:pass@：它会把 user:pass@host 当成 host:port，
+            # 在 http.client 里抛 "nonnumeric port"。带凭据的镜像必须交给 curl。
+            result = subprocess.run(
+                [curl_tool.path(), "-fsSL", "--retry", "2", "--retry-delay", "2",
+                 "--retry-connrefused", "--max-time", "600",
+                 "--user-agent", headers["User-Agent"],
+                 *tls.curl_flags(), "-o", part, url],
+                capture_output=True, text=True)
+            if result.returncode != 0:
+                detail = (result.stderr or "").strip()
+                raise RuntimeError(detail or f"curl exit {result.returncode}")
+        else:
+            request = urllib.request.Request(url, headers=headers)
+            with urllib.request.urlopen(request, timeout=600, **tls.urlopen_kwargs()) as response, \
+                    open(part, "wb") as out:
+                shutil.copyfileobj(response, out)
         os.replace(part, destination)
     except BaseException:
         try:
@@ -316,6 +331,7 @@ def _trusted_pub():
         return override
     candidates = (
         os.path.join(load_base_dir(), "lib", "install.sh"),
+        os.path.join(load_base_dir(), "Keys", "macwave-rsa.pub.pem"),
         os.path.join(os.path.dirname(os.path.abspath(__file__)), "install.sh"),
     )
     # 逐个候选找 PEM：老安装树里的 install.sh 可能还没有这一块，不能读到就停
