@@ -11,7 +11,8 @@
 #        --ref v0.2.1@2026-12-04T0205Z --app ../WaveUI/.build/pkg-app/Summerwave.app
 #
 # 关键决定：
-#   * **自带全部字节**（离线可装）：代码树、两份 macOS 自带 Python 都在包里。
+#   * **自带全部字节**（离线可装）：代码树、两份 macOS 自带 Python、两份 macOS
+#     自带 curl 都在包里。
 #     走网络的话，装到一半断线会留下半棵树，而朋友那边既看不到日志也不知道重试。
 #     代价是包大一点（≈60 MB），换来「断网也能装完」。
 #   * **不带任何凭据**：镜像账号是点对点给的，写进分发包等于对全世界的分发包公开。
@@ -212,6 +213,52 @@ while IFS=$'\t' read -r name want repo asset_id; do
     cp "$cached" "$target" || die "cannot stage $name"
 done < "$WORK/python-plan.tsv"
 
+# -------------------- 4a. 内置 curl（离线） --------------------
+#
+# 安装器的 install_sbin_curl 会从 SUMMERWAVE_RUNTIME_DOMAIN 取 curl；不把两份
+# macOS curl 也放进包里的话，离线安装会在最后一步尝试连 GitHub，然后静默地少一个
+# sbin/curl。版本与 sha256 只从 lib/install.sh 读 —— 那是安装器实际使用的来源。
+step "Bundling the built-in curl"
+"${MACWAVE_PYTHON:-python3}" - "$REPO_DIR/lib/install.sh" <<'PYPLAN' > "$WORK/curl-plan.tsv" \
+    || die "cannot read the curl pins from lib/install.sh"
+import re, sys
+text = open(sys.argv[1], encoding="utf-8").read()
+version = re.search(r'^CURL_VERSION="([^"]+)"', text, re.M)
+if not version:
+    raise SystemExit("no CURL_VERSION in lib/install.sh")
+for platform in ("macos-arm64", "macos-amd64"):
+    match = re.search(rf'^\s*{platform}\) sha="([0-9a-f]{{64}})"', text, re.M)
+    if not match:
+        raise SystemExit(f"no sha256 for {platform} in lib/install.sh")
+    print("\t".join((version.group(1), platform, match.group(1))))
+PYPLAN
+
+# 这个包只服务 macOS；CURL_VERSION 从 install.sh 里读，避免两处各写一遍版本号。
+CURL_VERSION="$(awk -F'\t' 'NR==1{print $1}' "$WORK/curl-plan.tsv")"
+[[ -n "$CURL_VERSION" ]] || die "cannot determine the curl version"
+mkdir -p "$CACHE/runtime" "$RES/runtime/curl-$CURL_VERSION"
+
+while IFS=$'\t' read -r curl_version platform want; do
+    [[ -n "$curl_version" ]] || continue
+    asset="curl@${curl_version}.${platform}"
+    cached="$CACHE/runtime/$asset"
+    target="$RES/runtime/curl-$curl_version/$asset"
+    if [[ -f "$cached" && "$(shasum -a 256 "$cached" | awk '{print $1}')" == "$want" ]]; then
+        hint "= $asset"
+    else
+        rm -f "$cached.part"
+        runtime_domain="${SUMMERWAVE_RUNTIME_DOMAIN:-https://github.com/SummerwaveOrg/Runtime/releases/download}"
+        url="${runtime_domain%/}/curl-${curl_version}/$asset"
+        curl -fsSL --http1.1 -C - --retry 8 --retry-delay 5 --max-time 600 \
+             -o "$cached.part" "$url" || die "cannot download $asset"
+        got="$(shasum -a 256 "$cached.part" | awk '{print $1}')"
+        [[ "$got" == "$want" ]] || { rm -f "$cached.part"; die "sha256 mismatch for $asset: $got != $want"; }
+        mv "$cached.part" "$cached"
+        hint "+ $asset"
+    fi
+    cp -X "$cached" "$target" || die "cannot stage $asset"
+done < "$WORK/curl-plan.tsv"
+
 # -------------------- 4b. Python 依赖（离线 wheelhouse） --------------------
 #
 # 安装器会建一个私有 venv 并 `pip install requests packaging urllib3 rich`。
@@ -300,13 +347,15 @@ set -u
 RES="/usr/local/share/summerwave"
 [[ -f "$RES/install.sh" ]] || { echo "the bundled installer is missing ($RES/install.sh)" >&2; exit 1; }
 
-# 离线：代码树与解释器都在本包里。file:// 是安装器认的地址形式（镜像也用它）。
+# 离线：代码树、解释器与自带 curl 都在本包里。file:// 是安装器认的地址形式
+# （镜像也用它）。
 # pip 源：默认指向包内那份离线 wheelhouse（simple 索引 + 十个轮子）。
 # 不这样做的话，安装的最后一步会回 PyPI —— 断网的机器就断在这里，而前面
 # 已经装好的部分看上去像是成功了一半。
 echo "Installing the Summerwave command-line tools into /opt/macwave ..."
 if ! SUMMERWAVE_CORE_DOMAIN="file://$RES/core" \
      SUMMERWAVE_PYTHON_DOMAIN="file://$RES/python" \
+     SUMMERWAVE_RUNTIME_DOMAIN="file://$RES/runtime" \
      SUMMERWAVE_PIP_INDEX="__PIP_INDEX__" \
      /bin/bash "$RES/install.sh" --ci; then
     echo "" >&2
