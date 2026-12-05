@@ -88,9 +88,11 @@ bash scripts/build_pkg.sh \
 
 1. 按 `install.sh` 里的 `MANIFEST_EOF` 只铺安装器真正会装的文件；
 2. 从 `config/portable_python.toml` 读取两份 macOS Python，校验 sha256；
-3. 打包 `requests` / `packaging` / `urllib3` / `rich` 的离线 wheelhouse；
-4. 用 `pkgbuild` + `productbuild` 生成未签名的 `.pkg`；
-5. 输出文件名与 sha256。
+3. 从 `lib/install.sh` 读取 curl 版本与 sha256，把两份 macOS curl 放进包内
+   `runtime/curl-<版本>/`，安装时用 `file://` 指向它；
+4. 打包 `requests` / `packaging` / `urllib3` / `rich` 的离线 wheelhouse；
+5. 用 `pkgbuild` + `productbuild` 生成未签名的 `.pkg`；
+6. 输出文件名与 sha256。
 
 注意：
 

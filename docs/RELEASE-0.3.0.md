@@ -107,7 +107,8 @@ curl -fsSL https://github.com/SummerwaveOrg/Summerwave/releases/latest/download/
 **`Summerwave-0.3.0@2026-12-05T0715Z.pkg`** —— 双击、下一步、装完。里面是
 Summerwave 0.3.0 加 Summerwave UI 0.2.0（universal，Apple Silicon 与 Intel 通用）。
 
-- 全程离线：代码树、两份 macOS 自带 Python、Python 依赖的轮子都在包里；
+- 全程离线：代码树、两份 macOS 自带 Python、两份 macOS 自带 curl、Python
+  依赖的轮子都在包里；
 - 装完 `/opt/macwave/bin` 与 `/opt/macwave/lib` 通过 `/etc/paths.d/summerwave`
   进 PATH，新开终端即可；
 - 未签名（没有 Developer ID），第一次打开请右键 →「打开」。
