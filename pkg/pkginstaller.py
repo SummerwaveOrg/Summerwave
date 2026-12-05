@@ -335,6 +335,25 @@ def _flag_pointer(text, flag):
     return f"{RESET}{label}{shown}\n{RED}{carets}"
 
 
+def _flag_has_value(text, flag):
+    """`--flag value` 或 `--flag=value` 里是否已经带了值。"""
+    words = text.split()
+    for index, word in enumerate(words):
+        if word == flag:
+            return index + 1 < len(words) and not words[index + 1].startswith("-")
+        if word.startswith(flag + "="):
+            return True
+    return False
+
+
+def _corrected_command(text, flag, replacement):
+    """把写错的旗标换掉，缺值时补一个示例值 —— 让用户能直接复制整条命令。"""
+    fixed = text.strip().replace(flag, replacement, 1)
+    if replacement in FLAGS_TAKING_VALUE and not _flag_has_value(text, flag):
+        fixed += " " + common.VALUE_EXAMPLES.get(replacement, "<value>")
+    return fixed
+
+
 def parse_flags(input_string, command="install", shown=None):
     """校验旗标白名单。
 
@@ -404,6 +423,8 @@ def parse_flags(input_string, command="install", shown=None):
         hint = []
         if suggestion:
             hint.append(f"Did you mean {GREEN}{suggestion[0]}{RESET}?")
+            corrected = _corrected_command(shown or input_string, flag, suggestion[0])
+            hint.append(f"Try: {GREEN}{corrected}{RESET}")
         hint.append(f"{GREEN}`wave {command} --help`{RESET} lists the flags this command accepts")
         steplog.fail(
             f"illegal option {flag} for `wave {command}`",
@@ -1093,6 +1114,9 @@ def handle_install(input_string):
     这样 `wave install jq, yq, fx` 里某一个名字打错，不会让另外两个白等一场 ——
     而逐个装的选择也正是 apt/brew 用户的直觉。
     """
+    # 旗标先校验一次，再拆包名。否则拼错的取值旗标（`--limit-rte 10k`）会让
+    # 它的值被当成第二个包名：同一条参数错误打印两遍，还多一次「安装失败」。
+    parse_flags(input_string)
     specs = package_specs(input_string)
     if len(specs) <= 1:
         return _install_single(input_string)
