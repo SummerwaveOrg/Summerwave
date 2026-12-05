@@ -142,7 +142,7 @@ apple_third_party_package() {
         libiconv.*|libcharset.*) echo libiconv ;;
         libcurl.*) echo libcurl ;;
         libxml2.*) echo libxml2 ;;
-        libexpat.*) echo expat ;;
+        libexpat.*) echo libexpat ;;
         libncurses.*|libpanel.*|libmenu.*) echo ncurses ;;
         libbz2.*) echo bzip2 ;;
         libffi.*) echo libffi ;;

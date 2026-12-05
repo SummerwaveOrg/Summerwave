@@ -67,7 +67,7 @@ Apple 自带的第三方库，版本随 macOS 漂，甚至会被删（OpenSSL �
 | `libnghttp2.14.dylib` | `libnghttp2` | `1.71.0` | 可以（14.x） |
 | `libpsl.5.dylib` | `libpsl` | `0.23.1` | 可以（5.x） |
 | `libidn2.0.dylib` | `libidn2` | arm64 `2.3.8`；amd64 `2.3.4` | 可以（0.x） |
-| `libexpat.1.dylib` | `expat`（待加） | 待定 | 加包后可以（1.x） |
+| `libexpat.1.dylib` | `libexpat` | `2.11.0` | 可以（1.x） |
 | `libncurses.5.4.dylib`、`libpanel`、`libmenu` | `ncurses` | `6.6` | **不可以**：包提供的是 `libncurses.6`，ABI 不同，必须重编 |
 | `libedit.3.dylib` | `libedit` | `3.1.20260512` | **不可以**：包提供的是 `libedit.0`，ABI 不同，必须重编 |
 | `libssl.*`、`libcrypto.*` | `openssl` | `3.6.5`（已有 `3.0.15`） | **不可以**：系统是 LibreSSL 的 soname，OpenSSL 3 不兼容，必须重编 |

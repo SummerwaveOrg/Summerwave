@@ -47,7 +47,7 @@ APPLE_THIRD_PARTY_LIBS = {
     "libcharset.": "libiconv",
     "libcurl.": "libcurl",
     "libxml2.": "libxml2",
-    "libexpat.": "expat",
+    "libexpat.": "libexpat",
     "libncurses.": "ncurses",
     "libpanel.": "ncurses",
     "libmenu.": "ncurses",
