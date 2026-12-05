@@ -149,7 +149,7 @@ def bin_dir(base_dir=None):
 
 
 def sbin_dir(base_dir=None):
-    # 需要 root 的命令：进 PATH（便于 command -v），但执行时仍需 sudo。
+    # 本项目语义：sudo binary；进 PATH（便于 command -v），执行时仍需 sudo。
     return (base_dir or load_base_dir()) / SBIN_DIR_NAME
 
 
