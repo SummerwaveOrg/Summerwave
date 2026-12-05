@@ -25,6 +25,7 @@
 # 是每条命令的事，而它们**是什么意思**是这里的事。
 
 import os
+import re
 import shutil
 import sys
 
@@ -52,14 +53,35 @@ VALUE_EXAMPLES = {
     "--max-time": "1min",
     "--connect-timeout": "10s",
     "--content-time": "1min",
+    "--http-version": "1.1",
+    "--proto": "=https",
+    "--proto-redir": "=https",
+    "--proto-default": "https",
+    "--tls-version": "1.2",
+    "--tls-max": "1.3",
 }
+
+# HTTP 版本 ↔ curl 旗标。auto 表示不干预。
+HTTP_VERSIONS = {
+    "auto": None,
+    "1.0": "--http1.0",
+    "1.1": "--http1.1",
+    "2": "--http2",
+    "2-prior": "--http2-prior-knowledge",
+}
+
+# TLS 版本只接受 curl 认识的这四个。--tls-version 是「最低版本」，
+# --tls-max 是「最高版本」，与 curl 的 --tlsv1.x / --tls-max 对应。
+TLS_VERSIONS = ("1.0", "1.1", "1.2", "1.3")
 
 
 class Options:
     """一次命令行的公共选项。字段都是「解析完、校验过」的终值。"""
 
     __slots__ = ("verbose", "resume", "skip_ssl", "assume_yes",
-                 "proxy", "limit_rate", "timeout_raws", "timeouts")
+                 "proxy", "limit_rate", "timeout_raws", "timeouts",
+                 "http_version", "proto", "proto_redir", "proto_default",
+                 "tls_version", "tls_max")
 
     def __init__(self):
         self.verbose = False
@@ -72,6 +94,22 @@ class Options:
         self.limit_rate = None
         self.timeout_raws = {}
         self.timeouts = timeouts.Budget()
+        self.http_version = None
+        self.proto = ""
+        self.proto_redir = ""
+        self.proto_default = ""
+        self.tls_version = ""
+        self.tls_max = ""
+
+    def uses_curl(self):
+        """这些选项能否由 requests 表达。
+
+        requests 只会 HTTP/1.1，不支持 --proto/--tls-*；只要用户显式改了其中
+        任何一项，就必须走 curl。auto / 1.1 仍走 requests。
+        """
+        return (self.http_version not in (None, "auto", "1.1")
+                or bool(self.proto or self.proto_redir or self.proto_default
+                        or self.tls_version or self.tls_max))
 
     def __repr__(self):
         return (f"Options(verbose={self.verbose}, resume={self.resume}, "
@@ -162,6 +200,30 @@ def _apply(options, raws, name, raw):
         if rate is None:
             cannot_parse(name, raw)
         options.limit_rate = rate
+    elif name == "--http-version":
+        value = raw.strip().lower()
+        if value not in HTTP_VERSIONS:
+            cannot_parse(name, raw)
+        options.http_version = value
+    elif name in ("--proto", "--proto-redir"):
+        value = _parse_proto_list(name, raw)
+        if name == "--proto":
+            options.proto = value
+        else:
+            options.proto_redir = value
+    elif name == "--proto-default":
+        value = raw.strip().lower()
+        if not value or not re.match(r"^[a-z][a-z0-9+.-]*$", value):
+            cannot_parse(name, raw)
+        options.proto_default = value
+    elif name in ("--tls-version", "--tls-max"):
+        value = raw.strip()
+        if value not in TLS_VERSIONS:
+            cannot_parse(name, raw)
+        if name == "--tls-version":
+            options.tls_version = value
+        else:
+            options.tls_max = value
     else:
         # 时长旗标：原样留文本，换算交给 timeouts.from_values
         raws[name] = raw
@@ -182,6 +244,22 @@ def value(source, name):
         if word.startswith(name + "="):
             return word[len(name) + 1:]
     return None
+
+
+def _parse_proto_list(flag, raw):
+    """校验 curl 风格的协议列表：`=https`、`-all,+https`、`http,https`。
+
+    curl 自己还会再校验一次；这里只挡住空项、空白项和明显乱写的值，
+    并把逗号两侧的空白去掉（`=https, http` 是用户能读、curl 也认的写法）。
+    """
+    entries = [part.strip() for part in raw.split(",")]
+    if not entries or any(not item for item in entries):
+        cannot_parse(flag, raw)
+    for item in entries:
+        name = item[1:] if item[:1] in "+-=" else item
+        if not name or not re.match(r"^[a-z0-9][a-z0-9+.-]*$", name.lower()):
+            cannot_parse(flag, raw)
+    return ",".join(entries).lower()
 
 
 def parse_rate_limit(text):
@@ -209,6 +287,14 @@ def cannot_parse(flag, raw):
     if flag == "--limit-rate":
         print(f"{RED_BOLD}🌊 Use a number of bytes per second, "
               f"or a suffix like 400K, 2M.{RESET}")
+    elif flag == "--http-version":
+        print(f"{RED_BOLD}🌊 Use one of: auto, 1.0, 1.1, 2, 2-prior.{RESET}")
+    elif flag in ("--proto", "--proto-redir"):
+        print(f"{RED_BOLD}🌊 Use curl's list syntax, e.g. =https or -all,+https.{RESET}")
+    elif flag == "--proto-default":
+        print(f"{RED_BOLD}🌊 Use a protocol name, e.g. https.{RESET}")
+    elif flag in ("--tls-version", "--tls-max"):
+        print(f"{RED_BOLD}🌊 Use one of: 1.0, 1.1, 1.2, 1.3.{RESET}")
     else:
         print(f"{RED_BOLD}🌊 Use a number of seconds or a suffix like "
               f"40s, 1min, 1min20s, 2h.{RESET}")

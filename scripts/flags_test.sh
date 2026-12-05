@@ -245,7 +245,7 @@ def prefix_verdict(token):
 
 text = re.sub(r"\x1b\[[0-9;]*m", "", prefix_verdict("--pro"))  # 颜色码会把整句切断
 for needle in ("short prefix matching may cause ambiguity, please output the complete option",
-               "You probably meant: --proxy",
+               "You probably meant:",
                "--proxy"):
     if needle.lower() not in text.lower():
         add(f"--pro 的报错里少了 {needle!r}")

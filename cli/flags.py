@@ -46,6 +46,12 @@ GLOBAL = {
     "--max-time",
     "--connect-timeout",
     "--content-time",
+    "--http-version",
+    "--proto",
+    "--proto-redir",
+    "--proto-default",
+    "--tls-version",
+    "--tls-max",
     "--ver",
     # 注意没有 --help / --version：那两条在分发之前就被拦下，
     # 不算「某条命令接受的旗标」，但仍然是合法输入，所以在 ALL 里单独补。
@@ -147,6 +153,14 @@ EARLY = {"-h", "--help", "-V", "--version", "--zh", "--en"}
 
 ALL = GLOBAL | EARLY | set().union(*COMMAND_FLAGS.values())
 
+# 长旗标里「后面那个词是值」的全部写法。词法层靠它跳过值，否则
+# `--proto -all,+https` 里的 `-all,+https` 会被拆成短旗标簇。
+VALUE_FLAGS = {
+    "--limit-rate", "--proxy", "--max-time", "--connect-timeout",
+    "--content-time", "--http-version", "--proto", "--proto-redir",
+    "--proto-default", "--tls-version", "--tls-max", "--ver",
+}
+
 
 def flag_name(word):
     """旗标的名字：`--max-time=1min` → `--max-time`，其余原样返回。
@@ -171,18 +185,27 @@ def split(token):
     return []
 
 
-def tokens(words):
+def tokens(words, value_flags=()):
     """把一段 argv 拆成旗标名列表；遇到单独的 `-` 就停。
 
     与 split() 的分工：split() 只看一个词，这里看整段。规则与
     pkginstaller.parse_flags 逐条对应 —— 单独一个 `-` 表示「后面的都不是旗标」
     （`wave install jq - --proxy x` 里那个 `--proxy` 是包名的一部分）。
+
+    value_flags 里的长旗标会无条件吃掉下一个词：`--proto -all,+https` 的值
+    本身以 `-` 开头，不能把它当旗标拆。`--name=value` 是内联值，不跳。
     """
     found = []
-    for word in words:
+    values = set(value_flags)
+    index = 0
+    while index < len(words):
+        word = words[index]
+        index += 1
         if word == "-":
             break
         found.extend(split(word))
+        if word.startswith("--") and "=" not in word and word in values:
+            index += 1
     return found
 
 

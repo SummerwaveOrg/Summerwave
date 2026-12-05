@@ -110,6 +110,24 @@ File: wave-zh.info, Node: 全局旗标, Up: Top
   --content-time <string>
       接收数据的最大时长
 
+  --http-version <string>
+      强制 HTTP 版本：auto、1.0、1.1、2、2-prior（需要自带 curl）
+
+  --proto <list>
+      curl 风格的协议白名单（例如 =https、-all,+https）
+
+  --proto-redir <list>
+      重定向后重新应用的协议白名单
+
+  --proto-default <string>
+      URL 未写 scheme 时使用的协议
+
+  --tls-version <string>
+      最低 TLS 版本：1.0、1.1、1.2、1.3
+
+  --tls-max <string>
+      最高 TLS 版本：1.0、1.1、1.2、1.3
+
   --ver <string>
       安装指定版本（仅 install；`--ver=1.0` 这种写法也认）
 
@@ -152,6 +170,24 @@ File: wave-zh.info, Node: install, Next: upgrade, Up: Top
 
   --content-time <string>
       接收数据的最大时长
+
+  --http-version <string>
+      强制 HTTP 版本：auto、1.0、1.1、2、2-prior（需要自带 curl）
+
+  --proto <list>
+      curl 风格的协议白名单（例如 =https、-all,+https）
+
+  --proto-redir <list>
+      重定向后重新应用的协议白名单
+
+  --proto-default <string>
+      URL 未写 scheme 时使用的协议
+
+  --tls-version <string>
+      最低 TLS 版本：1.0、1.1、1.2、1.3
+
+  --tls-max <string>
+      最高 TLS 版本：1.0、1.1、1.2、1.3
 
   --no-link
       不动此软件包不带版本号的软链接（旧写法 --unlink 仍然可用）
@@ -215,6 +251,24 @@ File: wave-zh.info, Node: upgrade, Next: reinstall, Prev: install, Up: Top
   --content-time <string>
       接收数据的最大时长
 
+  --http-version <string>
+      强制 HTTP 版本：auto、1.0、1.1、2、2-prior（需要自带 curl）
+
+  --proto <list>
+      curl 风格的协议白名单（例如 =https、-all,+https）
+
+  --proto-redir <list>
+      重定向后重新应用的协议白名单
+
+  --proto-default <string>
+      URL 未写 scheme 时使用的协议
+
+  --tls-version <string>
+      最低 TLS 版本：1.0、1.1、1.2、1.3
+
+  --tls-max <string>
+      最高 TLS 版本：1.0、1.1、1.2、1.3
+
   -F, --force
       当前 macOS 版本低于软件包声明要求时仍继续安装
 
@@ -268,6 +322,24 @@ File: wave-zh.info, Node: reinstall, Next: uninstall, Prev: upgrade, Up: Top
 
   --content-time <string>
       接收数据的最大时长
+
+  --http-version <string>
+      强制 HTTP 版本：auto、1.0、1.1、2、2-prior（需要自带 curl）
+
+  --proto <list>
+      curl 风格的协议白名单（例如 =https、-all,+https）
+
+  --proto-redir <list>
+      重定向后重新应用的协议白名单
+
+  --proto-default <string>
+      URL 未写 scheme 时使用的协议
+
+  --tls-version <string>
+      最低 TLS 版本：1.0、1.1、1.2、1.3
+
+  --tls-max <string>
+      最高 TLS 版本：1.0、1.1、1.2、1.3
 
   --no-link
       不动此软件包不带版本号的软链接（旧写法 --unlink 仍然可用）

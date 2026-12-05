@@ -37,6 +37,25 @@ Maximum time for the handshake
 .B \-\-content\-time <string>
 Maximum time to receive data
 .TP
+.B \-\-http\-version <string>
+Force an HTTP version: auto, 1.0, 1.1, 2, 2-prior (requires bundled
+curl)
+.TP
+.B \-\-proto <list>
+curl-style protocol allowlist (e.g. =https, -all,+https)
+.TP
+.B \-\-proto\-redir <list>
+Protocol allowlist applied after redirects
+.TP
+.B \-\-proto\-default <string>
+Protocol used for URLs without a scheme
+.TP
+.B \-\-tls\-version <string>
+Minimum TLS version: 1.0, 1.1, 1.2, 1.3
+.TP
+.B \-\-tls\-max <string>
+Maximum TLS version: 1.0, 1.1, 1.2, 1.3
+.TP
 .B \-\-no\-link
 Do not touch the unversioned link (the old name --unlink still works)
 .TP

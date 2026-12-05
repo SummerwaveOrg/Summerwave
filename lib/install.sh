@@ -381,6 +381,8 @@ PIP_INDEX_URL="$(mw_domain MACWAVE_PIP_INDEX "${MACWAVE_PIP_INDEX:-https://pypi.
 # Summerwave 自身文件（后面再拼 /<tag>/<路径>）。0.1.0 起按 **tag** 取，不按分支：
 # 清单已经内嵌在脚本里、哈希属于某个确定的版本，分支一动哈希就对不上。
 CORE_URL="$(mw_domain SUMMERWAVE_CORE_DOMAIN "${SUMMERWAVE_CORE_DOMAIN:-https://raw.githubusercontent.com/SummerwaveOrg/Summerwave}")"
+# 自带 curl 的产物仓（tag = curl）。它不是软件包，安装器只把裸二进制放进 sbin/。
+BOTTLE_URL="$(mw_domain SUMMERWAVE_BOTTLE_DOMAIN "${SUMMERWAVE_BOTTLE_DOMAIN:-https://github.com/SummerwaveOrg/Bottle/releases/download}")"
 # 自带 CPython 的清单
 # 解释器单独一个仓库（体积与发布节奏都和自更新数据不同）
 # 便携 Python 不在这里定地址：版本、文件名、sha256 与 Release asset id 全部由
@@ -2078,6 +2080,9 @@ INFO_DIR="$BASE_DIR/info"
 KEYS_DIR="$BASE_DIR/Keys"
 DEPS_DIR="$SHORE_DIR"
 DOWNLOAD_DIR="$BASE_DIR/downloads/tmp"
+# 自带 curl：网络能力的一部分，不是软件包。绝对路径 <base>/sbin/curl，
+# 不链接 Shore/ —— 卸载任何包都不该把下载能力一起卸掉。
+SBIN_DIR="$BASE_DIR/sbin"
 
 # 状态：一棵树一份，就在树里。<base>/var/config.sh 记版本号与构建号，
 # 没有 config.json、没有外部配置目录（见 config/configpaths.py）。
@@ -2128,7 +2133,59 @@ mw_plan "🌊 Dry run: would create the installation tree under $DISPLAY_DIR (--
     "🌊 试运行：将在 ${DISPLAY_DIR} 下建出安装树（--verbose 会列出每个目录）。"
 run_cmd mkdir -p "$INSTALL_DIR" "$SHORE_DIR" "$REPO_DIR" "$SURFBOARD_DIR" "$LIB_DIR" \
     "$NET_DIR" "$CLI_DIR" "$CONFIG_CODE_DIR" "$MAN_DIR/man1" "$INFO_DIR" "$KEYS_DIR" \
-    "$DOWNLOAD_DIR" "$STATE_DIR"
+    "$DOWNLOAD_DIR" "$STATE_DIR" "$SBIN_DIR"
+
+# 自带 curl 的来源，按优先级：
+#   1. 发布树里的 sbin/curl（构建流水线放置）；
+#   2. 已经装好的 <base>/sbin/curl（升级时保留）；
+#   3. 从 Bottle 下载 curl@<version>.<platform>（按平台校验 sha256）。
+# 复制失败不阻断安装：普通下载仍走 requests，只有显式 --http-version/--proto/
+# --tls-* 时才需要它，那时缺了会给出明确错误。
+install_sbin_curl() {
+    local source="" tag="$MW_OS_TAG-$MW_ARCH_TAG" sha="" url tmp
+    case "$tag" in
+        macos-arm64) sha="3680e78c807e4ad5d24b22b315cfa4ad2f1abb5a50d7cb65654299b93fb8c728" ;;
+    esac
+
+    if [[ -n "${CORE_TREE:-}" && -x "$CORE_TREE/sbin/curl" ]]; then
+        source="$CORE_TREE/sbin/curl"
+    elif [[ -x "$SBIN_DIR/curl" ]]; then
+        mw_detail "🌊   Bundled curl kept: $SBIN_DIR/curl" \
+                  "🌊   保留自带 curl：$SBIN_DIR/curl"
+        return 0
+    elif [[ -n "$sha" ]]; then
+        url="$BOTTLE_URL/curl/curl@8.23.0.$tag"
+        tmp="$(mw_mktemp summerwave-curl)"
+        mw_plan "🌊   Bundled curl: $SBIN_DIR/curl" "🌊   自带 curl：$SBIN_DIR/curl"
+        if ! mw_dry_run; then
+            if mw_download "$url" "$tmp" 120; then
+                if [[ "$(mw_sha256 "$tmp")" == "$sha" ]]; then
+                    run_cmd cp "$tmp" "$SBIN_DIR/curl.new" || { rm -f "$tmp"; return 0; }
+                    run_cmd chmod 755 "$SBIN_DIR/curl.new" || { rm -f "$tmp"; return 0; }
+                    run_cmd mv "$SBIN_DIR/curl.new" "$SBIN_DIR/curl" || { rm -f "$tmp"; return 0; }
+                else
+                    mw_note "🌊 Bundled curl failed its sha256 check; keeping the system one"
+                fi
+            fi
+            rm -f "$tmp"
+        fi
+        return 0
+    else
+        # 不要复制系统 curl：macOS 上复制出来的二进制一旦发起网络请求会被
+        # 系统杀掉（SIGKILL），而且版本也不受控。
+        mw_note "🌊 No bundled curl for $tag; --http-version/--proto/--tls-* are unavailable" \
+                "🌊 $tag 没有自带 curl；--http-version/--proto/--tls-* 不可用"
+        return 0
+    fi
+
+    mw_plan "🌊   Bundled curl: $SBIN_DIR/curl" "🌊   自带 curl：$SBIN_DIR/curl"
+    if mw_dry_run; then
+        return 0
+    fi
+    run_cmd cp "$source" "$SBIN_DIR/curl.new" || return 0
+    run_cmd chmod 755 "$SBIN_DIR/curl.new" || return 0
+    run_cmd mv "$SBIN_DIR/curl.new" "$SBIN_DIR/curl" || return 0
+}
 
 # 状态文件（<base>/var/config.sh）不在这里写：它是「装好了」的凭据，必须等
 # 文件真的下完才落盘 —— 见下面「写入版本凭据」一节。
@@ -2145,6 +2202,9 @@ run_cmd mkdir -p "$INSTALL_DIR" "$SHORE_DIR" "$REPO_DIR" "$SURFBOARD_DIR" "$LIB_
 if ! mw_dry_run; then
     sync_tree
 fi
+
+# 自带 curl 不属于 sync_tree 的清单（那是 Python/资源目录），单独落地。
+mw_try install_sbin_curl
 
 # ==========================================
 # 写入版本凭据（必须在文件全部到位之后）

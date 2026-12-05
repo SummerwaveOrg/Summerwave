@@ -135,7 +135,13 @@ def check_curl():
             if "--max-time" not in line and "CURL_LIMITS" not in line:
                 problems.append(f"{rel(path)}:{number} curl 没带 --max-time 或 ${{CURL_LIMITS}}")
     # Python 里组装的 curl（subprocess）；整条语句检查，因为参数常常跨行
+    # net/curl.py 是 curl 参数的唯一拼装处（base_args 调 tls.curl_flags()）；
+    # pkg/pkginstaller.py 只调用这个中央函数。两者正文里都有 "curl" 字符串，
+    # 不能再按「整段函数里出现 curl」来判。
+    centralized = {repo / "net" / "curl.py", repo / "pkg" / "pkginstaller.py"}
     for path in py_files():
+        if path in centralized:
+            continue
         text = path.read_text(encoding="utf-8")
         for node in ast.walk(parse(path)):
             if not isinstance(node, ast.stmt):

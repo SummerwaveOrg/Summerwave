@@ -22,6 +22,7 @@ import json
 import sys
 from urllib.parse import quote
 
+import curl as curl_tool
 import steplog
 
 
@@ -437,7 +438,7 @@ def fetch_text(url, timeout=30):
         except (urllib.error.URLError, UnicodeDecodeError, OSError):
             pass
 
-    result = subprocess.run(["curl", "-fsSL", "--max-time", str(max(1, int(timeout))),
+    result = subprocess.run([curl_tool.path(), "-fsSL", "--max-time", str(max(1, int(timeout))),
                              "--retry", "2", "--retry-delay", "2", "--retry-connrefused",
                              "--user-agent", tls.user_agent(),
                              *tls.curl_flags(), url],
