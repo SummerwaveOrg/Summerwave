@@ -169,10 +169,10 @@ case "$out" in
     *) fail "删掉之后没回到默认：$(printf '%s' "$out" | head -4)" ;;
 esac
 
-echo "========== 6b. set --all：一个站点地址摊成六条 =========="
+echo "========== 6b. set --all：一个站点地址摊成七条 =========="
 
-# 给不懂命令行的人只需要记一个地址。`--all` 把站点根摊成六条设置 ——
-# 站点布局是我们自己铺的（sealane/ bottle/ deps/ core/ release/ python/），
+# 给不懂命令行的人只需要记一个地址。`--all` 把站点根摊成七条设置 ——
+# 站点布局是我们自己铺的（sealane/ bottle/ deps/ core/ release/ python/ runtime/），
 # 所以可以推导，不必让人一条条敲。
 out=$(run_wave mirror set --all "https://user:pw@mirror.example.cn/Summerwave" 2>&1)
 case "$out" in
@@ -182,13 +182,14 @@ esac
 
 out=$(run_wave mirror --raw --only-set 2>&1)
 for needle in "sealane/HEAD" "/Summerwave/bottle" "/Summerwave/deps" \
-              "/Summerwave/core" "/Summerwave/release" "/Summerwave/python"; do
+              "/Summerwave/core" "/Summerwave/release" "/Summerwave/python" \
+              "/Summerwave/runtime"; do
     case "$out" in
         *"$needle"*) ;;
         *) fail "set --all 之后缺少 ${needle}：$(printf '%s' "$out" | head -3)" ;;
     esac
 done
-pass "六条地址都指向同一个站点"
+pass "七条地址都指向同一个站点"
 
 # 把 api 的完整地址再喂给 --all，不能变成 …/sealane/HEAD/bottle
 out=$(run_wave mirror set --all "https://user:pw@mirror.example.cn/Summerwave/sealane/HEAD" 2>&1)

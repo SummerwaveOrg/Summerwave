@@ -672,7 +672,7 @@ ssh -o ControlPath=$HOME/.ssh/cm-lw root@<服务器> \
 失败建 `ALERT`、成功删 `ALERT`。直接调 `mirror-sync.sh` 也可以，只是不留 `history.log`。
 
 **同步完怎么自检**（镜像开了 `auth_basic`，裸 `curl` 一律 401，别拿它当失败 ——
-2026-11-19 实测 `mirror.repohub.top` 上六条客户端路径匿名全是 401）
+2026-11-19 实测 `mirror.repohub.top` 上七条客户端路径匿名全是 401）
 
 最省事的是在服务器上直接看文件 —— 不经过认证层：
 

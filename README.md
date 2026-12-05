@@ -50,7 +50,7 @@ signed at build time and never rewritten afterwards. Full method, the two cases 
 
 ## 🌊 Latest Version
 
-0.2.1, released 2026-12-04
+0.3.0, released 2026-12-05
 
 ## 🌊 About Summerwave 
 
@@ -312,12 +312,12 @@ export SUMMERWAVE_BOTTLE_DOMAIN="https://<user>:<password>@<mirror-host>/Summerw
 export SUMMERWAVE_DEPS_DOMAIN="https://<user>:<password>@<mirror-host>/Summerwave/deps"
 ```
 
-The same credentials go into each of the six paths when you want the full set — the mirror serves all of them.
+The same credentials go into each of the seven paths when you want the full set — the mirror serves all of them.
 
 - Both `curl` and `requests` accept credentials embedded in a URL, so no client-side setup is needed.
 - These lines end up in `~/.zshrc`, **which is plain text**: never commit it, and remember the password is readable by anyone who can read that file.
 - When something fails, Summerwave replaces the password with `***` before printing the address, so pasting an error into a chat will not leak it.
-- The mirror carries the six paths, so putting the credentials into the full set above covers the "`github.com` is unreachable" case too, not just "large downloads crawl".
+- The mirror carries the seven paths, so putting the credentials into the full set above covers the "`github.com` is unreachable" case too, not just "large downloads crawl".
 
 ### The full set
 | Variable | What it fetches | Default |
