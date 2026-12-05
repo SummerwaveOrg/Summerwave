@@ -41,35 +41,45 @@ SeaLane 的包？**
 ## 三、哪些必须换成 SeaLane 包
 
 Apple 自带的第三方库，版本随 macOS 漂，甚至会被删（OpenSSL 就是前车之鉴）。
-它们应该由 SeaLane 的 `kind: deps` 包提供：
+它们应该由 SeaLane 的 `kind: deps` 包提供。
 
-| Apple 的库 | SeaLane 包 |
-| --- | --- |
-| `libz.1.dylib` | `zlib` |
-| `libiconv.2.dylib`、`libcharset.1.dylib` | `libiconv` |
-| `libcurl.4.dylib` | `libcurl` |
-| `libxml2.2.dylib` | `libxml2` |
-| `libexpat.1.dylib` | `expat`（待加） |
-| `libncurses.5.4.dylib`、`libpanel`、`libmenu` | `ncurses` |
-| `libbz2.1.0.dylib` | `bzip2` |
-| `libffi.dylib` | `libffi` |
-| `libssl.*`、`libcrypto.*` | `openssl` |
-| `libsqlite3.dylib` | `sqlite`（待加） |
-| `libpcre.*` | `pcre`（待加） |
-| `libicucore.A.dylib` | `icu` |
-| `liblzma.*` | `xz` |
-| `libzstd.*` | `zstd` |
-| `libssh2.*` | `libssh2` |
-| `libnghttp2.*` | `libnghttp2` |
-| `libpsl.*` | `libpsl` |
-| `libidn2.*` | `libidn2` |
-| `libbrotli*` | `brotli` |
-| `libarchive.*` | `libarchive` |
-| `libedit.*` | `libedit` |
-| `libxslt.*` | `libxslt` |
+**版本不是选“最新版”，而是选“同一个 soname、且这个包已经依赖的版本”。**
+具体规则：
 
-没列到的 `/usr/lib/...` 不是“自动放行”：严格模式下会被判成
-`unregistered /usr/lib dependency`，需要补表或补包。
+1. 包自己的 `deps` 里已经写了哪个版本，就用哪个版本。不要为了这次重写顺便升级。
+2. 没有 `deps` 时，用下面表里的 SeaLane canonical 版本；版本要按架构查。
+3. 只能换 **同一个 ABI major / soname**。`libncurses.5.4` 不能改成
+   `libncurses.6`，`libedit.3` 不能改成 `libedit.0`，`libssl.48` 不能改成
+   `libssl.3`；这些不是“换路径”，是换 ABI，必须重编消费者。
+4. 同一棵依赖闭包里不要出现两个同 soname 的副本（例如 `zlib@1.2.13` 和
+   `libzlib@1.3.2` 同时被拉起）。
+
+| Apple 的库 | SeaLane 包 | 当前版本 | 能否直接 `install_name_tool` |
+| --- | --- | --- | --- |
+| `libz.1.dylib` | `zlib` / `libzlib` | `1.2.13` / `1.3.2` | 可以（1.x） |
+| `libiconv.2.dylib`、`libcharset.1.dylib` | `libiconv` | `1.16` 或 `1.18` | 可以（2.x） |
+| `libcurl.4.dylib` | `libcurl` | `8.23.0` | 可以（4.x） |
+| `libxml2.2.dylib` | `libxml2` | arm64 `2.9.14`；amd64 `2.13.8` | 可以（2.x） |
+| `libbz2.1.0.dylib` | `bzip2` | `1.0.8` | 可以（实际文件 `libbz2.1.0.8.dylib`） |
+| `libzstd.1.dylib` | `zstd` | `1.6.0` | 可以（1.x） |
+| `liblzma.5.dylib` | `xz` | arm64 `5.2.10`；amd64 `5.6.4` | 可以（5.x） |
+| `libssh2.1.dylib` | `libssh2` | `1.11.1` | 可以（1.x） |
+| `libnghttp2.14.dylib` | `libnghttp2` | `1.71.0` | 可以（14.x） |
+| `libpsl.5.dylib` | `libpsl` | `0.23.1` | 可以（5.x） |
+| `libidn2.0.dylib` | `libidn2` | arm64 `2.3.8`；amd64 `2.3.4` | 可以（0.x） |
+| `libexpat.1.dylib` | `expat`（待加） | 待定 | 加包后可以（1.x） |
+| `libncurses.5.4.dylib`、`libpanel`、`libmenu` | `ncurses` | `6.6` | **不可以**：包提供的是 `libncurses.6`，ABI 不同，必须重编 |
+| `libedit.3.dylib` | `libedit` | `3.1.20260512` | **不可以**：包提供的是 `libedit.0`，ABI 不同，必须重编 |
+| `libssl.*`、`libcrypto.*` | `openssl` | `3.6.5`（已有 `3.0.15`） | **不可以**：系统是 LibreSSL 的 soname，OpenSSL 3 不兼容，必须重编 |
+| `libicucore.A.dylib` | `icu` | `75.1` | **不可以**：Apple 的 `libicucore.A` 是私有 ABI，必须重编或保留系统 |
+| `libffi.dylib` | `libffi` | `3.7.0` | 需要实测；包提供的是 `libffi.8`，不要默认能换 |
+
+目前索引里还有两个“版本不齐”的债，做跨架构替换时要注意：
+
+- `libxml2`：arm64 只有 `2.9.14`，amd64 有 `2.13.8`；
+- `xz`、`libidn2`、`ncurses` 也有 arm64/amd64 版本不一致的情况。
+
+新包按当前架构已有的版本锁；要统一版本，先补那个架构的产物，再改表。
 
 ## 四、现在怎么执行
 
