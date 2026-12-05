@@ -7,10 +7,12 @@
 #
 #   1. 架构对不对（拿 arm64 的产物去发 amd64 的条目，用户那边直接 "Bad CPU type"）；
 #   2. 签名还在不在（改过路径没重签，Apple Silicon 上根本不执行）；
-#   3. 引用里有没有写死本机路径 —— 这是 4.6 起的硬规则：除了 /usr/lib、/System、
+#   3. 引用里有没有写死本机路径 —— 这是 4.6 起的硬规则：除了系统 ABI、/System、
 #      /Library/Apple，LC_LOAD_DYLIB / LC_ID_DYLIB 里不许出现绝对路径，只能是
 #      @loader_path / @rpath / @executable_path。写死了就意味着产物只能活在构建机的
 #      那个目录里，装到用户机器上换个 base_dir 就加载不到库；
+#      --strict-system-libs 还会拦 Apple 自带的第三方库（libz/libiconv/libcurl…），
+#      它们应该由 SeaLane 的 deps 包提供，而不是跟着 macOS 版本漂；
 #   4. 整树包里有没有把构建目录写进文本文件（例如编进去的 GIT_EXEC_PATH），
 #      这类问题在 Mach-O 检查里看不见，但换台机器就指向不存在的目录；
 #   5. minos（「用户最低要哪个 macOS」）有没有超过约定地板。忘了写
@@ -42,6 +44,9 @@ TREE=0
 MAIN=""
 # 空 = 不检查 minos；build-env.sh 会按架构传 15.0（arm64）/ 12.0（x86_64）
 MAX_MINOS=""
+# 1 = 把 Apple 自带的第三方库也判成错误。build-env.sh 的 mw_verify_artifact
+# 默认打开；直接调用脚本时用 --strict-system-libs 打开。
+STRICT_SYSTEM_LIBS="${MW_STRICT_SYSTEM_LIBS:-0}"
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -49,6 +54,7 @@ while [[ $# -gt 0 ]]; do
         --tree) TREE=1; shift ;;
         --main) MAIN="${2:-}"; shift 2 ;;
         --max-minos) MAX_MINOS="${2:-}"; shift 2 ;;
+        --strict-system-libs) STRICT_SYSTEM_LIBS=1; shift ;;
         -h|--help) sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         -*) die "unknown option $1" ;;
         *) ARTIFACT="$1"; shift ;;
@@ -124,8 +130,39 @@ fi
 
 echo "🌊 Checking ${#MACHOS[@]} Mach-O file(s) from $ARTIFACT"
 
-SYSTEM_PREFIXES='^(/usr/lib/|/System/|/Library/Apple/)'
+# macOS 自己的 ABI，允许直接链。注意不是整个 /usr/lib：libz、libiconv、
+# libcurl 这些是 Apple 自带的第三方库，版本随系统漂，应该走 SeaLane deps。
+SYSTEM_ABI='^(/usr/lib/libSystem\.B\.dylib|/usr/lib/libobjc\.A\.dylib|/usr/lib/libresolv\.9\.dylib|/usr/lib/libcompression\.dylib|/usr/lib/libIOReport\.dylib|/usr/lib/libc\+\+\..*|/usr/lib/libc\+\+abi\..*)$'
+SYSTEM_FRAMEWORKS='^(/System/|/Library/Apple/|/usr/lib/swift/)'
 RELATIVE_PREFIXES='^(@loader_path/|@executable_path/|@rpath/)'
+
+apple_third_party_package() {
+    case "$(basename "$1")" in
+        libz.*) echo zlib ;;
+        libiconv.*|libcharset.*) echo libiconv ;;
+        libcurl.*) echo libcurl ;;
+        libxml2.*) echo libxml2 ;;
+        libexpat.*) echo expat ;;
+        libncurses.*|libpanel.*|libmenu.*) echo ncurses ;;
+        libbz2.*) echo bzip2 ;;
+        libffi.*) echo libffi ;;
+        libssl.*|libcrypto.*) echo openssl ;;
+        libsqlite3.*) echo sqlite ;;
+        libpcre.*) echo pcre ;;
+        libicucore.*) echo icu ;;
+        liblzma.*) echo xz ;;
+        libzstd.*) echo zstd ;;
+        libssh2.*) echo libssh2 ;;
+        libnghttp2.*) echo libnghttp2 ;;
+        libpsl.*) echo libpsl ;;
+        libidn2.*) echo libidn2 ;;
+        libbrotli*) echo brotli ;;
+        libarchive.*) echo libarchive ;;
+        libedit.*) echo libedit ;;
+        libxslt.*) echo libxslt ;;
+        *) return 1 ;;
+    esac
+}
 
 # 索引里叫 amd64，clang / lipo 报的是 x86_64 —— 同一个架构两种写法，先归一化，
 # 否则 --arch amd64 对任何 x86_64 产物都会报 "architecture is 'x86_64'"。
@@ -177,17 +214,29 @@ for binary in "${MACHOS[@]}"; do
         problem "$rel: signature does not verify (re-run codesign --force --sign -)"
     fi
 
-    # 4. 引用里不许有绝对路径
+    # 4. 引用里不许有绝对路径；--strict-system-libs 还会拦 Apple 自带的第三方库
     while IFS= read -r reference; do
         [[ -n "$reference" ]] || continue
-        [[ "$reference" =~ $SYSTEM_PREFIXES ]] && continue
+        if [[ "$reference" =~ $SYSTEM_ABI || "$reference" =~ $SYSTEM_FRAMEWORKS ]]; then
+            continue
+        fi
+        if [[ "$reference" =~ ^/usr/lib/ ]]; then
+            if package="$(apple_third_party_package "$reference")"; then
+                if [[ "$STRICT_SYSTEM_LIBS" == "1" ]]; then
+                    problem "$rel: Apple bundled third-party library $reference should come from SeaLane $package"
+                fi
+            elif [[ "$STRICT_SYSTEM_LIBS" == "1" ]]; then
+                problem "$rel: unregistered /usr/lib dependency $reference"
+            fi
+            continue
+        fi
         [[ "$reference" =~ $RELATIVE_PREFIXES ]] && continue
         problem "$rel: names an absolute path outside the system: $reference"
     done < <(otool -L "$binary" 2>/dev/null | awk 'NR > 1 && /^[[:space:]]/ {print $1}')
 
     # dylib 自己的 install name 同理
     own_id="$(otool -D "$binary" 2>/dev/null | sed -n '2p')"
-    if [[ -n "$own_id" && ! "$own_id" =~ $SYSTEM_PREFIXES && ! "$own_id" =~ $RELATIVE_PREFIXES ]]; then
+    if [[ -n "$own_id" && ! "$own_id" =~ $SYSTEM_ABI && ! "$own_id" =~ $SYSTEM_FRAMEWORKS && ! "$own_id" =~ $RELATIVE_PREFIXES ]]; then
         problem "$rel: install name is an absolute path: $own_id"
     fi
 done

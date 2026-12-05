@@ -39,6 +39,69 @@ from pathlib import Path
 
 # -------------------- 判据 --------------------
 
+# Apple 自带的第三方库：能换成 SeaLane 包，就不该直接链系统副本。
+# 键是 install name 的文件名前缀；值是 SeaLane 里对应的包名。
+APPLE_THIRD_PARTY_LIBS = {
+    "libz.": "zlib",
+    "libiconv.": "libiconv",
+    "libcharset.": "libiconv",
+    "libcurl.": "libcurl",
+    "libxml2.": "libxml2",
+    "libexpat.": "expat",
+    "libncurses.": "ncurses",
+    "libpanel.": "ncurses",
+    "libmenu.": "ncurses",
+    "libbz2.": "bzip2",
+    "libffi.": "libffi",
+    "libssl.": "openssl",
+    "libcrypto.": "openssl",
+    "libsqlite3.": "sqlite",
+    "libpcre.": "pcre",
+    "libicucore.": "icu",
+    "liblzma.": "xz",
+    "libzstd.": "zstd",
+    "libssh2.": "libssh2",
+    "libnghttp2.": "libnghttp2",
+    "libpsl.": "libpsl",
+    "libidn2.": "libidn2",
+    "libbrotli": "brotli",
+    "libarchive.": "libarchive",
+    "libedit.": "libedit",
+    "libxslt.": "libxslt",
+}
+
+# macOS 自己的 ABI，允许直接链。这里不是“所有 /usr/lib” —— 那正是以前漏掉
+# Apple 自带第三方库的原因。
+SYSTEM_ABI_ALLOWED = (
+    "/usr/lib/libSystem.B.dylib",
+    "/usr/lib/libobjc.A.dylib",
+    "/usr/lib/libresolv.9.dylib",
+    "/usr/lib/libcompression.dylib",
+    "/usr/lib/libIOReport.dylib",
+)
+
+
+def is_system_abi_ref(ref):
+    if ref in SYSTEM_ABI_ALLOWED:
+        return True
+    # libc++/libc++abi 是 macOS 的 C++ ABI；自己带一套 LLVM libc++ 容易和系统框架
+    # 的 ODR/ABI 打架，所以保留系统的。
+    if ref.startswith(("/usr/lib/libc++.", "/usr/lib/libc++abi.")):
+        return True
+    return ref.startswith(("/System/", "/Library/Apple/", "/usr/lib/swift/"))
+
+
+def system_library_replacement(ref):
+    """返回这条 /usr/lib 依赖应由哪个 SeaLane 包替代；不是 Apple 第三方库则返回空串。"""
+    if not ref.startswith("/usr/lib/"):
+        return ""
+    name = os.path.basename(ref)
+    for prefix, package in APPLE_THIRD_PARTY_LIBS.items():
+        if name.startswith(prefix):
+            return package
+    return ""
+
+
 # 上游元数据与缓存：脏，但不影响运行
 # 判据按**路径段**而不是整串前缀：conda 的 info/ 落在 `Shore/<名>/<版本>/info`，
 # 整串匹配永远够不着它（曾经就是这么漏的）。
@@ -290,16 +353,21 @@ def _check_exec_bits(report, entries):
                 report.error("bin/ 下没有执行位", rel)
 
 
-def _check_macho_refs(report, root):
+def _check_macho_refs(report, root, strict_system_libs=False):
     """Mach-O 的 `LC_LOAD_DYLIB` / `LC_ID_DYLIB` 不许指向构建机的绝对路径。
 
     这一项只在 stage 是真实目录、且有 `otool` 时做 —— 归档里没有可执行的二进制。
     与 `build/ports/scripts/selfbuilt_check.sh` 的同类检查判据一致，只是那边是给
     自编产物用的闸门，这里一样要拦上游产物。
+
+    `strict_system_libs` 打开时，Apple 自带的第三方库（libz/libiconv/libcurl/...）
+    也算错误：它们应该由 SeaLane 的 deps 包提供，而不是跟着 macOS 版本漂。
     """
     if not shutil.which("otool"):
         return
     root = Path(root)
+    third_party = {}
+    warned = set()
     for path in sorted(root.rglob("*")):
         if not path.is_file() or path.is_symlink():
             continue
@@ -316,7 +384,28 @@ def _check_macho_refs(report, root):
             if _is_build_path_ref(ref):
                 report.error("Mach-O 引用构建机绝对路径",
                              str(path.relative_to(root)), ref)
-
+                continue
+            if is_system_abi_ref(ref):
+                continue
+            package = system_library_replacement(ref)
+            if package:
+                third_party.setdefault(ref, [package, 0])[1] += 1
+                if not strict_system_libs and ref not in warned:
+                    report.warn("Apple 自带第三方库（待替换）",
+                                str(path.relative_to(root)), f"{ref} → {package}")
+                    warned.add(ref)
+                continue
+            if ref.startswith("/usr/lib/"):
+                # 白名单外的 /usr/lib：可能是新库，也可能是漏掉的第三方库。
+                third_party.setdefault(ref, ["未登记", 0])[1] += 1
+                if not strict_system_libs and ref not in warned:
+                    report.warn("未登记的 /usr/lib 依赖",
+                                str(path.relative_to(root)), ref)
+                    warned.add(ref)
+    if strict_system_libs:
+        for ref, (package, count) in sorted(third_party.items()):
+            report.error("Apple 自带第三方库", f"{count} 个 Mach-O",
+                         f"{ref} → {package}")
 
 def _macho_dependencies(otool_output):
     """从 `otool -L` 的输出里取出依赖引用。
@@ -510,7 +599,7 @@ def _rosetta_can_run(archs):
 # -------------------- 入口 --------------------
 
 
-def audit_stage(root, with_macho_refs=True):
+def audit_stage(root, with_macho_refs=True, strict_system_libs=False, system_libs_only=False):
     report = Report()
     entries = list(_walk_stage(root))
 
@@ -520,13 +609,17 @@ def audit_stage(root, with_macho_refs=True):
         except OSError:
             return None
 
+    if system_libs_only:
+        _check_macho_refs(report, root, strict_system_libs=True)
+        return report
+
     _check_junk(report, entries)
     _check_empty_dirs(report, entries)
     _check_dangling(report, entries)
     _check_build_paths(report, entries, read_bytes)
     _check_exec_bits(report, entries)
     if with_macho_refs:
-        _check_macho_refs(report, root)
+        _check_macho_refs(report, root, strict_system_libs=strict_system_libs)
     return report
 
 
@@ -583,16 +676,29 @@ def main(argv=None):
     parser.add_argument("--json", action="store_true", dest="as_json")
     parser.add_argument("--allow-info", action="store_true",
                         help="treat conda's info/ as acceptable (it is only a warning anyway)")
+    parser.add_argument("--strict-system-libs", action="store_true",
+                        help="treat Apple's bundled third-party libraries "
+                             "(libz/libiconv/libcurl/...) as errors; they should come "
+                             "from SeaLane deps packages")
+    parser.add_argument("--system-libs-only", action="store_true",
+                        help="only check Mach-O system-library dependencies "
+                             "(implies --strict-system-libs; useful for auditing an "
+                             "existing install tree)")
     args = parser.parse_args(argv)
 
     if args.archive:
         if args.smoke:
             parser.error("--smoke needs --stage (an archive has no runnable tree)")
+        if args.strict_system_libs or args.system_libs_only:
+            parser.error("--strict-system-libs/--system-libs-only need --stage "
+                         "(an archive has no runnable tree)")
         report = audit_archive(args.archive)
     else:
         if not os.path.isdir(args.stage):
             parser.error(f"not a directory: {args.stage}")
-        report = audit_stage(args.stage)
+        report = audit_stage(args.stage,
+                             strict_system_libs=args.strict_system_libs or args.system_libs_only,
+                             system_libs_only=args.system_libs_only)
 
     if args.allow_info:
         report.warnings = [w for w in report.warnings if w["kind"] != "conda 元数据 info/"]

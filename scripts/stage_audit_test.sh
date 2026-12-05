@@ -279,6 +279,35 @@ contains "fat 二进制不被误判成引用构建机" "$OUT" 'flagged: False'
 contains "真·构建机绝对路径仍然被拦" "$OUT" 'bad flagged: True'
 
 echo ""
+echo "========== 13. Apple 自带第三方库的判定 =========="
+OUT="$("$PYTHON" - "$SCRIPT_DIR" <<'PYEOF'
+import sys
+sys.path.insert(0, sys.argv[1])
+import stage_audit
+checks = [
+    ("/usr/lib/libz.1.dylib", "zlib"),
+    ("/usr/lib/libiconv.2.dylib", "libiconv"),
+    ("/usr/lib/libcurl.4.dylib", "libcurl"),
+    ("/usr/lib/libexpat.1.dylib", "expat"),
+    ("/usr/lib/libncurses.5.4.dylib", "ncurses"),
+]
+for ref, package in checks:
+    got = stage_audit.system_library_replacement(ref)
+    print(f"{ref} -> {got}")
+    assert got == package, (ref, got, package)
+assert stage_audit.is_system_abi_ref("/usr/lib/libSystem.B.dylib")
+assert stage_audit.is_system_abi_ref("/usr/lib/libc++.1.dylib")
+assert not stage_audit.is_system_abi_ref("/usr/lib/libz.1.dylib")
+assert not stage_audit.system_library_replacement("/usr/lib/libSystem.B.dylib")
+print("policy: ok")
+PYEOF
+)"
+contains "libz 判成 SeaLane zlib" "$OUT" '/usr/lib/libz.1.dylib -> zlib'
+contains "libiconv 判成 SeaLane libiconv" "$OUT" '/usr/lib/libiconv.2.dylib -> libiconv'
+contains "libcurl 判成 SeaLane libcurl" "$OUT" '/usr/lib/libcurl.4.dylib -> libcurl'
+contains "系统 ABI 不误判" "$OUT" 'policy: ok'
+
+echo ""
 echo "=========================================="
 echo -e "${GREEN}Passed: $PASSED${RESET}"
 if [[ "$FAILED" -gt 0 ]]; then

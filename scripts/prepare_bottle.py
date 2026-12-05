@@ -848,7 +848,8 @@ def prune_build_path_trees(target):
 
 def prepare(infosource, kind, name, version, arch, out_dir, keep, prune=(), ca_bundle=False,
             wrap_scripts_for=(), bundle_deps=(), move_to_bin_names=(), skip_deps=(),
-            source="auto", cache=None, smoke=True, audit=True, os_name=None, graft=None):
+            source="auto", cache=None, smoke=True, audit=True, os_name=None, graft=None,
+            strict_system_libs=True):
     work = Path(tempfile.mkdtemp(prefix=f"prepare-{name}-"))
     try:
         stage = work / "stage"
@@ -1007,7 +1008,7 @@ def prepare(infosource, kind, name, version, arch, out_dir, keep, prune=(), ca_b
         # 2.6 静态体检：悬空链接、执行位、Mach-O 引用构建机路径这类「装完才炸」
         #     的东西，必须在打包之前拦住。上游产物不是我们编的，这些都可能带着。
         if audit:
-            stage_report = stage_audit.audit_stage(stage)
+            stage_report = stage_audit.audit_stage(stage, strict_system_libs=strict_system_libs)
             for item in stage_report.errors:
                 detail = f" — {item['detail']}" if item["detail"] else ""
                 print(f"🌊 ERROR  {item['kind']}: {item['path']}{detail}", file=sys.stderr)
@@ -1102,7 +1103,7 @@ def prepare(infosource, kind, name, version, arch, out_dir, keep, prune=(), ca_b
 
 
 def batch(infosource, out_dir, source, cache, only, limit, kinds, tsv, skip_existing,
-          smoke=True, audit=True, os_name=None):
+          smoke=True, audit=True, os_name=None, strict_system_libs=True):
     """把索引里所有记录重打一遍。断点续跑：产物已在 out_dir 就跳过。"""
     from sync_payloads import records
 
@@ -1137,7 +1138,8 @@ def batch(infosource, out_dir, source, cache, only, limit, kinds, tsv, skip_exis
         try:
             result = prepare(infosource, kind, name, version, arch, out_dir,
                              keep=False, source=source, cache=cache,
-                             smoke=smoke, audit=audit, os_name=record_os)
+                             smoke=smoke, audit=audit, os_name=record_os,
+                             strict_system_libs=strict_system_libs)
         except SystemExit as error:            # prepare() 用 sys.exit 报错
             failures.append((f"{name}@{version}.{record_os}-{arch}", str(error)))
             print(f"🌊 FAILED: {error}", flush=True)
@@ -1186,6 +1188,10 @@ def main():
                         help="skip running every executable once (faster batch runs)")
     parser.add_argument("--no-audit", action="store_true",
                         help="skip the static staging/archive audit (not recommended)")
+    parser.add_argument("--allow-apple-third-party", action="store_true",
+                        help="allow Apple's bundled third-party libraries "
+                             "(libz/libiconv/libcurl/...) in the payload; new packages "
+                             "should leave this off and use SeaLane deps")
     parser.add_argument("--ca-bundle", action="store_true",
                         help="copy the staged ca-certificates bundle into <包>/ssl/cert.pem "
                              "(conda assumes one shared prefix; our trees are per-package)")
@@ -1236,7 +1242,8 @@ def main():
         kinds = {k.strip() for k in args.kinds.split(",") if k.strip()}
         return batch(Path(args.infosource), Path(args.out), args.source, cache,
                      only, args.limit, kinds, args.tsv, args.resume,
-                     smoke=not args.no_smoke, audit=not args.no_audit, os_name=args.os)
+                     smoke=not args.no_smoke, audit=not args.no_audit, os_name=args.os,
+                     strict_system_libs=not args.allow_apple_third_party)
 
     if not (args.kind and args.name and args.version):
         parser.error("either --all, or --kind + --name + --version")
@@ -1252,7 +1259,8 @@ def main():
             wrap_scripts_for=wrap_scripts_for, bundle_deps=bundle_deps,
             move_to_bin_names=move_names, skip_deps=skip_deps,
             source=args.source, graft=graft,
-            cache=cache, smoke=not args.no_smoke, audit=not args.no_audit, os_name=args.os)
+            cache=cache, smoke=not args.no_smoke, audit=not args.no_audit, os_name=args.os,
+            strict_system_libs=not args.allow_apple_third_party)
     return 0
 
 

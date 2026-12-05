@@ -4,7 +4,8 @@
 每一条都对应一次真实踩过的坑，写在「为什么」里。
 
 配套文档：[RELEASE-CHECKLIST.md](./RELEASE-CHECKLIST.md)（发版本）、
-[CI-AND-PITFALLS.md](./CI-AND-PITFALLS.md)（CI 的坑）。
+[CI-AND-PITFALLS.md](./CI-AND-PITFALLS.md)（CI 的坑）、
+[SYSTEM-LIB-POLICY.md](./SYSTEM-LIB-POLICY.md)（哪些 `/usr/lib` 依赖必须换成 SeaLane 包）。
 
 ---
 
