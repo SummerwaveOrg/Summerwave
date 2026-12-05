@@ -18,6 +18,9 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(dirname "$SCRIPT_DIR")"
 PYTHON=${PYTHON:-python3}
 
+# shellcheck source=./components.sh
+source "$SCRIPT_DIR/components.sh"
+
 PASSED=0
 FAILED=0
 pass() { echo -e "  ${GREEN}✅ $1${RESET}"; PASSED=$((PASSED + 1)); }
@@ -26,7 +29,7 @@ fail() { echo -e "  ${RED_BOLD}❌ $1${RESET}"; FAILED=$((FAILED + 1)); }
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/network-flags.XXXXXX")
 WORK=$(cd "$WORK" && pwd -P)
 trap 'rm -rf "$WORK"' EXIT
-BASE="$WORK/opt/macwave"
+BASE="$(sandbox_base_dir "$WORK")"
 mkdir -p "$BASE/libexec" "$BASE/downloads/tmp"
 cat > "$BASE/libexec/curl" <<'FAKE'
 #!/bin/sh
