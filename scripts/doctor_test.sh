@@ -78,6 +78,9 @@ build_tree() {  # build_tree healthy|broken
             > "$BASE/Shore/old/1/Note"
         mkdir -p "$BASE/Shore/broken/1.0.bak"     # 中断留下的备份目录
         printf 'x' > "$BASE/downloads/tmp/a.partial"
+        mkdir -p "$BASE/Shore/gitui"              # 装到一半，版本目录没落下
+        mkdir -p "$BASE/downloads/tmp/extract_1234"   # 解压暂存没删掉
+        printf 'x' > "$BASE/downloads/tmp/leftover.tar.bz2"   # 下完但没装上
     fi
 }
 
@@ -112,6 +115,14 @@ doctor
     || fail "漏了 .bak 目录"
 [[ "$OUT" == *"unfinished download(s)"* ]] && pass "提醒了没下完的 .partial" \
     || fail "没提 .partial"
+[[ "$OUT" == *"empty package directory Shore/gitui"* ]] && pass "报出中断留下的空包目录" \
+    || fail "漏了空包目录：$(printf '%.400s' "$OUT")"
+[[ "$OUT" == *"rm -rf"*"Shore/gitui"* ]] && pass "并给出可执行的清理命令" \
+    || fail "空包目录没给修复命令"
+[[ "$OUT" == *"leftover extraction directory"*"extract_1234"* ]] && pass "报出没删的 extract_*" \
+    || fail "漏了 extract_* 暂存目录：$(printf '%.400s' "$OUT")"
+[[ "$OUT" == *"no installed package uses"*"leftover.tar.bz2"* ]] && pass "报出没人引用的已下载归档" \
+    || fail "漏了未安装的归档：$(printf '%.400s' "$OUT")"
 
 echo
 echo "========== 3. note 不计入退出码 =========="
@@ -119,11 +130,21 @@ echo "========== 3. note 不计入退出码 =========="
 # 只有 .partial（note）时，退出码应当是 0
 build_tree healthy
 printf 'x' > "$BASE/downloads/tmp/b.partial"
+# 仍有收据引用的归档不算残渣
+printf '{"schema": 1, "name": "jq", "version": "1.8.2", "requested": true, "bottle": {"file": "kept.tar.bz2"}}\n' \
+    > "$BASE/Shore/jq/1.8.2/Note"
+printf 'x' > "$BASE/downloads/tmp/kept.tar.bz2"
 doctor
 [[ "$RC" -eq 0 ]] && pass "只有 note 时退出码 0" || fail "note 被算成了问题（rc=${RC}）"
 [[ "$OUT" == *"unfinished download(s)"* ]] && pass "但仍然打出来" || fail "note 没打出来"
+[[ "$OUT" == *"leftover extraction"* ]] && pass "extract_* 残渣同样按 note 处理" \
+    || fail "extract_* 没打出来：$(printf '%.300s' "$OUT")"
+[[ "$OUT" == *"no installed package uses"* ]] && pass "未安装的归档同样按 note 处理" \
+    || fail "未安装归档没打出来：$(printf '%.300s' "$OUT")"
+[[ "$OUT" != *"kept.tar.bz2"* ]] && pass "收据里引用过的归档不误报" \
+    || fail "把还有主的归档报成了残渣：$(printf '%.300s' "$OUT")"
 [[ "$OUT" == *"note(s)"* ]] && pass "汇总里说明了有几条 note" || fail "汇总没提 note"
-rm -f "$BASE/downloads/tmp/b.partial"
+rm -f "$BASE/downloads/tmp/b.partial" "$BASE/downloads/tmp/kept.tar.bz2"
 
 echo
 echo "========== 4. --raw：一行一条、可 grep、无 🌊 =========="

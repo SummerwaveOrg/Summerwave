@@ -74,6 +74,32 @@ def _highest(versions):
     return get_max_version(versions)
 
 
+def _package_dirs():
+    """Shore/ 下的包目录名字 —— 不看里面有没有版本目录。"""
+    if not PAYLOAD.is_dir():
+        return []
+    return [name for name in sorted(os.listdir(str(PAYLOAD)))
+            if (PAYLOAD / name).is_dir()]
+
+
+def _preview(items):
+    """前三条 + 总数：发现里点名几个就够，别把整屏刷满。"""
+    if len(items) <= 3:
+        return ", ".join(items)
+    return f"{', '.join(items[:3])}, … ({len(items)} total)"
+
+
+def _archives_in_use():
+    """收据里记下的产物文件名 —— downloads/tmp 里这些归档仍然有主。"""
+    names = set()
+    for name, version in _installed_dirs():
+        note = read_note(PAYLOAD / name / version)
+        file_name = ((note or {}).get("bottle") or {}).get("file")
+        if file_name:
+            names.add(file_name)
+    return names
+
+
 # -------------------- 检查项 --------------------
 
 def check_base_dir():
@@ -119,6 +145,16 @@ def check_installed():
         if version.endswith(".bak"):
             findings.append(Finding("installed", f"leftover backup directory Shore/{name}/{version}",
                                     "delete it once you are sure the package works"))
+    # 版本目录一个都没有：装到一半被打断，parent 目录留下来成了空壳。
+    # `_installed_dirs()` 只看 <名>/<版本>，所以这类目录以前是隐形的。
+    for name in _package_dirs():
+        package = PAYLOAD / name
+        if any((package / entry).is_dir() for entry in os.listdir(str(package))):
+            continue
+        findings.append(Finding("installed",
+                                f"empty package directory Shore/{name} left behind "
+                                "by an interrupted install",
+                                f"rm -rf '{package}' once no wave process is running"))
     return findings
 
 
@@ -218,26 +254,54 @@ def check_arch():
 
 
 def check_downloads():
-    """下载暂存目录里的残渣。只是提醒：install/uninstall 会自己清理。"""
+    """下载暂存目录里的残渣。只是提醒：install/uninstall 会自己清理 .partial。"""
     if not DOWNLOAD_TMP.is_dir():
         return []
-    partials = [name for name in os.listdir(str(DOWNLOAD_TMP)) if name.endswith(".partial")]
-    if not partials:
-        return []
-    return [Finding("downloads",
-                    f"{len(partials)} unfinished download(s) in downloads/tmp",
-                    "they are removed automatically once they are 7 days old",
-                    severity="note")]
+    entries = sorted(os.listdir(str(DOWNLOAD_TMP)))
+    findings = []
+
+    partials = [name for name in entries if name.endswith(".partial")]
+    if partials:
+        findings.append(Finding("downloads",
+                                f"{len(partials)} unfinished download(s) in downloads/tmp",
+                                "they are removed automatically once they are 7 days old",
+                                severity="note"))
+
+    # extract_<pid>/ 是解压用的暂存目录，正常路径结束时会删掉；只有进程被强杀才留下。
+    extracts = [name for name in entries
+                if name.startswith("extract_") and (DOWNLOAD_TMP / name).is_dir()]
+    if extracts:
+        noun = "directory" if len(extracts) == 1 else "directories"
+        findings.append(Finding("downloads",
+                                f"{len(extracts)} leftover extraction {noun} in "
+                                f"downloads/tmp: {_preview(extracts)}",
+                                "rm -rf them once no wave process is running",
+                                severity="note"))
+
+    # 下载完成、但没有任何收据还引用它的归档：装到一半或装完又卸了。
+    installed_files = _archives_in_use()
+    archives = [name for name in entries
+                if not name.startswith(".")
+                and not name.endswith(".partial")
+                and name not in installed_files
+                and (DOWNLOAD_TMP / name).is_file()]
+    if archives:
+        findings.append(Finding("downloads",
+                                f"{len(archives)} downloaded archive(s) in downloads/tmp "
+                                f"that no installed package uses: {_preview(archives)}",
+                                "rm them once no wave process is running",
+                                severity="note"))
+    return findings
 
 
 CHECKS = (
     ("base-dir", check_base_dir, "install root exists and is writable"),
     ("tree", check_tree, "the six component directories are present"),
-    ("installed", check_installed, "every version directory has its executable"),
+    ("installed", check_installed, "every package directory has a version with its executable"),
     ("links", check_links, "unversioned links exist and point at something"),
     ("dependencies", check_dependencies, "no dependency tree is orphaned"),
     ("arch", check_arch, "installed packages match this machine's CPU"),
-    ("downloads", check_downloads, "downloads/tmp is not full of abandoned partials"),
+    ("downloads", check_downloads, "downloads/tmp has no abandoned partials, extracts or archives"),
 )
 
 
