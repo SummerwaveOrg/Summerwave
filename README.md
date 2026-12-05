@@ -50,7 +50,7 @@ signed at build time and never rewritten afterwards. Full method, the two cases 
 
 ## 🌊 Latest Version
 
-0.3.0, released 2026-12-05
+0.3.1, released 2026-12-05
 
 ## 🌊 About Summerwave 
 
