@@ -31,13 +31,7 @@ def bundled_path(base_dir=None):
     if base_dir is None:
         from configpaths import load_base_dir
         base_dir = load_base_dir()
-    path = Path(base_dir) / "libexec" / "curl"
-    if path.is_file():
-        return path
-    # 0.3.x 及更早把 curl 放在 sbin/；升级后的第一次 selfupdate 可能还没把
-    # 旧文件搬走，读旧位置兜底一次。安装器会在下一轮删掉旧文件。
-    legacy = Path(base_dir) / "sbin" / "curl"
-    return legacy if legacy.is_file() else path
+    return Path(base_dir) / "libexec" / "curl"
 
 
 def path(base_dir=None):

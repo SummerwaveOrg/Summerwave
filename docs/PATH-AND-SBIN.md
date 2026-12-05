@@ -75,8 +75,8 @@ sudo /opt/macwave/sbin/checkra1n -c
 
 ## 迁移
 
-- 旧版把自带 `curl` 放在 `<base>/sbin/curl`。新安装器会搬到
-  `<base>/libexec/curl`，然后删掉旧文件。
-- 旧版 `checkra1n` 链接在 `<base>/bin/`。新版本带 `sudo: "true"` 重装后，
-  `linker` 会摘掉 `bin/` 里指向同一个包的旧链接，改建到 `sbin/`。
+当前没有历史用户，**不保留旧布局兼容**：
+
+- 自带 `curl` 只读 `<base>/libexec/curl`，不再读 `sbin/curl`。
+- `sudo: "true"` 的包直接在 `sbin/` 建链；旧 `bin/` 链接不会自动搬。
 - `bin/wave` 由安装器创建；`lib/` 从 PATH 移除后，`wave` 仍然可用。

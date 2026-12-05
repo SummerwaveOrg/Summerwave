@@ -2144,8 +2144,7 @@ run_cmd chmod 755 "$SBIN_DIR" "$LIBEXEC_DIR"
 # 自带 curl 的来源，按优先级：
 #   1. 发布树里的 libexec/curl（构建流水线放置）；
 #   2. 已经装好的 <base>/libexec/curl（升级时保留）；
-#   3. 0.3.x 的旧位置 <base>/sbin/curl（升级时搬过来，然后删掉旧文件）；
-#   4. 从 Runtime 下载 curl@<version>.<platform>（按平台校验 sha256）。
+#   3. 从 Runtime 下载 curl@<version>.<platform>（按平台校验 sha256）。
 # 复制失败不阻断安装：普通下载仍走 requests，只有显式 --http-version/--proto/
 # --tls-* 时才需要它，那时缺了会给出明确错误。
 install_libexec_curl() {
@@ -2162,12 +2161,6 @@ install_libexec_curl() {
     elif [[ -x "$LIBEXEC_DIR/curl" ]]; then
         mw_detail "🌊   Bundled curl kept: $LIBEXEC_DIR/curl" \
                   "🌊   保留自带 curl：$LIBEXEC_DIR/curl"
-        run_cmd rm -f "$SBIN_DIR/curl" || true
-        return 0
-    elif [[ -x "$SBIN_DIR/curl" ]]; then
-        mw_detail "🌊   Moving bundled curl: $SBIN_DIR/curl -> $LIBEXEC_DIR/curl" \
-                  "🌊   迁移自带 curl：$SBIN_DIR/curl -> $LIBEXEC_DIR/curl"
-        run_cmd mv "$SBIN_DIR/curl" "$LIBEXEC_DIR/curl" || return 0
         return 0
     elif [[ -n "$sha" ]]; then
         url="$RUNTIME_URL/curl-$CURL_VERSION/curl@$CURL_VERSION.$tag"
@@ -2201,8 +2194,6 @@ install_libexec_curl() {
     run_cmd cp "$source" "$LIBEXEC_DIR/curl.new" || return 0
     run_cmd chmod 755 "$LIBEXEC_DIR/curl.new" || return 0
     run_cmd mv "$LIBEXEC_DIR/curl.new" "$LIBEXEC_DIR/curl" || return 0
-    # 旧位置的文件不再需要；sbin 现在只放 sudo 命令。
-    run_cmd rm -f "$SBIN_DIR/curl" || true
 }
 
 # 状态文件（<base>/var/config.sh）不在这里写：它是「装好了」的凭据，必须等
