@@ -71,8 +71,7 @@ import pathlib, sys
 setup = next(pathlib.Path(sys.argv[1]).glob("src/moarvm-*/MoarVM-*/build/setup.pm"))
 text = setup.read_text()
 old = "CC=\\'$(CC)\\' CFLAGS=\\'-fPIC\\' $(MAKE) -f Makefile"
-new = ("$(MAKE) -f Makefile CC=\\'$(CC)\\' "
-       "CFLAGS=\\'$(CFLAGS) -fPIC\\' ASFLAGS=\\'$(CFLAGS)\\'")
+new = "$(MAKE) -f Makefile CC=\\'$(CC) $(CFLAGS)\\'"
 if old in text:
     setup.write_text(text.replace(old, new, 1))
 elif new not in text:
@@ -107,19 +106,18 @@ import pathlib, re, sys
 tree, stage, prefix = (pathlib.Path(sys.argv[1]).resolve(),
                        sys.argv[2], sys.argv[3])
 needles = (stage + prefix, stage)
+# rstar / mktemp 有时给 /var/…，有时给 /private/var/…；只按字符串比较会
+# 漏掉另一种写法，所以同时用正则判断是否命中。
+pattern = re.compile(
+    rb"/(?:private/)?var/folders/[^\s\"']*?/root" + re.escape(prefix.encode()))
 for path in tree.rglob("*"):
     if not path.is_file() or path.is_symlink():
         continue
     data = path.read_bytes()
     if b"\0" in data:
         continue
-    if not any(n.encode() in data for n in needles):
+    if not any(n.encode() in data for n in needles) and not pattern.search(data):
         continue
-    # rstar 的日志会把 /var 写成 /private/var；统一按“任意暂存根 + 安装前缀”
-    # 匹配，别只比较字符串。
-    import re
-    pattern = re.compile(
-        rb"/(?:private/)?var/folders/[^\s\"']*?/root" + re.escape(prefix.encode()))
     data = pattern.sub(prefix.encode(), data)
     data = data.replace((stage + prefix).encode(), prefix.encode())
     data = data.replace(stage.encode(), b"")

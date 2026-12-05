@@ -652,6 +652,7 @@ ldid             by Jay Freeman (saurik) / Procursus Team
 lefthook         by Evil Martians
 linuxwave        by Orhun Parmaksız
 lsd              by Abin Simon
+m4               by Free Software Foundation
 macmon           by Vlad Kens
 mint             by Yonas Kolb
 mise             by jdx
@@ -668,6 +669,7 @@ palera1n         by palera1n Team
 pandoc           by John MacFarlane
 protoc           by Google LLC
 pyenv            by pyenv contributors
+raku             by The Raku community
 rclone           by rclone
 restic           by restic
 rg               by Andrew Gallant
