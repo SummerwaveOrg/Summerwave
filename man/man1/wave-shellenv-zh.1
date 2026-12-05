@@ -9,8 +9,8 @@ wave-shellenv-zh \- 打印一段把 Summerwave 的目录加到 PATH 前面的 sh
 eval 一次即可；它自己什么也不改。
 .SH 示例
 .nf
-eval "$(~/.local/macwave/lib/wave shellenv)"
-echo 'eval "$(~/.local/macwave/lib/wave shellenv)"' >> ~/.zprofile
+eval "$(/opt/macwave/bin/wave shellenv)"
+echo 'eval "$(/opt/macwave/bin/wave shellenv)"' >> ~/.zprofile
 .fi
 .SH 另见
 wave-zh(1)

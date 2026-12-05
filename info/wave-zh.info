@@ -773,8 +773,8 @@ eval 一次即可；它自己什么也不改。
 
 Examples:
 
-     eval "$(~/.local/macwave/lib/wave shellenv)"
-     echo 'eval "$(~/.local/macwave/lib/wave shellenv)"' >> ~/.zprofile
+     eval "$(/opt/macwave/bin/wave shellenv)"
+     echo 'eval "$(/opt/macwave/bin/wave shellenv)"' >> ~/.zprofile
 
 
 File: wave-zh.info, Node: version, Next: manual, Prev: shellenv, Up: Top

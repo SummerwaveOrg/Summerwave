@@ -9,8 +9,8 @@ Print the shell code that prepends Summerwave's directories to PATH. You
 eval it once from your shell profile; it does nothing on its own.
 .SH EXAMPLES
 .nf
-eval "$(~/.local/macwave/lib/wave shellenv)"
-echo 'eval "$(~/.local/macwave/lib/wave shellenv)"' >> ~/.zprofile
+eval "$(/opt/macwave/bin/wave shellenv)"
+echo 'eval "$(/opt/macwave/bin/wave shellenv)"' >> ~/.zprofile
 .fi
 .SH SEE ALSO
 wave(1)

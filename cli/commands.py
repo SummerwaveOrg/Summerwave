@@ -579,8 +579,8 @@ COMMANDS = (
         flags=[
         ],
         examples=[
-            "eval \"$(~/.local/macwave/lib/wave shellenv)\"",
-            "echo 'eval \"$(~/.local/macwave/lib/wave shellenv)\"' >> ~/.zprofile",
+            "eval \"$(/opt/macwave/bin/wave shellenv)\"",
+            "echo 'eval \"$(/opt/macwave/bin/wave shellenv)\"' >> ~/.zprofile",
         ],
     ),
     Command(
