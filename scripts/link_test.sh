@@ -336,8 +336,15 @@ rm -rf "${PAYLOAD_DIR:?}/${PKG:?}/3.0"
 
 echo ""
 echo "========== 11. sudo 包链接进 sbin/ =========="
+# 模拟旧版：3.9 还是普通包，链接在 bin/；4.0 声明 sudo，重链时必须把旧裸链摘掉。
+mkdir -p "$PAYLOAD_DIR/$PKG/3.9/bin"
+printf '#!/bin/sh\necho "Old Tool!"\n' > "$PAYLOAD_DIR/$PKG/3.9/bin/$PKG"
+chmod +x "$PAYLOAD_DIR/$PKG/3.9/bin/$PKG"
+ln -sfn "../Shore/$PKG/3.9/bin/$PKG" "$BIN_DIR/$PKG@3.9"
+ln -sfn "../Shore/$PKG/3.9/bin/$PKG" "$BIN_DIR/$PKG"
 install_fake_sudo "4.0"
 python3 "$WAVE_BIN" link "$PKG@4.0" </dev/null >/dev/null
+check "11.0 旧 bin/ 裸链接被摘掉" "$(link_state "$BIN_DIR/$PKG")" "no"
 check "11.1 sudo 包的主链接在 sbin/" "$(link_state "$SBIN_DIR/$PKG")" "yes"
 check "11.2 sudo 包不再出现在 bin/" "$(link_state "$BIN_DIR/$PKG")" "no"
 check "11.3 linkquery 仍能看到版本" "$(python3 "$WAVE_BIN" linkquery "$PKG")" "🌊 $PKG => 4.0"
@@ -345,8 +352,8 @@ python3 "$WAVE_BIN" unlink "$PKG" </dev/null >/dev/null
 check "11.4 unlink 摘掉的是 sbin/ 的链接" "$(link_state "$SBIN_DIR/$PKG")" "no"
 python3 "$WAVE_BIN" link "$PKG" </dev/null >/dev/null
 check "11.5 link 重新建到 sbin/" "$(link_state "$SBIN_DIR/$PKG")" "yes"
-rm -rf "${PAYLOAD_DIR:?}/${PKG:?}/4.0"
-rm -f "$SBIN_DIR/$PKG" "$SBIN_DIR/$PKG@4.0"
+rm -rf "${PAYLOAD_DIR:?}/${PKG:?}/4.0" "${PAYLOAD_DIR:?}/${PKG:?}/3.9"
+rm -f "$SBIN_DIR/$PKG" "$SBIN_DIR/$PKG@4.0" "$BIN_DIR/$PKG@3.9"
 
 echo ""
 echo "=========================================="
