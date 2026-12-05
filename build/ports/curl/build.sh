@@ -21,6 +21,9 @@ set -o pipefail
 VERSION="8.23.0"
 NGHTTP2="1.71.0"
 OPENSSL="3.5.10"
+CURL_SHA256="e3de77cfa6367083c776a26647fc9f633b538c06c3baa73d931a252ac8f72b49"
+NGHTTP2_SHA256="0cdd35ecec77919b4b7b245f87fe8d2216e3d62da854eb0838c594ff058042fc"
+OPENSSL_SHA256="809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03"
 TARGET="${1:-macos-arm64}"
 
 case "$TARGET" in
@@ -68,11 +71,23 @@ WORK="$(mktemp -d "${TMPDIR:-/tmp}/curl-build.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
 JOBS="$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)"
 
+verify_source() {
+    local file="$1" expected="$2" actual
+    actual="$(shasum -a 256 "$file" | awk '{print $1}')"
+    if [ "$actual" != "$expected" ]; then
+        echo "sha256 mismatch for $file" >&2
+        echo "  expected $expected" >&2
+        echo "  actual   $actual" >&2
+        exit 1
+    fi
+}
+
 build_openssl() {
     echo "🌊 OpenSSL $OPENSSL ($TARGET)"
     bash "$FETCH" \
         "https://github.com/openssl/openssl/releases/download/openssl-${OPENSSL}/openssl-${OPENSSL}.tar.gz" \
         "$WORK/openssl.tar.gz"
+    verify_source "$WORK/openssl.tar.gz" "$OPENSSL_SHA256"
     tar -xzf "$WORK/openssl.tar.gz" -C "$WORK"
     (
         cd "$WORK/openssl-${OPENSSL}"
@@ -89,6 +104,7 @@ build_nghttp2() {
     bash "$FETCH" \
         "https://github.com/nghttp2/nghttp2/releases/download/v${NGHTTP2}/nghttp2-${NGHTTP2}.tar.gz" \
         "$WORK/ng.tar.gz"
+    verify_source "$WORK/ng.tar.gz" "$NGHTTP2_SHA256"
     tar -xzf "$WORK/ng.tar.gz" -C "$WORK"
     (
         cd "$WORK/nghttp2-${NGHTTP2}"
@@ -107,6 +123,7 @@ build_curl() {
     bash "$FETCH" \
         "https://github.com/curl/curl/releases/download/curl-8_23_0/curl-${VERSION}.tar.gz" \
         "$WORK/curl.tar.gz"
+    verify_source "$WORK/curl.tar.gz" "$CURL_SHA256"
     tar -xzf "$WORK/curl.tar.gz" -C "$WORK"
 
     local ca_bundle ldflags
