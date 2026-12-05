@@ -21,12 +21,12 @@ PATH 现在只有两个目录：
 
 ## 二、必须 sudo 的包真正只有 root 能装、能跑
 
-SeaLane 里标了 `sudo: "true"` 的包（目前是 `checkra1n`，以及 Linux 版 `palera1n`）：
+SeaLane 里标了 `sudo: "true"` 的包（目前只有 Linux 版 `palera1n`）：
 
 - 必须用 root 安装：
 
   ```bash
-  sudo /opt/macwave/bin/wave install checkra1n
+  sudo /opt/macwave/bin/wave install <名>
   ```
 
   非 root 会在下载前被拒绝，避免包目录归安装者所有、`0700` 拦不住他本人。
@@ -39,7 +39,7 @@ SeaLane 里标了 `sudo: "true"` 的包（目前是 `checkra1n`，以及 Linux �
 普通用户直接执行会得到 `Permission denied`；正确写法：
 
 ```bash
-sudo /opt/macwave/sbin/checkra1n --help
+sudo /opt/macwave/sbin/<名> --help
 ```
 
 ## 三、Apple 第三方依赖策略
@@ -61,7 +61,7 @@ wave selfupdate
 
 ```bash
 command -v wave                 # 应指向 /opt/macwave/bin/wave
-sudo /opt/macwave/sbin/checkra1n --help
+sudo /opt/macwave/sbin/<名> --help
 ```
 
 如果当前 shell 的 PATH 还是旧布局，重开终端或重新执行：

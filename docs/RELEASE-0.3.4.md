@@ -11,8 +11,8 @@
 chmod -R u+rwX,g+rwX,o+rX,o-w /opt/macwave
 ```
 
-这一步的本意是让管理员组能继续装包，但它也会把 `checkra1n` 这类
-sudo 包的目标从 `0700 root:wheel` 改回 `775`。结果是升级一次之后，普通用户又能
+这一步的本意是让管理员组能继续装包，但它也会把 sudo 包（目前只有 Linux
+版 `palera1n`）的目标从 `0700 root:wheel` 改回 `775`。结果是升级一次之后，普通用户又能
 直接执行这些命令。
 
 0.3.4 在每次交还整棵树之后重新扫描 `Shore/*/*/.needs_sudo`：
@@ -31,15 +31,15 @@ wave selfupdate
 安装器会顺带修复现有 sudo 包的权限。确认：
 
 ```bash
-ls -ld /opt/macwave/Shore/checkra1n/*/bin
-# 应为 drwx------ root wheel
+ls -ld /opt/macwave/Shore/palera1n/*/bin 2>/dev/null
+# Linux 版应为 drwx------ root wheel
 ```
 
 ## 二、索引数据
 
-- `checkra1n` 的所有 macOS 版本记录都带 `sudo: "true"`。
 - `palera1n` 只在 Linux 版本记录上带 `sudo: "true"`；macOS 官方用法是
   `palera1n -l`，不需要 sudo，因此 macOS 记录不带这个字段。
+- `checkra1n` 在 macOS 上实测普通用户可直接运行，4 条 macOS 记录都不带 `sudo`。
 - 两条 Linux 记录（`gsed`、`dos2unix`）误带的 macOS `min_os` 已删除。
   `min_os` 是 macOS 版本记录的可选字段；Linux 记录不需要它。
 

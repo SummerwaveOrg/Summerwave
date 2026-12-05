@@ -618,7 +618,7 @@ min_os: "12.0"
 写错值（既不是 `binary` 也不是 `tree`）客户端会直接拒绝安装，`validate_update_records.py`
 也会拦下。
 
-需要 root 的命令（`checkra1n`、Linux 版 `palera1n` 这类）在版本记录里多写一行：
+需要 root 的命令（目前只有 Linux 版 `palera1n` 这类）在版本记录里多写一行：
 
 ```
 sudo: "true"
@@ -628,6 +628,10 @@ sudo: "true"
 `<根>/bin/`；安装必须用 `sudo /opt/macwave/bin/wave install <名>`，目标会被
 设成 `0700 root:wheel`。客户端**不会**自动加 `sudo`。目录分工、`sudo` 的
 `secure_path` 和迁移规则见 [PATH-AND-SBIN.md](./PATH-AND-SBIN.md)。
+
+注意这是**平台相关**的：`palera1n` 在 Linux 官方写 `sudo palera1n -l`，所以 Linux
+记录标 `true`；macOS 官方写 `palera1n -l`，macOS 记录不标。`checkra1n` 在 macOS
+实测普通用户也能直接运行，同样不标。
 
 安装时 `depsmanager.sh` 会在包目录根下写一个空文件 `Shore/{名}/{版本}/.is_a_tree`。
 它是**给装好之后的逻辑看的**，索引里不写它：
