@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # bash 3.2 (macOS)
-# 本文件最近一次更新于：2026-11-26
+# 本文件最近一次更新于：2026-12-05
 
 # Summerwave 🌊 Official Installer
 # This script downloads wave.py, installs dependencies, and configures PATH.
@@ -2137,6 +2137,9 @@ mw_plan "🌊 Dry run: would create the installation tree under $DISPLAY_DIR (--
 run_cmd mkdir -p "$INSTALL_DIR" "$SHORE_DIR" "$REPO_DIR" "$SURFBOARD_DIR" "$LIB_DIR" \
     "$NET_DIR" "$CLI_DIR" "$CONFIG_CODE_DIR" "$MAN_DIR/man1" "$INFO_DIR" "$KEYS_DIR" \
     "$DOWNLOAD_DIR" "$STATE_DIR" "$SBIN_DIR" "$LIBEXEC_DIR"
+# sbin 必须可遍历，否则 sudo 的 PATH 查找/command -v 会失败；真正的 root-only
+# 限制在包的目标文件上（depsmanager.sh 的 0700 root:wheel）。
+run_cmd chmod 755 "$SBIN_DIR" "$LIBEXEC_DIR"
 
 # 自带 curl 的来源，按优先级：
 #   1. 发布树里的 libexec/curl（构建流水线放置）；

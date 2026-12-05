@@ -1556,6 +1556,19 @@ def _install_single_locked(input_string):
                 code=errorcode.DATA)
     needs_sudo = sudo_value in ("true", "1")
 
+    # sudo 包的最终权限是 root:wheel 0700；非 root 安装会留下一份
+    # “管理员是 owner”的文件，0700 拦不住安装者本人。所以在下载前就拒绝，
+    # 让调用方改用绝对路径的 sudo —— sudo 的 secure_path 不含 <base>/bin。
+    if needs_sudo and os.geteuid() != 0:
+        launcher = BASE_DIR / "bin" / "wave"
+        steplog.fail(
+            f"{ParsePkgName}@{ParsePkgVersion} needs root; run it with sudo",
+            request=pkg_version_url,
+            extra="the package is marked sudo: \"true\" in the index",
+            hint=[f"sudo {launcher} install {ParsePkgName}",
+                  "its binary and sbin link must be owned by root:wheel"],
+                code=errorcode.PERMISSION)
+
     # 5.2 实验性：版本记录可以声明 min_os，低于它时警告并问一句（4.3 转正）。
     # 放在下载之前：答复是「不装」时不该先花带宽。
     if not confirm_min_os(resp.text, ParsePkgName, ParsePkgVersion, config["force"]):

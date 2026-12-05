@@ -266,6 +266,15 @@ def broken_link_target(pkg_name, versions):
 
 
 def uninstall_versions(pkg_name, versions, keep_link=False, force=False):
+    # sudo 包的目标是 root:wheel 0700，普通用户连删都删不掉；提前给出可操作的提示，
+    # 不要等 shutil.rmtree 抛 PermissionError。
+    needs_root = any((pkg_dir(pkg_name, version) / ".needs_sudo").is_file()
+                     for version in versions)
+    if needs_root and os.geteuid() != 0:
+        print(f"{RED_BOLD}🌊 Error: {pkg_name} is a sudo package; uninstall it as root.{RESET}")
+        print(f"{YELLOW}🌊   sudo {BASE_DIR}/bin/wave uninstall {pkg_name}{RESET}")
+        sys.exit(1)
+
     if keep_link:
         broken = broken_link_target(pkg_name, versions)
         if broken:

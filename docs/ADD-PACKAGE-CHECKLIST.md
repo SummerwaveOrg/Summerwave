@@ -625,8 +625,9 @@ sudo: "true"
 ```
 
 它只影响链接位置：主命令与整树包 `bin/` 下的其余命令进 `<根>/sbin/`，不进
-`<根>/bin/`；客户端**不会**自动加 `sudo`。目录分工、`sudo` 的 `secure_path`
-和迁移规则见 [PATH-AND-SBIN.md](./PATH-AND-SBIN.md)。
+`<根>/bin/`；安装必须用 `sudo /opt/macwave/bin/wave install <名>`，目标会被
+设成 `0700 root:wheel`。客户端**不会**自动加 `sudo`。目录分工、`sudo` 的
+`secure_path` 和迁移规则见 [PATH-AND-SBIN.md](./PATH-AND-SBIN.md)。
 
 安装时 `depsmanager.sh` 会在包目录根下写一个空文件 `Shore/{名}/{版本}/.is_a_tree`。
 它是**给装好之后的逻辑看的**，索引里不写它：

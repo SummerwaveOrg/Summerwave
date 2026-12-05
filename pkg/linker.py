@@ -113,6 +113,19 @@ def link_dir_for(name, version):
     return SBIN_DIR if is_sudo_package(name, version) else BIN_DIR
 
 
+def _require_sudo_write(name):
+    # sudo 包的目标是 root:wheel，sbin 也是 root 可写；非 root 直接给提示，
+    # 不要让 PermissionError 以 traceback 的形式冒出来。
+    if os.geteuid() == 0:
+        return
+    if SBIN_DIR.exists() and os.access(str(SBIN_DIR), os.W_OK):
+        # 测试树/自定义安装根可能仍是当前用户可写；按实际情况放行。
+        return
+    print(f"{RED_BOLD}🌊 Error: {name} is a sudo package; use sudo.{RESET}")
+    print(f"{YELLOW}🌊   sudo {BASE_DIR}/bin/wave link {name}{RESET}")
+    sys.exit(1)
+
+
 def link_target(name, version, bin_name=None):
     # 链接应当指向哪个相对路径（相对 <根>/bin）。形态由安装目录里的标记决定，
     # 索引里的 install 字段只在安装那一刻用，这里不重新读索引。
@@ -217,6 +230,8 @@ def create_link(name, version):
     name = require_safe_token(name, "package name")
     version = require_safe_token(version, "package version")
     target_dir = link_dir_for(name, version)
+    if target_dir == SBIN_DIR:
+        _require_sudo_write(name)
     target_dir.mkdir(parents=True, exist_ok=True)
 
     # 改分类（旧版本在 bin、新版本声明 sudo）时，先清掉另一个目录里指向本包的所有链接。
@@ -283,6 +298,8 @@ def remove_package_links(name):
     命令变成 command not found，`linkquery -a` 还会把它们报成孤儿。
     """
     name = require_safe_token(name, "package name")
+    if any(is_sudo_package(name, version) for version in installed_versions(name)):
+        _require_sudo_write(name)
     removed = []
     for directory in link_dirs():
         for link_name in linked_bin_names(name):
@@ -330,6 +347,8 @@ def remove_versioned_links(name, version):
 
 def remove_link(name):
     name = require_safe_token(name, "package name")
+    if any(is_sudo_package(name, version) for version in installed_versions(name)):
+        _require_sudo_write(name)
     removed = False
     for directory in link_dirs():
         link = directory / name

@@ -39,7 +39,17 @@ sudo: "true"
 
 ## `sbin/` 不等于自动 sudo
 
-`sbin/` 是**命名约定**，不是安全边界。Homebrew 和 MacPorts 也这么用：
+`sbin/` 首先是**命名约定**；真正“只有 root 能执行”还要靠权限：
+
+- `sbin/` 目录：`0755 root:wheel`（保证 PATH 查找、`command -v` 正常）。
+- 目标的二进制：`0700 root:wheel`。
+- 整树包：目标包的 `bin/` 目录 `0700 root:wheel`。
+- **软链接的权限位没有意义**，限制的是目标。
+- 不要用 `4755` setuid：那是“普通用户执行时变 root”，正好相反。
+- `sudo: "true"` 的包必须用 `sudo /opt/macwave/bin/wave install ...` 安装；
+  非 root 会在下载前被拒绝，否则 owner 是安装者，`0700` 拦不住他本人。
+
+Homebrew 和 MacPorts 的 `sbin/` 没有强制 root，只是管理命令的约定：
 
 - Homebrew 的 `brew shellenv` 会把 `$(brew --prefix)/bin` 和
   `$(brew --prefix)/sbin` 一起加进 PATH；`nginx`、`dnsmasq` 这类守护进程/管理命令

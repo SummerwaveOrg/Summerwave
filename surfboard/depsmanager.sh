@@ -678,6 +678,27 @@ mw_install_artifact() {
     rm -f "$MW_TARGET_DIR/$MW_SUDO_MARKER"
     if [[ "$MW_SUDO" == "1" ]]; then
         : > "$MW_TARGET_DIR/$MW_SUDO_MARKER"
+
+        # 真正的“必须 sudo”：目标归 root，普通用户没有执行位。
+        # sbin 目录保持 0755，保证 PATH 查找/command -v 正常；限制落在目标上。
+        local protected
+        if [[ "$MW_INSTALL_MODE" == "tree" ]]; then
+            protected="$MW_TARGET_DIR/bin"
+        else
+            protected="$MW_TARGET_DIR/$MW_BIN_NAME"
+        fi
+        chown -R 0:0 "$MW_TARGET_DIR" || {
+            echo -e "${RED_BOLD}🌊 Error: cannot chown the sudo package to root:wheel.${RESET}" >&2
+            exit 1
+        }
+        chmod 700 "$protected" || {
+            echo -e "${RED_BOLD}🌊 Error: cannot make $protected root-only.${RESET}" >&2
+            exit 1
+        }
+        if [[ -d "$MW_BASE_DIR/sbin" ]]; then
+            chown 0:0 "$MW_BASE_DIR/sbin" || true
+            chmod 755 "$MW_BASE_DIR/sbin" || true
+        fi
     fi
 
     mw_write_deps_file "$MW_TARGET_DIR" "$deps_str"
