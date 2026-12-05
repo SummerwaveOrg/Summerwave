@@ -3,6 +3,9 @@
 > 本项目把 `sbin/` 当作 **sudo binary** 的缩写，而不是 FHS 里泛指的
 > “system binary”。名字仍沿用 Unix 习惯，但语义更窄：只有 SeaLane 记录声明
 > `sudo: "true"` 的命令才进来，而且目标权限真正限制为 root。
+>
+> 写到这里突然想到：比起 “system binary”，`sudo binary` 似乎更适合我们的
+> `sbin/` 😊
 
 ## 目录分工
 
