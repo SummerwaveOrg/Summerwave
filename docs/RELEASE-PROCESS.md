@@ -28,20 +28,23 @@ TAG="v$VERSION"
 
 ## 2. 对齐 main 并打 tag
 
-`main` 与 `1.0` 必须指向同一个提交；只接受快进：
+`main` 与 `1.0` 的**文件树**必须一致。`main` 上保留着历史合并提交，所以通常
+不是快进，而是再合并一次（不要 squash、不要 force）：
 
 ```bash
 git switch 1.0
 git pull --ff-only
 git switch main
-git merge --ff-only 1.0
+git pull --ff-only
+git merge --no-ff 1.0 -m "Merge 1.0 into main (0.3.0)"
 git push origin main
 ```
 
-如果快进失败，先看差异，不要 force：
+合并前先看一眼差异，确认只有 `1.0` 的新提交：
 
 ```bash
 git log --oneline --graph main...1.0
+git diff --stat main 1.0
 ```
 
 然后打带注释的 tag 并推送：
