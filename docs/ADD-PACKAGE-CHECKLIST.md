@@ -618,7 +618,7 @@ min_os: "12.0"
 写错值（既不是 `binary` 也不是 `tree`）客户端会直接拒绝安装，`validate_update_records.py`
 也会拦下。
 
-需要 root 的命令（`checkra1n`、`palera1n` 这类）在版本记录里多写一行：
+需要 root 的命令（`checkra1n`、Linux 版 `palera1n` 这类）在版本记录里多写一行：
 
 ```
 sudo: "true"

@@ -11,7 +11,7 @@
 chmod -R u+rwX,g+rwX,o+rX,o-w /opt/macwave
 ```
 
-这一步的本意是让管理员组能继续装包，但它也会把 `checkra1n`、`palera1n` 这类
+这一步的本意是让管理员组能继续装包，但它也会把 `checkra1n` 这类
 sudo 包的目标从 `0700 root:wheel` 改回 `775`。结果是升级一次之后，普通用户又能
 直接执行这些命令。
 
@@ -37,7 +37,9 @@ ls -ld /opt/macwave/Shore/checkra1n/*/bin
 
 ## 二、索引数据
 
-- `checkra1n`、`palera1n` 的所有 macOS 与 Linux 版本记录都已带 `sudo: "true"`。
+- `checkra1n` 的所有 macOS 版本记录都带 `sudo: "true"`。
+- `palera1n` 只在 Linux 版本记录上带 `sudo: "true"`；macOS 官方用法是
+  `palera1n -l`，不需要 sudo，因此 macOS 记录不带这个字段。
 - 两条 Linux 记录（`gsed`、`dos2unix`）误带的 macOS `min_os` 已删除。
   `min_os` 是 macOS 版本记录的可选字段；Linux 记录不需要它。
 

@@ -21,7 +21,7 @@ PATH 现在只有两个目录：
 
 ## 二、必须 sudo 的包真正只有 root 能装、能跑
 
-SeaLane 里标了 `sudo: "true"` 的包（目前是 `checkra1n`、`palera1n`）：
+SeaLane 里标了 `sudo: "true"` 的包（目前是 `checkra1n`，以及 Linux 版 `palera1n`）：
 
 - 必须用 root 安装：
 

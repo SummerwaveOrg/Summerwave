@@ -5,7 +5,7 @@
 | 目录 | 放什么 | 在 PATH 里？ |
 | --- | --- | --- |
 | `bin/` | 普通命令的裸名软链接；`bin/wave` 是 `lib/wave` 的软链接 | 是 |
-| `sbin/` | 需要 root 的命令（`checkra1n`、`palera1n`…） | 是（但不会自动提权） |
+| `sbin/` | 需要 root 的命令（`checkra1n`；Linux 版 `palera1n`） | 是（但不会自动提权） |
 | `libexec/` | 客户端自己用的内部程序，目前只有 `curl` | 否 |
 | `lib/` | `wave` 启动器与 Python 代码 | 否 |
 
@@ -30,6 +30,8 @@ sudo: "true"
 
 - 缺省 / `false`：链接进 `bin/`。
 - `true`：主命令和整树包 `bin/` 下的其余命令都进 `sbin/`。
+- 这个字段按**平台**判断：`palera1n` 在 Linux 上官方写 `sudo palera1n -l`，所以
+  Linux 记录标 `true`；macOS 官方写 `palera1n -l`，macOS 记录不标。
 - 安装时 `depsmanager.sh` 在包目录根下写 `.needs_sudo`，`linker.py` 和
   `shellenv.py` 之外的链接逻辑都据此判断。
 - 写错值（不是 `true` / `false` / 省略）客户端会拒绝安装；这是索引数据缺陷。
