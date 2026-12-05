@@ -236,6 +236,47 @@ else
     fi
 fi
 
+# -------------------- 6. 交还整棵树后 sudo 包仍然是 0700 --------------------
+#
+# `hand_over_*` 会 chmod -R 整个安装根；如果之后不补回 sudo 包的权限，
+# 升级一次就把 `0700 root:wheel` 变成 775，普通用户又能执行 checkra1n。
+
+echo
+echo "========== 交还整树后的 sudo 权限 =========="
+
+SUDO_ROOT=$(new_root sudo_restore)
+mkdir -p "$SUDO_ROOT/Shore/tree/1.0/bin" "$SUDO_ROOT/Shore/bin/1.0" \
+         "$SUDO_ROOT/Shore/normal/1.0" "$SUDO_ROOT/sbin"
+: > "$SUDO_ROOT/Shore/tree/1.0/.needs_sudo"
+: > "$SUDO_ROOT/Shore/tree/1.0/.is_a_tree"
+printf '#!/bin/sh\n' > "$SUDO_ROOT/Shore/tree/1.0/bin/tool"
+: > "$SUDO_ROOT/Shore/bin/1.0/.needs_sudo"
+printf '#!/bin/sh\n' > "$SUDO_ROOT/Shore/bin/1.0/tool"
+printf '#!/bin/sh\n' > "$SUDO_ROOT/Shore/normal/1.0/tool"
+chmod 755 "$SUDO_ROOT/Shore/tree/1.0/bin/tool" \
+          "$SUDO_ROOT/Shore/bin/1.0/tool" \
+          "$SUDO_ROOT/Shore/normal/1.0/tool"
+chmod 700 "$SUDO_ROOT/sbin"
+
+out=$(/bin/bash -c '
+mode() { stat -f %Lp "$1" 2>/dev/null || stat -c %a "$1"; }
+SHORE_DIR="$1/Shore"
+SBIN_DIR="$1/sbin"
+as_privileged() { case "$1" in chown) return 0 ;; *) "$@" ;; esac; }
+eval "$(sed -n "/^restore_sudo_packages()/,/^}$/p" "$2")"
+restore_sudo_packages || exit 1
+printf "%s %s %s %s\n" \
+    "$(mode "$SHORE_DIR/tree/1.0/bin")" \
+    "$(mode "$SHORE_DIR/bin/1.0/tool")" \
+    "$(mode "$SHORE_DIR/normal/1.0/tool")" \
+    "$(mode "$SBIN_DIR")"
+' _ "$SUDO_ROOT" "$INSTALL_SH")
+if [[ "$out" == "700 700 755 755" ]]; then
+    pass "sudo 包的树 bin/ 与单文件目标恢复 0700，普通包不动，sbin 仍 0755"
+else
+    fail "sudo 权限恢复结果不对：$out（期望 700 700 755 755）"
+fi
+
 echo
 echo "=========================================="
 echo -e "🌊 Passed: $PASSED"

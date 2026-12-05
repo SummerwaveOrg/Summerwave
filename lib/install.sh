@@ -1468,6 +1468,8 @@ hand_over_linux_install() {
     as_privileged chmod -R u+rwX,g+rwX,o+rX,o-w "$dir" || return 1
     # setgid 只给目录：文件上的 setgid 是强制锁，含义完全不同。
     as_privileged find "$dir" -type d -exec chmod g+s {} + || return 1
+    # 上面的 chmod -R 会把 sudo 包的 0700 一并放宽；交还整棵树之后要补回来。
+    restore_sudo_packages || return 1
 
     # 组共享。三个坑（都是 LinuxWave 实测过的）：
     #   * `groupadd -f` 幂等 —— useradd -m 通常已经建了同名组，但装到已有账户的
@@ -1579,6 +1581,36 @@ hand_over_system_install() {
     as_privileged chmod -R u+rwX,g+rwX,o+rX,o-w "$dir" || return 1
     # 只给目录加 setgid：文件上的 setgid 是另一种含义（强制锁），不该乱设。
     as_privileged find "$dir" -type d -exec chmod g+s {} + || return 1
+    # 上面的 chmod -R 会把 sudo 包的 0700 一并放宽；交还整棵树之后要补回来。
+    restore_sudo_packages || return 1
+    return 0
+}
+
+restore_sudo_packages() {
+    # hand_over_* 的 chmod -R 会让 sudo 包重新变成 775/664。每次交还整棵树后，
+    # 按 .needs_sudo 标记把目标收回 root:wheel 0700。
+    local marker pkg protected file
+    [[ -d "$SHORE_DIR" ]] || return 0
+
+    for marker in "$SHORE_DIR"/*/*/.needs_sudo; do
+        [[ -e "$marker" ]] || continue
+        pkg="${marker%/.needs_sudo}"
+        as_privileged chown -R 0:0 "$pkg" || return 1
+
+        if [[ -d "$pkg/bin" && -f "$pkg/.is_a_tree" ]]; then
+            as_privileged chmod 700 "$pkg/bin" || return 1
+        else
+            # 单文件包：顶层就是那个可执行文件（Note/_DEPS 等不是可执行位）。
+            while IFS= read -r file; do
+                as_privileged chmod 700 "$file" || return 1
+            done < <(find "$pkg" -maxdepth 1 -type f -perm -0100 -print)
+        fi
+    done
+
+    if [[ -d "$SBIN_DIR" ]]; then
+        as_privileged chown 0:0 "$SBIN_DIR" || return 1
+        as_privileged chmod 755 "$SBIN_DIR" || return 1
+    fi
     return 0
 }
 
