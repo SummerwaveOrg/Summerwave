@@ -33,6 +33,7 @@ mirror.repohub.top/Summerwave       宝塔 + nginx，纯静态文件树
 | Summerwave 自身的文件 | `SUMMERWAVE_CORE_DOMAIN` | `<版本>/<路径>` |
 | 自更新（发布列表、install.sh 与其签名） | `SUMMERWAVE_RELEASE_DOMAIN` | `…/releases/latest`、`…/releases/tags/<tag>`、`…/releases/assets/<id>` |
 | 自带 CPython | `SUMMERWAVE_PYTHON_DOMAIN` | `<文件名>`（摊平放四个 tar.gz） |
+| 内置运行时（自带 curl） | `SUMMERWAVE_RUNTIME_DOMAIN` | `curl-<版本>/<文件名>` |
 | pip | `MACWAVE_PIP_INDEX` | 一个 PEP 503 索引 |
 
 ### 每一个 URL 是怎么拼出来的
@@ -50,11 +51,16 @@ mirror.repohub.top/Summerwave       宝塔 + nginx，纯静态文件树
 | `SUMMERWAVE_DEPS_DOMAIN` | `<deps>/<依赖名>/<文件名>` | 同上 |
 | `SUMMERWAVE_CORE_DOMAIN` | `<core>/<ref>/<仓库内路径>` | 与仓库树同构 |
 | `SUMMERWAVE_PYTHON_DOMAIN` | `<python>/<文件名>`（如 `cpython-3.14.9-macos-amd64.tar.gz`） | 四个 tar.gz 摊平 |
+| `SUMMERWAVE_RUNTIME_DOMAIN` | `<runtime>/curl-<版本>/<文件名>` | 按组件版本分目录 |
 | `SUMMERWAVE_RELEASE_DOMAIN` | `<release>/releases/latest` | GitHub 那份 JSON 的副本 |
 | | `<release>/releases?per_page=N` | 同上（预览渠道） |
 | | `<release>/releases/tags/<tag>` | 同上 |
 | | `<release>/releases/download/<tag>/install.sh` 与 `.sig` | 两个文件 |
 | `MACWAVE_PIP_INDEX` | PEP 503 索引 | 任意 PyPI 镜像 |
+
+`runtime/` 是内置运行时仓库的 Release 资产，`mirror-sync.sh` 目前只同步
+`bottle/` 与 `deps/`；curl 这类内置组件升级时，按上面的路径手动 `rsync`
+一次即可。它变化很少，不值得为它把同步脚本再加一条网络依赖。
 
 ### 为什么有些地方以前设不了
 
@@ -358,6 +364,27 @@ location ~* ^/Summerwave/core/[^/]+/ {
 ```
 
 `deps/`、`bottle/` 的路径不受影响（它们有自己的 `location` 与后缀规则，且不含这些文件名）。
+
+**`/Summerwave/runtime/` 还要单独放行一次。** 宝塔的「敏感目录」规则里有
+`runtime` 这一段：
+
+```nginx
+location ~* /(…|node_modules|runtime)/ { return 404; }
+```
+
+它是大小写不敏感的正则，会把 `SUMMERWAVE_RUNTIME_DOMAIN` 的默认路径整个吃掉。
+用 `^~` 前缀 location 压过正则（`^~` 命中后不再看正则），`auth_basic` 不写
+`off`，仍然要密码：
+
+```nginx
+location ^~ /Summerwave/runtime/ {
+    try_files $uri =404;
+}
+```
+
+症状是产物文件全都在服务器上、`ls` 看得到，HTTP 却一律 404；`manifest.json`
+和 `curl@…` 都一样。
+
 改完 `nginx -t && nginx -s reload`，然后**带凭据**抽查三个点：
 
 ```bash
@@ -430,6 +457,7 @@ curl -fsSL https://mirror.repohub.top/Summerwave/bottle/jq/jq%401.7.1.macos-arm6
 SUMMERWAVE_CORE_DOMAIN=https://mirror.repohub.top/Summerwave/core \
 SUMMERWAVE_SELFUPDATE_DOMAIN=https://mirror.repohub.top/Summerwave/selfupdate \
 SUMMERWAVE_PYTHON_DOMAIN=https://mirror.repohub.top/Summerwave/python \
+SUMMERWAVE_RUNTIME_DOMAIN=https://mirror.repohub.top/Summerwave/runtime \
 /bin/bash -c "$(curl -fsSL https://mirror.repohub.top/Summerwave/core/lib/install.sh)"
 ```
 
@@ -471,6 +499,7 @@ SUMMERWAVE_PYTHON_DOMAIN=https://mirror.repohub.top/Summerwave/python \
 | `SUMMERWAVE_API_DOMAIN` | 软件包索引与「列出版本」清单 | `<根>/Summerwave/infosource/<ref>/…` |
 | `SUMMERWAVE_CORE_DOMAIN` | Summerwave 自身的代码（`lib/`、`pkg/`、`surfboard/`） | `<根>/Summerwave/core/<分支>/…` |
 | `SUMMERWAVE_PYTHON_DOMAIN` | 自带 CPython（独立仓库） | `<根>/Summerwave/python/pythondata/…` |
+| `SUMMERWAVE_RUNTIME_DOMAIN` | 内置运行时（独立仓库） | `<根>/Summerwave/runtime/curl-<版本>/…` |
 
 `infosource/` 底下那层 ref **必须写在变量值里**（Summerwave 用 `HEAD`）：
 
@@ -515,6 +544,7 @@ done
 ```bash
 export SUMMERWAVE_BOTTLE_DOMAIN=https://mirror.repohub.top/Summerwave/bottle
 export SUMMERWAVE_DEPS_DOMAIN=https://mirror.repohub.top/Summerwave/deps
+export SUMMERWAVE_RUNTIME_DOMAIN=https://mirror.repohub.top/Summerwave/runtime
 export SUMMERWAVE_SELFUPDATE_DOMAIN=https://mirror.repohub.top/Summerwave/selfupdate
 ```
 
@@ -642,7 +672,7 @@ ssh -o ControlPath=$HOME/.ssh/cm-lw root@<服务器> \
 失败建 `ALERT`、成功删 `ALERT`。直接调 `mirror-sync.sh` 也可以，只是不留 `history.log`。
 
 **同步完怎么自检**（镜像开了 `auth_basic`，裸 `curl` 一律 401，别拿它当失败 ——
-2026-11-19 实测 `mirror.repohub.top` 上六条客户端路径匿名全是 401）
+2026-11-19 实测 `mirror.repohub.top` 上七条客户端路径匿名全是 401）
 
 最省事的是在服务器上直接看文件 —— 不经过认证层：
 

@@ -35,7 +35,33 @@ ARM64_HINTS = ("aarch64", "arm64")
 AMD64_HINTS = ("x86_64", "amd64", "x64", "linux64")
 # 明显不是可安装产物的东西
 NOT_PAYLOAD = (".deb", ".rpm", ".apk", ".sig", ".asc", ".sha256", ".sha256sum",
-               ".txt", ".json", ".sbom", ".pem", ".cert", ".intoto.jsonl")
+               ".txt", ".json", ".sbom", ".pem", ".cert", ".intoto.jsonl",
+               # 补丁与仪表化构建：名字里带 linux 与架构，但**不是能装的东西**。
+               # deno 发 .bsdiff（增量补丁）、bun 发 *-profile（带性能计数的构建）。
+               ".bsdiff", ".patch", ".diff")
+# 变体里挑哪一个：同一架构常有十几个产物（fips / mlx / jetpack / rocm / cuda），
+# 我们要的是最普通的那个。
+VARIANT_PENALTY = ("profile", "fips", "mlx", "jetpack", "rocm", "cuda", "musl", "static",
+                   "baseline", "debug", "dbg")
+ARCHIVE_HINTS = (".tar.gz", ".tar.xz", ".tgz", ".txz", ".tar.bz2", ".zip")
+
+
+def score_asset(asset_name, package_name):
+    """同一个架构有多个候选时，谁更像「该装的那一份」。越大越好。"""
+    n = asset_name.lower()
+    score = 0
+    if n.endswith(ARCHIVE_HINTS):
+        score += 5
+    score -= sum(2 for hint in VARIANT_PENALTY if hint in n)
+    if n.startswith(package_name.lower()):
+        score += 2
+    # 同一个 release 里常有「另一个程序」的包：sccache 的发布里既有
+    # `sccache-v0.20.1-x86_64-…`（本包），也有 `sccache-dist-v0.20.1-x86_64-…`
+    # （另一个可执行文件 sccache-dist）。两者都拿满分，光靠长度分不开 ——
+    # `-dist` 单独扣一档。
+    if "-dist" in n or "_dist" in n:
+        score -= 3
+    return score
 
 URL_RE = re.compile(r"^https://github\.com/(?P<owner>[^/]+)/(?P<repo>[^/]+)/releases/download/(?P<tag>[^/]+)/")
 
@@ -47,7 +73,10 @@ def classify(asset_name):
         return None
     if any(hint in n for hint in UNSUPPORTED_ARCH):
         return None
-    if not n.endswith(NOT_PAYLOAD) and any(hint in n for hint in NOT_PAYLOAD):
+    # **必须以这些后缀结尾**才算「不是可安装产物」。曾经写成
+    # `not endswith(...) and any(hint in n ...)`，条件反了 —— 于是 .deb / .rpm /
+    # .apk 全被当成普通的 Linux 二进制，102 条记录里一半指着 dpkg 包（2026-12-04）。
+    if n.endswith(NOT_PAYLOAD):
         return None
     # 「linux」必须出现，或者名字里带 .so/.tar.xz 这类同时又带架构提示。
     # 只靠架构提示不够：`tool_x86_64` 可能是 FreeBSD 的。
@@ -105,13 +134,15 @@ def probe(item):
     found = {}
     for asset in data["assets"]:
         which = classify(asset["name"])
-        if which is None or which in found:
+        if which is None:
             continue
         digest = (asset.get("digest") or "")
-        found[which] = (asset["browser_download_url"],
-                        digest.split(":", 1)[1] if digest.startswith("sha256:") else "",
-                        asset.get("size", 0))
-    return [(name, version, which, *found[which]) for which in found]
+        candidate = (score_asset(asset["name"], name), asset["browser_download_url"],
+                     digest.split(":", 1)[1] if digest.startswith("sha256:") else "",
+                     asset.get("size", 0))
+        if which not in found or candidate[0] > found[which][0]:
+            found[which] = candidate
+    return [(name, version, which, *found[which][1:]) for which in found]
 
 
 def main():

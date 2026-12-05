@@ -95,6 +95,13 @@ GLOBAL_FLAGS = [
      "Maximum total time for one request (40s, 1min, 1min20s, 2h; a bare number means seconds)"),
     ("--connect-timeout <string>", "Maximum time for the handshake"),
     ("--content-time <string>", "Maximum time to receive data"),
+    ("--http-version <string>", "Force an HTTP version: auto, 1.0, 1.1, 2, 2-prior "
+                                "(requires the bundled curl)"),
+    ("--proto <list>", "curl-style protocol allowlist (e.g. =https, -all,+https)"),
+    ("--proto-redir <list>", "Protocol allowlist applied after redirects"),
+    ("--proto-default <string>", "Protocol used for URLs without a scheme"),
+    ("--tls-version <string>", "Minimum TLS version: 1.0, 1.1, 1.2, 1.3"),
+    ("--tls-max <string>", "Maximum TLS version: 1.0, 1.1, 1.2, 1.3"),
     ("--ver <string>", "Install a specific version (install only; --ver=1.0 works too)"),
     ("-F, --force", "Install anyway when the running macOS is older than the package declares"),
     ("SUMMERWAVE_PIP_INDEX", "Env var. pip index for the Python deps; default pypi.org/simple "

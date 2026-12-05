@@ -34,6 +34,7 @@ from configpaths import (
 )
 import catalog
 import common
+import curl as curl_tool
 import consent
 import errorcode
 import indexcache
@@ -145,6 +146,8 @@ ALLOWED_FLAGS = {
     "--verbose", "--skip-ssl", "--continue",
     "--limit-rate", "--proxy", "--ver", "--max-time",
     "--connect-timeout", "--content-time",
+    "--http-version", "--proto", "--proto-redir", "--proto-default",
+    "--tls-version", "--tls-max",
     "-F", "--force",
     # `-y / --yes` 由 cli/common.parse() 读成 assume_yes，但它不会把这个词从
     # 命令行里摘掉 —— 白名单漏了它，帮助里写着的 -y/--yes 就变成 illegal option，
@@ -335,6 +338,25 @@ def _flag_pointer(text, flag):
     return f"{RESET}{label}{shown}\n{RED}{carets}"
 
 
+def _flag_has_value(text, flag):
+    """`--flag value` 或 `--flag=value` 里是否已经带了值。"""
+    words = text.split()
+    for index, word in enumerate(words):
+        if word == flag:
+            return index + 1 < len(words) and not words[index + 1].startswith("-")
+        if word.startswith(flag + "="):
+            return True
+    return False
+
+
+def _corrected_command(text, flag, replacement):
+    """把写错的旗标换掉，缺值时补一个示例值 —— 让用户能直接复制整条命令。"""
+    fixed = text.strip().replace(flag, replacement, 1)
+    if replacement in FLAGS_TAKING_VALUE and not _flag_has_value(text, flag):
+        fixed += " " + common.VALUE_EXAMPLES.get(replacement, "<value>")
+    return fixed
+
+
 def parse_flags(input_string, command="install", shown=None):
     """校验旗标白名单。
 
@@ -347,7 +369,8 @@ def parse_flags(input_string, command="install", shown=None):
     # 词法交给 flags.tokens：单独的 "-" 表示参数结束、`--name=value` 归一化成
     # `--name`（值交给 flag_value 取）、`-abc` 拆成 -a -b -c。这三条规则的唯一
     # 实现在 cli/flags.py，别在这里再写一遍。
-    found = flags_module.tokens(input_string.split(" "))
+    found = flags_module.tokens(input_string.split(" "),
+                                value_flags=FLAGS_TAKING_VALUE)
 
     # 白名单校验。报错必须点名是哪个参数、以及它是不是属于另一条命令 ——
     # 只印「Input contains illegal fields」时，用户无从判断是自己拼错还是用错命令。
@@ -404,6 +427,8 @@ def parse_flags(input_string, command="install", shown=None):
         hint = []
         if suggestion:
             hint.append(f"Did you mean {GREEN}{suggestion[0]}{RESET}?")
+            corrected = _corrected_command(shown or input_string, flag, suggestion[0])
+            hint.append(f"Try: {GREEN}{corrected}{RESET}")
         hint.append(f"{GREEN}`wave {command} --help`{RESET} lists the flags this command accepts")
         steplog.fail(
             f"illegal option {flag} for `wave {command}`",
@@ -418,7 +443,9 @@ def parse_flags(input_string, command="install", shown=None):
 # 这些旗标后面跟的是一个「值」，那个值不是包名。
 # 少了 --max-time 时，`wave install --max-time 1min jq` 会把 `1min` 当成包名。
 FLAGS_TAKING_VALUE = ("--limit-rate", "--proxy", "--ver", "--max-time",
-                      "--connect-timeout", "--content-time")
+                      "--connect-timeout", "--content-time",
+                      "--http-version", "--proto", "--proto-redir",
+                      "--proto-default", "--tls-version", "--tls-max")
 
 
 def package_index(words):
@@ -518,6 +545,13 @@ def handle_download_args(input_string):
         # None 而不是空串：下游一律用 `if config["proxy"]` 判断
         "proxy": options.proxy or None,
         "timeout": options.timeouts,
+        "http_version": options.http_version,
+        "proto": options.proto,
+        "proto_redir": options.proto_redir,
+        "proto_default": options.proto_default,
+        "tls_version": options.tls_version,
+        "tls_max": options.tls_max,
+        "transport": "curl" if options.uses_curl() else "requests",
         # 4.0 只从 Bottle 存储取二进制，url 字段平时不读。
         #
         # `--install-from-source` 暂时下线（旗标不再接受，见 ALLOWED_FLAGS）：
@@ -659,7 +693,145 @@ class _JsonProgress:
         self._emit(force=True)
 
 
+def _curl_total_size(executable, config, url):
+    """HEAD 一次拿 content-length；失败就返回 0（进度条按未知总长处理）。"""
+    try:
+        result = subprocess.run(
+            curl_tool.base_args(config, executable) + ["-I", url],
+            capture_output=True, text=True,
+            timeout=max(5, int(config["timeout"].total) + 5))
+    except Exception:
+        return 0
+    if result.returncode != 0:
+        return 0
+    for line in result.stdout.splitlines():
+        key, _, value = line.partition(":")
+        if key.strip().lower() == "content-length":
+            try:
+                return int(value.strip())
+            except ValueError:
+                return 0
+    return 0
+
+
+def _curl_error_code(returncode):
+    # 6 DNS / 7 连接 / 28 超时 / 18 传输中断 → 网络；35、60 → 证书。
+    if returncode in (35, 60):
+        return errorcode.TLS
+    if returncode in (22,):
+        return errorcode.HTTP
+    if returncode in (1, 2, 3):
+        return errorcode.USAGE
+    return errorcode.NETWORK
+
+
+def _download_with_curl(url, temp_path, config, display_name):
+    """用 <安装根>/sbin/curl 下载。只有显式指定 HTTP 版本/协议/TLS 时才走这里。"""
+    try:
+        executable = curl_tool.require()
+    except curl_tool.Missing as error:
+        steplog.fail(
+            "the bundled curl is missing",
+            request=domains.redact_url(url),
+            response=str(error),
+            hint=["re-run the installer or 'wave selfupdate' to restore <base>/sbin/curl",
+                  "nothing was downloaded"],
+            code=errorcode.NETWORK)
+
+    existing_size = temp_path.stat().st_size if temp_path.exists() else 0
+    # 与 requests 路径一致：没有 --continue 就从头开始，别把上一轮的残片续上。
+    if existing_size and not config.get("resume"):
+        try:
+            temp_path.unlink()
+        except OSError:
+            pass
+        existing_size = 0
+    total = _curl_total_size(executable, config, url)
+
+    bar = None
+    if progressjson.enabled():
+        bar = _JsonProgress(display_name, total, done=existing_size)
+    elif silent.is_raw():
+        bar = _RawProgress(display_name, total, done=existing_size)
+
+    args = curl_tool.base_args(config, executable)
+    if existing_size:
+        args += ["-C", "-"]
+    args += ["-o", str(temp_path), url]
+
+    attempt = 0
+    while True:
+        attempt += 1
+        stderr = ""
+        try:
+            process = subprocess.Popen(
+                args, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+                text=True)
+        except OSError as error:
+            steplog.fail(f"could not start curl: {error}",
+                         code=errorcode.NETWORK)
+
+        last = existing_size
+        while process.poll() is None:
+            try:
+                size = temp_path.stat().st_size
+            except OSError:
+                size = last
+            if size > last and bar is not None:
+                bar.advance(size - last)
+            last = size
+            time.sleep(0.2)
+        _, stderr = process.communicate()
+        returncode = process.returncode
+
+        if returncode == 0:
+            if bar is not None:
+                try:
+                    final = temp_path.stat().st_size
+                except OSError:
+                    final = last
+                if final > last:
+                    bar.advance(final - last)
+                bar.finish()
+            return temp_path
+
+        # 服务器不支持 Range：去掉已下部分重来一次。
+        if returncode == 33 and existing_size and attempt == 1:
+            try:
+                temp_path.unlink()
+            except OSError:
+                pass
+            existing_size = 0
+            last = 0
+            # 去掉 -C 与它后面的 "-"
+            cleaned = []
+            skip = False
+            for item in args:
+                if skip:
+                    skip = False
+                    continue
+                if item == "-C":
+                    skip = True
+                    continue
+                cleaned.append(item)
+            args = cleaned
+            continue
+
+        detail = (stderr or "").strip()
+        detail = detail.replace(url, domains.redact_url(url))
+        steplog.fail(
+            f"download failed: {display_name}",
+            request=domains.redact_url(url),
+            response=detail[-800:] or f"curl exit {returncode}",
+            hint=["check the network, --proxy and the mirror, then retry",
+                  "for protocol/TLS problems, check --http-version / --proto / --tls-version"],
+            code=_curl_error_code(returncode))
+
+
 def download_file(url, temp_path, config, input_string, display_name):
+    if config.get("transport") == "curl":
+        return _download_with_curl(url, temp_path, config, display_name)
+
     request_kwargs = {"stream": True}
 
     # SSL 验证（内部变量 SkipSSLVerify 逻辑）
@@ -1093,6 +1265,9 @@ def handle_install(input_string):
     这样 `wave install jq, yq, fx` 里某一个名字打错，不会让另外两个白等一场 ——
     而逐个装的选择也正是 apt/brew 用户的直觉。
     """
+    # 旗标先校验一次，再拆包名。否则拼错的取值旗标（`--limit-rte 10k`）会让
+    # 它的值被当成第二个包名：同一条参数错误打印两遍，还多一次「安装失败」。
+    parse_flags(input_string)
     specs = package_specs(input_string)
     if len(specs) <= 1:
         return _install_single(input_string)

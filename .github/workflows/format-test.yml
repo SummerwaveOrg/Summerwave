@@ -137,6 +137,12 @@ jobs:
         run: |
           /bin/bash scripts/multi_install_test.sh
 
+      # 网络策略旗标：--http-version/--proto*/--tls-* 的空格与等号写法、
+      # 以 - / = 开头的值，以及 <base>/sbin/curl 的绝对路径调用。
+      - name: Run network flags test
+        run: |
+          /bin/bash scripts/network_flags_test.sh
+
       # 多包卸载：逗号分隔、@版本连写、@all、-a、全角逗号被拒、询问分支与退出码。
       - name: Run multi-uninstall test
         run: |

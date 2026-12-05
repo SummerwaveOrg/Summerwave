@@ -50,7 +50,7 @@ signed at build time and never rewritten afterwards. Full method, the two cases 
 
 ## 🌊 Latest Version
 
-0.2.1, released 2026-12-04
+0.3.0, released 2026-12-05
 
 ## 🌊 About Summerwave 
 
@@ -246,11 +246,12 @@ export SUMMERWAVE_BOTTLE_DOMAIN=https://mirror.example.cn/Summerwave/bottle
 export SUMMERWAVE_DEPS_DOMAIN=https://mirror.example.cn/Summerwave/deps
 export SUMMERWAVE_API_DOMAIN=https://mirror.example.cn/Summerwave/sealane/HEAD
 export SUMMERWAVE_PYTHON_DOMAIN=https://mirror.example.cn/Summerwave/python
+export SUMMERWAVE_RUNTIME_DOMAIN=https://mirror.example.cn/Summerwave/runtime
 export SUMMERWAVE_CORE_DOMAIN=https://mirror.example.cn/Summerwave/core
 export MACWAVE_PIP_INDEX=https://pypi.tuna.tsinghua.edu.cn/simple
 ```
 
-`MACWAVE_PIP_INDEX` is the odd one out: it only affects the three Python dependencies (`requests`, `toml`, `colorama`) that `pip` installs once, so it can point at any PyPI mirror. The other five are paths under one mirror host, which is why a single account covers all of them.
+`MACWAVE_PIP_INDEX` is the odd one out: it only affects the three Python dependencies (`requests`, `toml`, `colorama`) that `pip` installs once, so it can point at any PyPI mirror. The other six are paths under one mirror host, which is why a single account covers all of them.
 **The trailing `/HEAD` in `SUMMERWAVE_API_DOMAIN` is required.** A mirror lays files out
 as `<org>/<repo>/<ref>/…`, and `SeaLane` is a git repository, so the ref has to be a
 real directory level:
@@ -279,6 +280,7 @@ export SUMMERWAVE_BOTTLE_DOMAIN=https://mirror.example.cn/Summerwave/bottle
 export SUMMERWAVE_DEPS_DOMAIN=https://mirror.example.cn/Summerwave/deps
 export SUMMERWAVE_API_DOMAIN=https://mirror.example.cn/Summerwave/sealane/HEAD
 export SUMMERWAVE_PYTHON_DOMAIN=https://mirror.example.cn/Summerwave/python
+export SUMMERWAVE_RUNTIME_DOMAIN=https://mirror.example.cn/Summerwave/runtime
 export SUMMERWAVE_CORE_DOMAIN=https://mirror.example.cn/Summerwave/core
 export MACWAVE_PIP_INDEX=https://pypi.tuna.tsinghua.edu.cn/simple
 MWMIRROR
@@ -310,12 +312,12 @@ export SUMMERWAVE_BOTTLE_DOMAIN="https://<user>:<password>@<mirror-host>/Summerw
 export SUMMERWAVE_DEPS_DOMAIN="https://<user>:<password>@<mirror-host>/Summerwave/deps"
 ```
 
-The same credentials go into each of the five paths when you want the full set — the mirror serves all of them.
+The same credentials go into each of the seven paths when you want the full set — the mirror serves all of them.
 
 - Both `curl` and `requests` accept credentials embedded in a URL, so no client-side setup is needed.
 - These lines end up in `~/.zshrc`, **which is plain text**: never commit it, and remember the password is readable by anyone who can read that file.
 - When something fails, Summerwave replaces the password with `***` before printing the address, so pasting an error into a chat will not leak it.
-- The mirror carries the five paths, so putting the credentials into the full set above covers the "`github.com` is unreachable" case too, not just "large downloads crawl".
+- The mirror carries the seven paths, so putting the credentials into the full set above covers the "`github.com` is unreachable" case too, not just "large downloads crawl".
 
 ### The full set
 | Variable | What it fetches | Default |
@@ -324,6 +326,7 @@ The same credentials go into each of the five paths when you want the full set �
 | `SUMMERWAVE_DEPS_DOMAIN` | dependency libraries | GitHub Releases |
 | `SUMMERWAVE_API_DOMAIN` | package index (**the ref segment is required**, e.g. `/HEAD`) | `SeaLane` on raw.githubusercontent |
 | `SUMMERWAVE_PYTHON_DOMAIN` | the bundled interpreter | `Python` on raw.githubusercontent |
+| `SUMMERWAVE_RUNTIME_DOMAIN` | built-in runtime (the bundled curl) | `Runtime` on GitHub Releases |
 | `SUMMERWAVE_CORE_DOMAIN` | Summerwave's own files | `Summerwave` on raw.githubusercontent |
 | `MACWAVE_PIP_INDEX` | `pip`'s index (only the three Python deps) | `https://pypi.org/simple` |
 
@@ -664,6 +667,7 @@ ollama           by ollama
 palera1n         by palera1n Team
 pandoc           by John MacFarlane
 protoc           by Google LLC
+pyenv            by pyenv contributors
 rclone           by rclone
 restic           by restic
 rg               by Andrew Gallant

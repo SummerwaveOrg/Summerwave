@@ -370,6 +370,16 @@ for RC_FILE in "$HOME/.zshrc" "$HOME/.zprofile" \
     mw_clean_rc "$RC_FILE"
 done
 
+# .pkg 装法不写任何 rc 文件：它把路径放在 /etc/paths.d 与 /etc/manpaths.d
+# （macOS 自己的机制，path_helper 读）。这两个也要清 —— 否则卸载之后
+# PATH 上还留着一个空目录，而 `man wave` 会报 "No manual entry"。
+# 系统目录（属于 root），所以走 mw_remove 的 sudo 分支；失败会记进 FAILURE_LIST。
+for SYS_PATH_FILE in "$SYS_ROOT/etc/paths.d/summerwave" \
+                     "$SYS_ROOT/etc/manpaths.d/summerwave"; do
+    [[ -f "$SYS_PATH_FILE" ]] || continue
+    mw_remove "$SYS_PATH_FILE" sudo
+done
+
 echo ""
 if [[ ${#FAILURE_LIST[@]} -eq 0 ]]; then
     echo "🌊 Summerwave has been uninstalled."

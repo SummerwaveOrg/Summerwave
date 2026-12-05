@@ -1,5 +1,8 @@
 # 发布检查清单
 
+> 0.2.0 起的实际发版流程（含 `.pkg`）见 [`RELEASE-PROCESS.md`](./RELEASE-PROCESS.md)。
+> 本文保留 4.x 的历史做法，不要照着它改现在的代码。
+
 > 📜 **历史文档**：记录发布当时的做法，**不要照着它改代码**。0.1.0 改了什么见
 > [`VERSIONING.md`](./VERSIONING.md)、[`MERGE-STATUS.md`](./MERGE-STATUS.md) 与
 > [`PROJECT_CONTEXT.md`](./PROJECT_CONTEXT.md)。

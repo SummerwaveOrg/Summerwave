@@ -25,6 +25,7 @@ RESET = '\033[0m'
 
 from configpaths import (installed_build, installed_channel, installed_version,
                          internal_state_dir, load_base_dir)
+import curl as curl_tool
 import domains
 import taginfo
 import versioncompare
@@ -111,7 +112,7 @@ def fetch_text(url, budget, raws=()):
     header_args = []
     for key, value in auth.items():
         header_args += ["-H", f"{key}: {value}"]
-    argv = ['curl', '-fsSL', '--retry', '2', '--retry-delay', '2',
+    argv = [curl_tool.path(), '-fsSL', '--retry', '2', '--retry-delay', '2',
             '--retry-connrefused', *curl_limit_args(budget), *tls.curl_flags(),
             *header_args, url]
     result = subprocess.run(argv, capture_output=True, text=True)
@@ -528,6 +529,14 @@ def _handle_selfupdate_locked(input_string=""):
     timeout_raws = options.timeout_raws
     budget = options.timeouts
     dry_run = wants_dry_run(input_string)
+
+    # 自更新的下载走 urllib（不能假设 requests/venv 还在）；HTTP 版本、协议白名单
+    # 与 TLS 版本这些 curl 选项暂时没有接进来。明确拒绝，而不是收下再静默忽略。
+    if options.uses_curl():
+        print(f"{RED_BOLD}🌊 Error: --http-version / --proto* / --tls-* "
+              f"are not supported by wave selfupdate yet.{RESET}")
+        print(f"{RED_BOLD}🌊 They apply to package downloads (install / upgrade / reinstall).{RESET}")
+        sys.exit(1)
 
     print("🌊 Fetching the latest version...")
 

@@ -345,6 +345,7 @@ MacWave 装完之后，机器上会有两类目录：**代码树**（安装根�
 
 `Selfupdate` 用 `SUMMERWAVE_SELFUPDATE_DOMAIN`、`Python` 用 `SUMMERWAVE_PYTHON_DOMAIN`。
 两者分开是因为体积与发布节奏不同：一个几十字节，一个每架构约 26 MB。
+内置运行时（自带 curl）用 `SUMMERWAVE_RUNTIME_DOMAIN`；它不是软件包，单独仓库发布。
 
 `update_commands.sh` 同时取代了 3.x 的 `files_info`（缩进树清单）与 `updatedata/`
 （迁移开关与脚本）：它自己知道该下哪些文件，所以能只列变动的那些；目录结构变更的迁移

@@ -75,6 +75,12 @@ COMMANDS = (
             ("--max-time <string>", "Maximum total time for one request (40s, 1min, 1min20s, 2h; a bare number means seconds)"),
             ("--connect-timeout <string>", "Maximum time for the handshake"),
             ("--content-time <string>", "Maximum time to receive data"),
+            ("--http-version <string>", "Force an HTTP version: auto, 1.0, 1.1, 2, 2-prior (requires bundled curl)"),
+            ("--proto <list>", "curl-style protocol allowlist (e.g. =https, -all,+https)"),
+            ("--proto-redir <list>", "Protocol allowlist applied after redirects"),
+            ("--proto-default <string>", "Protocol used for URLs without a scheme"),
+            ("--tls-version <string>", "Minimum TLS version: 1.0, 1.1, 1.2, 1.3"),
+            ("--tls-max <string>", "Maximum TLS version: 1.0, 1.1, 1.2, 1.3"),
             ("--no-link", "Do not touch the unversioned link (the old name --unlink "
                           "still works)"),
             ("-F, --force", "Install anyway when the running macOS is older than the package declares"),
@@ -111,6 +117,12 @@ COMMANDS = (
             ("--max-time <string>", "Maximum total time for one request (40s, 1min, 1min20s, 2h; a bare number means seconds)"),
             ("--connect-timeout <string>", "Maximum time for the handshake"),
             ("--content-time <string>", "Maximum time to receive data"),
+            ("--http-version <string>", "Force an HTTP version: auto, 1.0, 1.1, 2, 2-prior (requires bundled curl)"),
+            ("--proto <list>", "curl-style protocol allowlist (e.g. =https, -all,+https)"),
+            ("--proto-redir <list>", "Protocol allowlist applied after redirects"),
+            ("--proto-default <string>", "Protocol used for URLs without a scheme"),
+            ("--tls-version <string>", "Minimum TLS version: 1.0, 1.1, 1.2, 1.3"),
+            ("--tls-max <string>", "Maximum TLS version: 1.0, 1.1, 1.2, 1.3"),
             ("-F, --force", "Install anyway when the running macOS is older than the package declares"),
             ("--raw", "Plain output for logs and scripts: no emoji, no colours, ASCII progress bar"),
             ("--json-progress", "Print the install as NDJSON events on stdout: plan / step / progress / done / error"),
@@ -145,6 +157,12 @@ COMMANDS = (
             ("--max-time <string>", "Maximum total time for one request (40s, 1min, 1min20s, 2h; a bare number means seconds)"),
             ("--connect-timeout <string>", "Maximum time for the handshake"),
             ("--content-time <string>", "Maximum time to receive data"),
+            ("--http-version <string>", "Force an HTTP version: auto, 1.0, 1.1, 2, 2-prior (requires bundled curl)"),
+            ("--proto <list>", "curl-style protocol allowlist (e.g. =https, -all,+https)"),
+            ("--proto-redir <list>", "Protocol allowlist applied after redirects"),
+            ("--proto-default <string>", "Protocol used for URLs without a scheme"),
+            ("--tls-version <string>", "Minimum TLS version: 1.0, 1.1, 1.2, 1.3"),
+            ("--tls-max <string>", "Maximum TLS version: 1.0, 1.1, 1.2, 1.3"),
             ("--no-link", "Do not touch the unversioned link (the old name --unlink "
                           "still works)"),
             ("-F, --force", "Install anyway when the running macOS is older than the package declares"),
@@ -399,15 +417,19 @@ COMMANDS = (
         takes_input=True,
         listed=True,
         summary="Show which addresses packages are fetched from",
-        usage="wave mirror | wave mirror get [<name>] | wave mirror set <name> <value> | wave mirror unset <name>",
+        usage="wave mirror | wave mirror get [<name>] | wave mirror set <name> <value> | wave mirror set --all <base> | wave mirror unset <name>",
         desc="Show the address each kind of data is fetched from, including the built-in "
              "defaults for anything not overridden. `set` and `unset` write those settings "
              "into a per-user file that every wave command reads (macOS: "
              "~/Library/Application Support/Summerwave/env.sh, Linux: "
              "~/.config/summerwave/env.sh), which is what makes a mirror reachable from a "
              "GUI started by the Finder — no shell environment involved. A real environment "
-             "variable still wins over the file.",
+             "variable still wins over the file. "
+             "`set --all <base>` takes one site address (e.g. "
+             "https://user:pass@mirror.example.cn/Summerwave) and writes all six entries — "
+             "the site layout is ours, so it can be derived.",
         flags=[
+            ("--all", "With set: one base address for every kind at once"),
             ("--json", "Print the configuration as JSON"),
             ("--yaml", "Print the configuration as YAML"),
             ("--toml", "Print the configuration as TOML"),

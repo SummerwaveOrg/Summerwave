@@ -251,6 +251,34 @@ def _resolve_kind(name):
     sys.exit(1)
 
 
+# 一个镜像站点下各类数据的固定位置。`wave mirror set --all <base>` 用它把
+# 「一个地址」摊成七条设置 —— 这正是给「不想一条条敲」的人用的：
+# 站点布局是我们自己定的（mirror-sync 铺出来的那棵树），所以可以推导。
+MIRROR_PATHS = {
+    "api": "sealane/HEAD",
+    "bottle": "bottle",
+    "deps": "deps",
+    "core": "core",
+    "release": "release",
+    "python": "python",
+    "runtime": "runtime",
+}
+
+
+def expand_base(base):
+    """`https://user:pass@host/Summerwave` → {kind: 完整地址}。
+
+    末尾若是已知后缀（用户直接把 api 的地址粘进来），先退回到站点根再摊开 ——
+    否则会得到 `…/sealane/HEAD/bottle` 这种东西。
+    """
+    trimmed = base.rstrip("/")
+    for suffix in MIRROR_PATHS.values():
+        if trimmed.endswith("/" + suffix):
+            trimmed = trimmed[: -(len(suffix) + 1)]
+            break
+    return {kind: f"{trimmed}/{path}" for kind, path in MIRROR_PATHS.items()}
+
+
 def _value_for_storage(kind, value):
     # 写进去之前先过一遍校验：错的地址存下来，之后每条命令都会失败，而报错位置
     # 离用户动手的地方很远。domains.domain() 是「什么样的地址算合法」的唯一实现，
@@ -274,7 +302,7 @@ def handle_write(action, words):
     as_json = "--json" in words
     operands = [word for word in words if not word.startswith("-")]
     for word in words:
-        if word.startswith("-") and word != "--json":
+        if word.startswith("-") and word not in ("--json", "--all"):
             print(f"{RED_BOLD}🌊 Error: unknown option {word}{RESET}")
             steplog.hint_line(f"{GREEN}wave mirror {action} [--json]{RESET}", first=True)
             sys.exit(1)
@@ -292,10 +320,39 @@ def handle_write(action, words):
         sys.exit(0)
 
     if action == "set":
+        if "--all" in words:
+            if len(operands) != 1:
+                print(f"{RED_BOLD}🌊 Error: wave mirror set --all takes one base address{RESET}")
+                steplog.hint_line(
+                    f"{GREEN}wave mirror set --all https://user:pass@mirror.example.cn/Summerwave{RESET}",
+                    first=True)
+                sys.exit(1)
+            # 一次把七条都写进去。先全部校验，再落盘：一条不合法就一条都不写，
+            # 免得留下「api 指着新镜像、bottle 还指着默认」这种半截状态。
+            wanted = expand_base(operands[0])
+            for kind, value in wanted.items():
+                _value_for_storage(kind, value)
+            written = {}
+            for kind, value in wanted.items():
+                error = envfile.set_value(envvar.name(kind), value)
+                if error:
+                    print(f"{RED_BOLD}🌊 Error: cannot write {envfile.path()}: {error}{RESET}")
+                    sys.exit(1)
+                written[kind] = masked_url(value)
+            if as_json:
+                print(json.dumps({"changed": written, "file": str(envfile.path())},
+                                 indent=2, ensure_ascii=False))
+            else:
+                for kind in MIRROR_PATHS:
+                    print(f"🌊 {kind} is now {written[kind]}")
+                print(f"🌊 Saved in {envfile.path()}")
+            sys.exit(0)
+
         if len(operands) != 2:
             print(f"{RED_BOLD}🌊 Error: wave mirror set takes a name and a value{RESET}")
             steplog.hint_line(f"{GREEN}wave mirror set api https://mirror.example.cn/Summerwave/sealane/HEAD{RESET}",
                               first=True)
+            steplog.hint_line(f"{GREEN}wave mirror set --all https://user:pass@mirror.example.cn/Summerwave{RESET}")
             sys.exit(1)
         kind = _resolve_kind(operands[0])
         value = _value_for_storage(kind, operands[1])
