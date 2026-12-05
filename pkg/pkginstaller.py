@@ -1610,6 +1610,7 @@ def _install_single_locked(input_string):
         # 链接是 pkginstaller.sh 建的（第 12 步只是兜底重指），所以 --no-link 必须
         # 一路传到 shell —— 只在这里判断的话，旗标看起来生效了，bin/<名> 却还在。
         shell_env = dict(os.environ)
+        shell_env["MW_PYTHON"] = sys.executable
         if no_link:
             shell_env["MW_NO_LINK"] = "1"
         result = subprocess.run(

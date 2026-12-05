@@ -145,10 +145,10 @@ ChromeOS 一概不单独识别 —— 这些设备上装不装得成，由用户
 
 | 文件 | 作用 |
 | --- | --- |
-| `depsinstaller.py` | **依赖安装编排（Python）**。校验/解析依赖引用 → 拉 `_依赖名@common` 取 `dep_name` → 拉 `_依赖名@版本号` 取 `url` / `sha256` / `deps` → 复用 `pkginstaller.download_file` 下载（进度条与软件包一致）→ 调 `depsinstaller.sh` → 递归安装子依赖；依赖已安装时只补标记（走 `tagger.sh` 命令行） |
+| `depsinstaller.py` | **依赖安装编排（Python）**。校验/解析依赖引用 → 拉 `_依赖名@common` 取 `dep_name` → 拉 `_依赖名@版本号` 取 `url` / `sha256` / `deps` → 复用 `pkginstaller.download_file` 下载（进度条与软件包一致）→ 调 `depsinstaller.sh` → 递归安装子依赖；依赖已安装时只补标记（直接 `import tagger`） |
 | `depsinstaller.sh` | **依赖安装入口（tree 模式）**：`source depsmanager.sh` → 调 `mw_install_artifact` → 在依赖目录里创建 `.depped_pkg_*` / `.depped_dep_*` 标记 |
 | `depsmanager.sh` | **通用安装核心**（被 `pkginstaller.sh` 与 `depsinstaller.sh` source，不单独执行）：定位下载到的原文件、SHA256 校验、解压、落盘（`binary` / `tree` 两种形态，0.1.0 起两者都落在 `Shore/<名>/<版本>/`）、创建 `bin/` 软链接、写 `Note` 收据、标记文件辅助函数。`mw_extract_binary` 与 `mw_extract_all` 里各有一串扩展名，**加新格式时两处都得补**，漏一个就会出现“把压缩包当二进制装下去”的静默错误 |
-| `tagger.sh` | `.depped_*` 标记文件原语：`tagger_create` / `tagger_delete` / `tagger_has_any`，既可 `bash tagger.sh <动作> …` 调用，也可被 source |
+| `tagger.py` | `.depped_*` 标记文件原语：`create` / `delete` / `has_any`；Python 侧直接 import，depsmanager.sh 走 `python3 pkg/tagger.py <动作> …` |
 | *（`transfer.sh` 已于 0.1.0 删除）* | 运行时不再改字节：重定位改在**打包时**做，见 `scripts/relocate_rpath.py`（判据与 4.6 的 `transfer.sh --check` 同一套）。客户端只剩「下载 + 解包」 |
 | `querier.py` | 查询依赖是否已安装：`Shore/{引用名}/{版本号}/` 存在**且含 `Note` 收据**才算安装完成（避免中途失败留下的空目录被误判）；依赖引用解析（强制 `依赖名@版本号`，名字与版本都过路径白名单，如 `parse_dep_ref`）也在这里 |
 
@@ -328,7 +328,7 @@ links/*           → bin/（无版本号的软链接）
 | 13 | `surfboard/depsinstaller.py` | **先递归装下层依赖**（`gettext` 会先把 `libiconv` 装好）→ 再下载自己（复用第 6 步的同一个 `download_file`，进度条一致）→ 调 `surfboard/depsinstaller.sh` |
 | 14 | `surfboard/depsinstaller.sh` → `depsmanager.sh` | `tree` 模式安装：整棵解压目录落到 `Shore/{依赖名}/{版本}/`（与软件包同构），单顶层目录自动下沉一层，包内 `bin/` 下每个文件都 `chmod 755` 并各建一条软链接进 `bin/`，写 `Note` 收据 |
 | 15 | `surfboard/depsinstaller.sh` | 按传入的依赖者信息创建标记：被包依赖 → `.depped_pkg_wget@1.25.0`，被依赖依赖 → `.depped_dep_gettext@0.21.0` |
-| 16 | `surfboard/depsinstaller.py` | 已安装的依赖：跳过下载，只调 `tagger.sh` 补标记（例如 `libiconv` 同时被 `gettext` 和 `wget` 依赖，就会有两条标记） |
+| 16 | `surfboard/depsinstaller.py` | 已安装的依赖：跳过下载，只调 `tagger.py` 补标记（例如 `libiconv` 同时被 `gettext` 和 `wget` 依赖，就会有两条标记） |
 | 17 | `pkg/pkginstaller.py` → `pkg/linker.py` | 依赖全部就位后，把 `bin/wget` 指向 `Shore/wget/1.25.0/wget`（不带 `--no-link` 时）；第 8 步建好的 `bin/wget@1.25.0` 不受影响 |
 | 18 | `pkg/receipt.py` | 最后写 `Shore/wget/1.25.0/Note`：收据里的 `requested` 区分「用户点名装的包」与「顺带装的依赖」，卸载与体检据此判断谁是主角 |
 

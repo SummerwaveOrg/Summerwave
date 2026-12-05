@@ -5,7 +5,6 @@
 import os
 import sys
 import shutil
-import subprocess
 from pathlib import Path
 
 
@@ -35,13 +34,13 @@ import silent
 # 这个函数里已经有个局部变量叫 flags（argv 里剥出来的旗标集合）。
 from flags import GLOBAL as GLOBAL_FLAGS, NO_LINK, NO_LINK_CANONICAL, describe as describe_flag
 import common
+import tagger
 
 
 BASE_DIR = load_base_dir()
 # 0.1.0 起：PAYLOAD 是解开的包（<根>/Shore/<名>/<版本>），BIN_DIR 只放链接。
 PAYLOAD = payload_root()
 BIN_DIR = bin_dir()
-TAGGER_SCRIPT = Path(__file__).resolve().parent.parent / "surfboard" / "tagger.sh"
 
 
 # -------------------- 依赖库检查 --------------------
@@ -102,26 +101,16 @@ def read_deps_file(artifact_dir):
     return refs
 
 
-def run_tagger(*args):
-    return subprocess.run(
-        ['bash', str(TAGGER_SCRIPT), *args],
-        capture_output=True, text=True
-    )
-
-
 def delete_depender_tag(dep_path, depender_name, depender_version):
-    result = run_tagger("delete", str(dep_path), depender_name, depender_version)
-
-    if result.returncode != 0:
-        if result.stdout.strip():
-            print(result.stdout.strip())
-        if result.stderr.strip():
-            print(result.stderr.strip())
-        sys.exit(result.returncode)
+    try:
+        tagger.delete(str(dep_path), depender_name, depender_version)
+    except OSError as error:
+        print(f"{RED_BOLD}🌊 Error: {error}{RESET}")
+        sys.exit(1)
 
 
 def has_depender_tag(dep_path):
-    return run_tagger("has-marks", str(dep_path)).returncode == 0
+    return tagger.has_any(str(dep_path))
 
 
 def remove_dep_links(dep_path):
@@ -344,7 +333,7 @@ MARK_PREFIX = ".depped_"
 def read_depender_marks(dep_path):
     """目标目录里的「谁依赖我」标记，返回依赖者标识列表（如 `wget@1.25.0`）。
 
-    标记由 surfboard/tagger.sh 写，一个依赖者一个空文件。文件名本身就是答案，
+    标记由 pkg/tagger.py 写，一个依赖者一个空文件。文件名本身就是答案，
     所以「谁在用」不用扫全树。
 
     0.1.0 之前标记名里还带 `pkg_` / `dep_` 前缀（`.depped_pkg_wget@1.25.0`）。

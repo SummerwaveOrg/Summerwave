@@ -26,6 +26,7 @@ import domains
 import platforminfo
 import tls
 import silent
+import tagger
 
 
 BASE_DIR = load_base_dir()
@@ -36,7 +37,6 @@ DOWNLOAD_TMP = BASE_DIR / "downloads" / "tmp"
 # 索引是单一命名空间、放在仓库根：依赖记录与软件包记录同一个目录结构，
 # 地址就是 <api>/<名>/_<名>@<版本>.macos-<arch>。
 DEPSINFO_BASE = domains.api_domain()
-TAGGER_SCRIPT = Path(__file__).resolve().parent / "tagger.sh"
 TRANSFER_SCRIPT = Path(__file__).resolve().parent / "transfer.sh"
 
 
@@ -208,18 +208,11 @@ def add_depender_tag(dep_path, depender):
     if not depender_name or not depender_version:
         return
 
-    action = "create"
-    result = subprocess.run(
-        ['bash', str(TAGGER_SCRIPT), action, str(dep_path), depender_name, depender_version],
-        capture_output=True, text=True
-    )
-
-    if result.returncode != 0:
-        if result.stdout.strip():
-            silent.show(result)
-        if result.stderr.strip():
-            print(result.stderr.strip())
-        sys.exit(result.returncode)
+    try:
+        tagger.create(str(dep_path), depender_name, depender_version)
+    except tagger.TaggerError as error:
+        print(f"{RED_BOLD}🌊 Error: {error}{RESET}")
+        sys.exit(1)
 
 
 def download_dependency(payload, dep_name, dep_version, arch, dep_display_name,
@@ -288,9 +281,11 @@ def install_dependency_shell(dep_name, dep_version, dep_sha256, dep_display_name
     deps_string = "\n".join(dep_refs)
 
     script_path = os.path.join(os.path.dirname(__file__), 'depsinstaller.sh')
+    shell_env = dict(os.environ)
+    shell_env["MW_PYTHON"] = sys.executable
     result = subprocess.run(
         ['bash', script_path, info_string, deps_string],
-        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True
+        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=shell_env
     )
 
     if result.stdout.strip():

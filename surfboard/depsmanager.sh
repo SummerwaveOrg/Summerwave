@@ -27,14 +27,19 @@ RESET='\033[0m'
 # -------------------- 引入标记文件管理 --------------------
 
 MANAGER_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-TAGGER_SCRIPT="$MANAGER_DIR/tagger.sh"
+TAGGER_SCRIPT="$(dirname "$MANAGER_DIR")/pkg/tagger.py"
+# 调用方（pkginstaller.py / depsinstaller.py）用 MW_PYTHON 传进 sys.executable，
+# 保证用自带解释器；直接调脚本时退回 PATH 上的 python3（tagger.py 只用标准库）。
+MW_PYTHON="${MW_PYTHON:-python3}"
 
 if [[ ! -f "$TAGGER_SCRIPT" ]]; then
-    echo -e "${RED_BOLD}🌊 Error: tagger.sh not found.${RESET}"
+    echo -e "${RED_BOLD}🌊 Error: pkg/tagger.py not found.${RESET}"
     exit 1
 fi
 
-source "$TAGGER_SCRIPT"
+mw_tagger() {
+    "$MW_PYTHON" "$TAGGER_SCRIPT" "$@"
+}
 
 # -------------------- 全局变量 --------------------
 
@@ -515,7 +520,7 @@ mw_tag_add_depender() {
     local name="$2"
     local version="$3"
 
-    tagger_create "$dir" "$name" "$version"
+    mw_tagger create "$dir" "$name" "$version"
 }
 
 mw_tag_remove_depender() {
@@ -524,13 +529,13 @@ mw_tag_remove_depender() {
     local name="$3"
     local version="$4"
 
-    tagger_delete "$dir" "$name" "$version"
+    mw_tagger delete "$dir" "$name" "$version"
 }
 
 mw_tag_has_marks() {
     local dir="$1"
 
-    tagger_has_any "$dir"
+    mw_tagger has-marks "$dir"
 }
 
 # -------------------- 路径安全兜底 --------------------
