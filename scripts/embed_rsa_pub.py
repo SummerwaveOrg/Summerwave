@@ -16,7 +16,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 PUBKEY = ROOT / "Keys" / "macwave-rsa.pub.pem"
-TARGETS = (ROOT / "lib" / "install.sh",)
+SHELL_TARGET = ROOT / "lib" / "install.sh"
+PYTHON_TARGET = ROOT / "lib" / "selfupdate.py"
 
 BEGIN = "# >>> RSA public key"
 END = "# <<< RSA public key"
@@ -26,6 +27,12 @@ BLOCK_HEAD = "# >>> RSA public key (managed by scripts/embed_rsa_pub.py) >>>"
 def block(pem: str) -> str:
     body = pem.strip("\n")
     return f"{BLOCK_HEAD}\nMW_RSA_PUB_PEM='{body}'\n# <<< RSA public key <<<"
+
+
+def block_python(pem: str) -> str:
+    body = pem.strip("\n")
+    return (f"{BLOCK_HEAD}\nRSA_PUBLIC_KEY = \"\"\"{body}\"\"\"\n"
+            "# <<< RSA public key <<<")
 
 
 def spliced(text: str, replacement: str, path: Path) -> str:
@@ -48,9 +55,9 @@ def main() -> int:
         sys.exit(f"error: 找不到 {PUBKEY.relative_to(ROOT)}")
 
     pem = PUBKEY.read_text()
-    want = block(pem)
     stale = []
-    for path in TARGETS:
+    for path, want in ((SHELL_TARGET, block(pem)),
+                       (PYTHON_TARGET, block_python(pem))):
         text = path.read_text()
         updated = spliced(text, want, path)
         if updated == text:

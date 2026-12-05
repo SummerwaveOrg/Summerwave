@@ -32,6 +32,20 @@ import versioncompare
 import tls
 
 FETCH_TIMEOUT = 30
+
+# >>> RSA public key (managed by scripts/embed_rsa_pub.py) >>>
+RSA_PUBLIC_KEY = """-----BEGIN PUBLIC KEY-----
+MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAjU1mGJPPTAhFrjXYtE65
+xfDZtAaK8OM+uWJSTnXkLJuFWXMZsFtqVU78Hab/qYWGFbb4csY/9nDe3gChVWNe
+z6gz+pevUmMBI53IaUlj/ifqHbMzINyTcVrass2D60+dzyFxwd0n58IFWsKEBq2m
+tTO9o2aQWmJPHjK4mOmItXDpbjM8qcDnf6tOHBoPBJni07zE/v1b3eRuJt3m++J0
+F1zKJN4PWdgyuwSQWxXHP3/zeT0oTFC25zR/4jdCI10MY9fYZk7R1u6bf65nW0dd
+W/Bixk2Gn5rI1ddGn+FpLgilggVPRyF+PoLtsEDqGT2pWieEU+TrpHNWzPbYNTfj
+CThk8UNi6xGfnYsok3MkS1QRG4F1JZ0hkoI2ChgefKam9xYIRcdnJ3i65/2ZUpAx
+nIybx6s0ysMUITaqQOUCNBo009W9ivRuwD8Iae9t0Hwpv7Ou87fkBWvysYYRwF9l
+yrQUrEHrNKHvFDhzyAHAFrSBjLATEQrNLZhwnkSjV447AgMBAAE=
+-----END PUBLIC KEY-----"""
+# <<< RSA public key <<<
 UPDATE_TIMEOUT = 1800
 
 
@@ -329,6 +343,13 @@ def _trusted_pub():
     override = os.environ.get("MACWAVE_RSA_PUB")
     if override and os.path.isfile(override):
         return override
+    if RSA_PUBLIC_KEY.strip():
+        # 安装在 <base>/lib/install.sh 不存在的树上也能验：公钥随代码走，
+        # 不再依赖 Keys/ 目录（安装器的 prune 可能把它当旧文件清掉）。
+        handle, path = tempfile.mkstemp(prefix="macwave-pub-", suffix=".pem")
+        with os.fdopen(handle, "w") as stream:
+            stream.write(RSA_PUBLIC_KEY.strip() + "\n")
+        return path
     candidates = (
         os.path.join(load_base_dir(), "lib", "install.sh"),
         os.path.join(load_base_dir(), "Keys", "macwave-rsa.pub.pem"),
