@@ -28,9 +28,10 @@ shell 侧（`install.sh`、`selfupdate.sh`）有一份逐字对应的副本，�
 | `SUMMERWAVE_DEPS_DOMAIN` | 依赖二进制 | `github.com/MacWaveOrg/Deps/releases/download` |
 | `SUMMERWAVE_CORE_DOMAIN` | MacWave 自身代码（按分支） | `raw.githubusercontent.com/SummerwaveOrg/Summerwave` |
 | `SUMMERWAVE_PYTHON_DOMAIN` | 自带 CPython | `raw.githubusercontent.com/MacWaveOrg/Python/HEAD` |
+| `SUMMERWAVE_RUNTIME_DOMAIN` | 内置运行时（自带 curl） | `github.com/SummerwaveOrg/Runtime/releases/download` |
 | `SUMMERWAVE_SELFUPDATE_DOMAIN` | 自更新数据 | `raw.githubusercontent.com/MacWaveOrg/Selfupdate/HEAD` |
 
-另有第七个变量 `MACWAVE_PIP_INDEX`，不属于「六类数据」：它覆盖 `pip` 安装
+另有 `MACWAVE_PIP_INDEX`，不属于这些数据源：它覆盖 `pip` 安装
 `requests` / `packaging` / `rich` 时使用的索引，默认 `https://pypi.org/simple`。
 国内直连 pypi.org 常超时，换成本地镜像即可；它只影响那一次 `pip install`，不参与
 「MacWave 从哪取文件」的判断。
@@ -275,6 +276,7 @@ amd64_sha256 = "600c..."
 | `SUMMERWAVE_API_DOMAIN=https://mirror.example.cn/MacWave/infosource` | `MacWave/infosource/pkg/...` | `SeaLane` 仓库内容 |
 | `SUMMERWAVE_SELFUPDATE_DOMAIN=https://mirror.example.cn/MacWave/selfupdate` | `MacWave/selfupdate/macwavedata/...` | `Selfupdate` 仓库内容 |
 | `SUMMERWAVE_PYTHON_DOMAIN=https://mirror.example.cn/MacWave/python` | `MacWave/python/pythondata/...` | `Python` 仓库内容 |
+| `SUMMERWAVE_RUNTIME_DOMAIN=https://mirror.example.cn/MacWave/runtime` | `MacWave/runtime/curl-<版本>/...` | `Runtime` 仓库的 Release 资产 |
 | `SUMMERWAVE_CORE_DOMAIN=https://mirror.example.cn/MacWave/core` | `MacWave/core/<分支>/lib/...` | `MacWave` 仓库各分支 |
 
 `MacWave/` 这一层是为了让同一个镜像域名能被多个产品共用（LinuxWave 将来用
@@ -334,7 +336,8 @@ curl -fsSL "$SUMMERWAVE_API_DOMAIN/catalog.json" | shasum -a 256   # 两个值�
 
 # 6. 首次安装（不碰现有安装）
 SUMMERWAVE_BOTTLE_DOMAIN=... SUMMERWAVE_API_DOMAIN=... \
-SUMMERWAVE_SELFUPDATE_DOMAIN=... SUMMERWAVE_PYTHON_DOMAIN=... SUMMERWAVE_CORE_DOMAIN=... \
+SUMMERWAVE_SELFUPDATE_DOMAIN=... SUMMERWAVE_PYTHON_DOMAIN=... \
+SUMMERWAVE_RUNTIME_DOMAIN=... SUMMERWAVE_CORE_DOMAIN=... \
   /bin/bash lib/install.sh
 ```
 

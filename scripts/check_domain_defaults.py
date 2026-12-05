@@ -17,7 +17,7 @@ import sys
 from pathlib import Path
 
 # shell 只需要这三个（索引与二进制都在 Python 侧取）。
-SHELL_KINDS = ("core", "python")  # shell 里取的两样：核心树、自带解释器
+SHELL_KINDS = ("core", "python", "runtime")  # shell 里取的三样：核心树、自带解释器、内置运行时
 
 SHELL_FILES = ("lib/install.sh",)  # lib/selfupdate.sh 已在 0.1.0 换轨时删除
 
@@ -54,9 +54,14 @@ def main():
                       f"config/envvar.py = {expected!r}")
                 problems += 1
 
-        # pip 索引也是 shell 内联的默认值
-        match = re.search(DEFAULT_RE % re.escape(envvar.PIP_INDEX), text)
-        actual = match.group(1) if match else None
+        # pip 索引也是 shell 内联的默认值。install.sh 还在用旧名
+        # MACWAVE_PIP_INDEX（对外接口，不能直接改），所以两种前缀都认。
+        actual = None
+        for name in (envvar.PIP_INDEX, "MACWAVE_PIP_INDEX", "LINUXWAVE_PIP_INDEX"):
+            match = re.search(DEFAULT_RE % re.escape(name), text)
+            if match:
+                actual = match.group(1)
+                break
         if actual != envvar.PIP_DEFAULT:
             print(f"  {script}: {envvar.PIP_INDEX} = {actual!r}, "
                   f"config/envvar.py = {envvar.PIP_DEFAULT!r}")

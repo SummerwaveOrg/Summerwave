@@ -234,11 +234,12 @@ export SUMMERWAVE_BOTTLE_DOMAIN=https://mirror.example.cn/Summerwave/bottle
 export SUMMERWAVE_DEPS_DOMAIN=https://mirror.example.cn/Summerwave/deps
 export SUMMERWAVE_API_DOMAIN=https://mirror.example.cn/Summerwave/sealane/HEAD
 export SUMMERWAVE_PYTHON_DOMAIN=https://mirror.example.cn/Summerwave/python
+export SUMMERWAVE_RUNTIME_DOMAIN=https://mirror.example.cn/Summerwave/runtime
 export SUMMERWAVE_CORE_DOMAIN=https://mirror.example.cn/Summerwave/core
 export MACWAVE_PIP_INDEX=https://pypi.tuna.tsinghua.edu.cn/simple
 ```
 
-`MACWAVE_PIP_INDEX` 是唯一不一样的那个：它只影响 `pip` 安装的三个 Python 依赖（`requests`、`toml`、`colorama`），所以可以指向任意 PyPI 镜像。其余五个都是同一个镜像域名下的路径，因此一个账号就能覆盖全部。
+`MACWAVE_PIP_INDEX` 是唯一不一样的那个：它只影响 `pip` 安装的三个 Python 依赖（`requests`、`toml`、`colorama`），所以可以指向任意 PyPI 镜像。其余六个都是同一个镜像域名下的路径，因此一个账号就能覆盖全部。
 **`SUMMERWAVE_API_DOMAIN` 末尾的 `/HEAD` 不能省。** 镜像按 `<组织>/<仓库>/<ref>/…`
 布局，`SeaLane` 是一个 git 仓库，所以 ref 那一段必须真实存在一层目录：
 
@@ -265,6 +266,7 @@ export SUMMERWAVE_BOTTLE_DOMAIN=https://mirror.example.cn/Summerwave/bottle
 export SUMMERWAVE_DEPS_DOMAIN=https://mirror.example.cn/Summerwave/deps
 export SUMMERWAVE_API_DOMAIN=https://mirror.example.cn/Summerwave/sealane/HEAD
 export SUMMERWAVE_PYTHON_DOMAIN=https://mirror.example.cn/Summerwave/python
+export SUMMERWAVE_RUNTIME_DOMAIN=https://mirror.example.cn/Summerwave/runtime
 export SUMMERWAVE_CORE_DOMAIN=https://mirror.example.cn/Summerwave/core
 export MACWAVE_PIP_INDEX=https://pypi.tuna.tsinghua.edu.cn/simple
 MWMIRROR
@@ -294,12 +296,12 @@ export SUMMERWAVE_BOTTLE_DOMAIN="https://<用户名>:<密码>@<镜像地址>/Sum
 export SUMMERWAVE_DEPS_DOMAIN="https://<用户名>:<密码>@<镜像地址>/Summerwave/deps"
 ```
 
-要全量的话，同一组凭据分别写进五个路径即可 —— 镜像站五个都提供。
+要全量的话，同一组凭据分别写进六个路径即可 —— 镜像站六个都提供。
 
 - `curl` 与 `requests` 都支持 URL 里带凭据，所以客户端不需要额外配置。
 - 这两行会写进 `~/.zshrc`，**那是明文文件**：别把它提交进任何仓库，也别忘了密码对人可见。
 - 报错时 Summerwave 会把地址里的口令换成 `***` 再打印，所以贴日志求助不会顺便泄露密码。
-- 镜像承载全部六个路径，所以把账号写进上面的全量配置后，「`github.com` 整体连不上」也能解决，不只是「大文件下不动」。
+- 镜像承载全部七个路径，所以把账号写进上面的全量配置后，「`github.com` 整体连不上」也能解决，不只是「大文件下不动」。
 
 ### 全部变量
 | 变量 | 取什么 | 默认 |
@@ -308,6 +310,7 @@ export SUMMERWAVE_DEPS_DOMAIN="https://<用户名>:<密码>@<镜像地址>/Summe
 | `SUMMERWAVE_DEPS_DOMAIN` | 依赖库 | GitHub Releases |
 | `SUMMERWAVE_API_DOMAIN` | 软件包索引（**末尾要带 ref 段**，如 `/HEAD`） | raw.githubusercontent 上的 `SeaLane` |
 | `SUMMERWAVE_PYTHON_DOMAIN` | 自带解释器 | raw.githubusercontent 上的 `Python` |
+| `SUMMERWAVE_RUNTIME_DOMAIN` | 内置运行时（自带 curl） | GitHub Releases 上的 `Runtime` |
 | `SUMMERWAVE_CORE_DOMAIN` | Summerwave 自身文件 | raw.githubusercontent 上的 `Summerwave` |
 | `MACWAVE_PIP_INDEX` | `pip` 的索引（只影响三个 Python 依赖） | `https://pypi.org/simple` |
 

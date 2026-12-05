@@ -22,8 +22,10 @@
 
 ## 产物
 
-`build/ports/out/curl@8.23.0.macos-arm64`，上传到 `SummerwaveOrg/Bottle` 的
-`curl` release，安装器下载到 `<base>/sbin/curl`。其他平台暂未构建。
+`build/ports/out/curl@8.23.0.<os>-<arch>`，上传到 `SummerwaveOrg/Runtime` 的
+`curl-8.23.0` release，安装器通过 `SUMMERWAVE_RUNTIME_DOMAIN` 下载到
+`<base>/sbin/curl`。四个平台都已构建：`macos-arm64`、`macos-amd64`、
+`linux-amd64`、`linux-arm64`。
 
 ## 没有 HTTP/3
 

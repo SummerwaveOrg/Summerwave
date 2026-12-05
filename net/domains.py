@@ -13,6 +13,7 @@
 #   | SUMMERWAVE_DEPS_DOMAIN           | 依赖的二进制包                            |
 #   | SUMMERWAVE_CORE_DOMAIN           | Summerwave 自身文件                          |
 #   | SUMMERWAVE_PYTHON_DOMAIN         | 独立 CPython 解释器                       |
+#   | SUMMERWAVE_RUNTIME_DOMAIN        | 内置运行时（自带 curl 等，不是软件包）    |
 #   | SUMMERWAVE_SELFUPDATE_DOMAIN     | 自更新信息（版本号、文件清单、迁移脚本）   |
 #
 # 名字与默认值**不在这里**，在 config/envvar.py —— 那是唯一一处。
@@ -122,6 +123,10 @@ def deps_domain():
 
 def core_domain():
     return domain("core")
+
+
+def runtime_domain():
+    return domain("runtime")
 
 
 # -------------------- 索引 --------------------

@@ -381,8 +381,9 @@ PIP_INDEX_URL="$(mw_domain MACWAVE_PIP_INDEX "${MACWAVE_PIP_INDEX:-https://pypi.
 # Summerwave 自身文件（后面再拼 /<tag>/<路径>）。0.1.0 起按 **tag** 取，不按分支：
 # 清单已经内嵌在脚本里、哈希属于某个确定的版本，分支一动哈希就对不上。
 CORE_URL="$(mw_domain SUMMERWAVE_CORE_DOMAIN "${SUMMERWAVE_CORE_DOMAIN:-https://raw.githubusercontent.com/SummerwaveOrg/Summerwave}")"
-# 自带 curl 的产物仓（tag = curl）。它不是软件包，安装器只把裸二进制放进 sbin/。
-BOTTLE_URL="$(mw_domain SUMMERWAVE_BOTTLE_DOMAIN "${SUMMERWAVE_BOTTLE_DOMAIN:-https://github.com/SummerwaveOrg/Bottle/releases/download}")"
+# 内置运行时的产物仓（tag = curl-<版本>）。它不是软件包，安装器只把裸二进制放进 sbin/。
+RUNTIME_URL="$(mw_domain SUMMERWAVE_RUNTIME_DOMAIN "${SUMMERWAVE_RUNTIME_DOMAIN:-https://github.com/SummerwaveOrg/Runtime/releases/download}")"
+CURL_VERSION="8.23.0"
 # 自带 CPython 的清单
 # 解释器单独一个仓库（体积与发布节奏都和自更新数据不同）
 # 便携 Python 不在这里定地址：版本、文件名、sha256 与 Release asset id 全部由
@@ -2138,13 +2139,16 @@ run_cmd mkdir -p "$INSTALL_DIR" "$SHORE_DIR" "$REPO_DIR" "$SURFBOARD_DIR" "$LIB_
 # 自带 curl 的来源，按优先级：
 #   1. 发布树里的 sbin/curl（构建流水线放置）；
 #   2. 已经装好的 <base>/sbin/curl（升级时保留）；
-#   3. 从 Bottle 下载 curl@<version>.<platform>（按平台校验 sha256）。
+#   3. 从 Runtime 下载 curl@<version>.<platform>（按平台校验 sha256）。
 # 复制失败不阻断安装：普通下载仍走 requests，只有显式 --http-version/--proto/
 # --tls-* 时才需要它，那时缺了会给出明确错误。
 install_sbin_curl() {
     local source="" tag="$MW_OS_TAG-$MW_ARCH_TAG" sha="" url tmp
     case "$tag" in
         macos-arm64) sha="3680e78c807e4ad5d24b22b315cfa4ad2f1abb5a50d7cb65654299b93fb8c728" ;;
+        macos-amd64) sha="5bdb920bd2f2ef9b71fdc9064b7f50bea0ec57475045fa85e32aa15c83cc9e3d" ;;
+        linux-amd64) sha="e883d42260aa1f928df4fe95003192984eb14a94f14aadc99cbbb22b2e96b04e" ;;
+        linux-arm64) sha="1957db60d935cdf7ad1755a8c72df11dfaf7c68f89e6f76a11b48faa4c8aa01f" ;;
     esac
 
     if [[ -n "${CORE_TREE:-}" && -x "$CORE_TREE/sbin/curl" ]]; then
@@ -2154,7 +2158,7 @@ install_sbin_curl() {
                   "🌊   保留自带 curl：$SBIN_DIR/curl"
         return 0
     elif [[ -n "$sha" ]]; then
-        url="$BOTTLE_URL/curl/curl@8.23.0.$tag"
+        url="$RUNTIME_URL/curl-$CURL_VERSION/curl@$CURL_VERSION.$tag"
         tmp="$(mw_mktemp summerwave-curl)"
         mw_plan "🌊   Bundled curl: $SBIN_DIR/curl" "🌊   自带 curl：$SBIN_DIR/curl"
         if ! mw_dry_run; then

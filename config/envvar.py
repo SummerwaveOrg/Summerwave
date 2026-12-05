@@ -73,6 +73,12 @@ DOMAINS = {
         "SUMMERWAVE_PYTHON_DOMAIN",
         "",
         "the bundled CPython archive, addressed by file name"),
+    # 内置运行时（自带 curl 等）。它们不是软件包，没有 SeaLane 记录，
+    # 也不进 Shore/；单独一个仓库，发布节奏与安全边界都和普通包不同。
+    "runtime": Domain(
+        "SUMMERWAVE_RUNTIME_DOMAIN",
+        "https://github.com/SummerwaveOrg/Runtime/releases/download",
+        "built-in runtime binaries (the bundled curl)"),
 }
 
 # pip 的索引。不在 DOMAINS 里：它不是「Summerwave 的数据源」，没有协议校验，
