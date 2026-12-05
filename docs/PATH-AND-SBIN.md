@@ -51,8 +51,10 @@ sudo: "true"
 
 `sbin/` 首先是**命名约定**；真正“只有 root 能执行”还要靠权限：
 
-- `sbin/` 目录：`0755 root:wheel`（保证 PATH 查找、`command -v` 正常）。
+- - `sbin/` 目录：`0755 root:wheel`（保证 PATH 查找、`command -v` 正常）。
 - 目标的二进制：`0700 root:wheel`。
+- 检查的是 **euid**，不是“是否经由 sudo 启动”。root shell、launchd、CI 直接运行
+  同样允许；强行要求 `SUDO_UID` 只会破坏这些路径，不是安全边界。
 - 整树包：目标包的 `bin/` 目录 `0700 root:wheel`。
 - **软链接的权限位没有意义**，限制的是目标。
 - 不要用 `4755` setuid：那是“普通用户执行时变 root”，正好相反。
