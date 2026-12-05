@@ -144,7 +144,20 @@ gh release create "$TAG" \
 0.2.0 起的 tag 带 `@时间戳`，不会触发 4.x 的 `release-assets-check.yml`
 （它只匹配 `vX.Y.Z`），所以不需要再补 4.x 那种扁平源码资产与 `SHA256SUMS`。
 
-## 7. 镜像
+## 7. 官网版本号
+
+`Pages` 仓库的版本闸门会对照最新 release tag；不更新官网，工作流会红：
+
+```bash
+cd ../Pages
+# 改 i18n.js 的 8 个 version.block 与 index.html 的两行兜底
+python3 scripts/check_version.py --tag "$TAG"
+git add i18n.js index.html
+git commit -m "site: 最新版本 0.3.0（2026-12-05）"
+git push origin main
+```
+
+## 8. 镜像
 
 镜像的 `mirror-sync.sh` 会同步 Release 里的：
 
@@ -169,10 +182,10 @@ curl -sI "$SUMMERWAVE_RUNTIME_DOMAIN/curl-8.23.0/curl@8.23.0.macos-arm64" | head
 curl -sI "https://mirror.repohub.top/Summerwave/runtime/curl-8.23.0/manifest.json" | head -1
 ```
 
-## 8. 一句话版本
+## 9. 一句话版本
 
 ```text
 改 README / 写 RELEASE 说明 → 快进 main → 打 tag 并推送
 → 构建 universal app → build_pkg.sh → build_installer.py + gpg 签名
-→ 复制 uninstall.sh → gh release create → 镜像抽查
+→ 复制 uninstall.sh → gh release create → 官网版本 → 镜像抽查
 ```
