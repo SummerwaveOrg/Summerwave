@@ -655,6 +655,7 @@ packages           →  解压到临时目录  →  检查链接  →  落盘  �
 | `SUMMERWAVE_DEPS_DOMAIN` | 依赖库 | 无（未设即报错） |
 | `SUMMERWAVE_CORE_DOMAIN` | MacWave 自身文件 | `MacWave` 的 raw 地址 |
 | `SUMMERWAVE_PYTHON_DOMAIN` | 自带 CPython | `Python` 仓库的 raw 地址 |
+| `SUMMERWAVE_RUNTIME_DOMAIN` | 内置运行时（自带 curl） | `Runtime` 仓库的 Release 资产 |
 | `SUMMERWAVE_SELFUPDATE_DOMAIN` | 自更新数据 | `Selfupdate` 仓库的 raw 地址 |
 
 三个要点：
