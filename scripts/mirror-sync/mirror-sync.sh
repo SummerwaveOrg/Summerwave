@@ -77,7 +77,7 @@ FAIL=0
 # 那就成了「从镜像同步镜像」。这里显式清掉。
 unset SUMMERWAVE_API_DOMAIN SUMMERWAVE_BOTTLE_DOMAIN SUMMERWAVE_DEPS_DOMAIN \
       SUMMERWAVE_CORE_DOMAIN SUMMERWAVE_RELEASE_DOMAIN SUMMERWAVE_PYTHON_DOMAIN \
-      MACWAVE_PIP_INDEX
+      SUMMERWAVE_RUNTIME_DOMAIN MACWAVE_PIP_INDEX
 
 hr()   { printf '%s\n' "------------------------------------------------------------"; }
 ok()   { printf '  ✅ %-44s %s\n' "$1" "${2:-}"; }

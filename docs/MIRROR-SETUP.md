@@ -58,6 +58,10 @@ mirror.repohub.top/Summerwave       宝塔 + nginx，纯静态文件树
 | | `<release>/releases/download/<tag>/install.sh` 与 `.sig` | 两个文件 |
 | `MACWAVE_PIP_INDEX` | PEP 503 索引 | 任意 PyPI 镜像 |
 
+`runtime/` 是内置运行时仓库的 Release 资产，`mirror-sync.sh` 目前只同步
+`bottle/` 与 `deps/`；curl 这类内置组件升级时，按上面的路径手动 `rsync`
+一次即可。它变化很少，不值得为它把同步脚本再加一条网络依赖。
+
 ### 为什么有些地方以前设不了
 
 只有一类原因：**URL 里带着 GitHub 分配的 asset id**（`/releases/assets/<id>`）。
