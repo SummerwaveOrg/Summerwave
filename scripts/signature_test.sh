@@ -133,7 +133,7 @@ echo
 echo "========== 4. 内嵌 RSA 公钥与仓库里那份必须一致 =========="
 
 if python3 "$SCRIPT_DIR/embed_rsa_pub.py" --check > /dev/null 2>&1; then
-    pass "lib/install.sh 内置的公钥与 Keys/macwave-rsa.pub.pem 一致"
+    pass "lib/install.sh 与 lib/selfupdate.py 内置的公钥都与 Keys/macwave-rsa.pub.pem 一致"
 else
     fail "内置公钥与 Keys/macwave-rsa.pub.pem 不一致（跑 python3 scripts/embed_rsa_pub.py）"
 fi
@@ -152,9 +152,9 @@ import sys
 import selfupdate
 sys.exit(0 if selfupdate._trusted_pub() else 1)
 ' > /dev/null 2>&1; then
-    pass "lib/selfupdate.py 能从 lib/install.sh 里找到公钥锚点"
+    pass "lib/selfupdate.py 能找到内置公钥锚点"
 else
-    fail "lib/selfupdate.py 找不到公钥锚点"
+    fail "lib/selfupdate.py 找不到内置公钥锚点"
 fi
 
 echo
