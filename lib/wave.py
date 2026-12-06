@@ -22,9 +22,8 @@ try:
     from envcompat import apply as apply_env_aliases
     apply_env_aliases()
 
-    from configerror import check_environment, check_dependencies
+    from configerror import check_environment
     check_environment()
-    check_dependencies()
 
     # -------------------- 配置与模块路径 --------------------
 
@@ -63,6 +62,21 @@ del _component
 #   suggest —— 命令名打错时的纠错建议（见 cli/suggest.py）
 import silent
 import suggest as suggest_module
+
+
+# `-V` / `--version` 是图形界面的探活命令：它不需要语言、网络或第三方依赖。
+# 必须在 main() 的 detect_lang() 之前返回 —— 那条路会调用 `defaults`，而
+# cfprefsd 偶发卡住时，`wave -V` 会跟着一起卡住。也不走 check_dependencies：
+# 版本号本身只需要标准库，依赖坏了反而更应该能报出版本。
+_lead, _silent_flag, _show_error = silent.strip(sys.argv[1:])
+_first_word = _lead[0] if _lead else (sys.argv[1] if len(sys.argv) > 1 else "")
+if _first_word in ("-V", "--version"):
+    from help import print_version
+    print_version(" ".join(sys.argv[1:]))
+    sys.exit(0)
+
+from configerror import check_dependencies
+check_dependencies()
 
 
 # -------------------- 字典定义 --------------------

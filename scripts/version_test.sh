@@ -113,7 +113,27 @@ out=$(run_wave -V 2>&1)
     && pass "-V 仍是一行给人看的版本号" \
     || fail "-V 的输出形状变了：$out"
 
-echo "========== 5. 帮助 =========="
+echo "========== 5. -V 不调用 defaults =========="
+
+# cfprefsd 卡住时 `defaults read` 可能长时间不返回。版本号是 GUI 的探活命令，
+# 它不该为了语言判断去碰 defaults。用一个会留下标记并 sleep 的假 defaults 钉住。
+mkdir -p "$WORK/bin"
+cat > "$WORK/bin/defaults" <<'SH'
+#!/bin/sh
+: > "$DEFAULTS_CALLED"
+sleep 5
+SH
+chmod +x "$WORK/bin/defaults"
+
+DEFAULTS_CALLED="$WORK/defaults.called" PATH="$WORK/bin:$PATH"     env -u LANG -u LC_ALL -u LC_MESSAGES -u MACWAVE_LANG     MACWAVE_TEST="$ROOT" "$PYTHON" "$BASE/lib/wave.py" -V     >"$WORK/version.out" 2>&1
+out=$(cat "$WORK/version.out")
+if [[ "$out" == "🌊 Summerwave 9.9.9@2026-01-01T0000Z" && ! -e "$WORK/defaults.called" ]]; then
+    pass "-V 不调用 defaults，版本号不依赖 cfprefsd"
+else
+    fail "-V 仍在调用 defaults 或输出变了：$out"
+fi
+
+echo "========== 6. 帮助 =========="
 
 out=$(run_wave version --help 2>&1)
 [[ "$out" == *"--json"* ]] && pass "version --help 提到 --json" \
