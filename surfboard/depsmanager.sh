@@ -148,6 +148,20 @@ mw_verify_sha256() {
     local original_file="$1"
     local expected_sha256="$2"
 
+    # 回退到上游的那一份（镜像上没有这个版本）与索引里的 sha256 不是同一份字节：
+    # 服务端重打包过。Python 那一层已经问过用户、拿到同意后才设这个变量，
+    # 所以这里只负责把「这次没有校验」说得足够响，不要让它变成静默降级。
+    # 依赖安装不会带这个变量（它只设在包的子进程环境里）。
+    if [[ "${MW_UNVERIFIED_PAYLOAD:-0}" == "1" ]]; then
+        local actual_unverified
+        actual_unverified=$(shasum -a 256 "$original_file" | awk '{print $1}')
+        echo -e "${YELLOW}🌊 Warning: checksum NOT verified — this payload came from the upstream release,${RESET}"
+        echo -e "${YELLOW}🌊          not from the mirror, so it differs from the index value.${RESET}"
+        echo -e "${YELLOW}🌊          Got: $actual_unverified${RESET}"
+        echo -e "${YELLOW}🌊          Index: $expected_sha256${RESET}"
+        return 0
+    fi
+
     # 没有校验值就必须拒绝安装，不能只警告后放行：索引记录本身就是信任的起点，
     # 少了 sha256 就等于允许任何人往索引里塞一个包、或替换下载内容而无人察觉。
     # HTTPS 只保证传输过程没被中间人改写，不保证产物与索引一致。

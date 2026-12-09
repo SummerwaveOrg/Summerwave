@@ -86,7 +86,8 @@ COMMANDS = (
             ("-F, --force", "Install anyway when the running macOS is older than the package declares"),
             ("--raw", "Plain output for logs and scripts: no emoji, no colours, ASCII progress bar"),
             ("--json-progress", "Print the install as NDJSON events on stdout: plan / step / progress / done / error"),
-            ("-y, --yes", "Assume yes for every question: install below the declared macOS, skip the --skip-ssl warning, remove old versions"),
+            ("--yes", "Assume yes for every question: install below the declared macOS, skip the --skip-ssl warning, remove old versions, fall back to the upstream release when the mirror lacks a version"),
+            ("--no", "Assume no for every question: never lower a safeguard. Long form only; `-y` is still accepted but no longer advertised"),
             ("-v, --verbose", "Verbose mode"),
         ],
         examples=[
@@ -126,7 +127,8 @@ COMMANDS = (
             ("-F, --force", "Install anyway when the running macOS is older than the package declares"),
             ("--raw", "Plain output for logs and scripts: no emoji, no colours, ASCII progress bar"),
             ("--json-progress", "Print the install as NDJSON events on stdout: plan / step / progress / done / error"),
-            ("-y, --yes", "Assume yes for every question: install below the declared macOS, skip the --skip-ssl warning, remove old versions"),
+            ("--yes", "Assume yes for every question: install below the declared macOS, skip the --skip-ssl warning, remove old versions, fall back to the upstream release when the mirror lacks a version"),
+            ("--no", "Assume no for every question: never lower a safeguard. Long form only; `-y` is still accepted but no longer advertised"),
             ("-v, --verbose", "Verbose mode"),
         ],
         examples=[
@@ -168,7 +170,8 @@ COMMANDS = (
             ("-F, --force", "Install anyway when the running macOS is older than the package declares"),
             ("--raw", "Plain output for logs and scripts: no emoji, no colours, ASCII progress bar"),
             ("--json-progress", "Print the install as NDJSON events on stdout: plan / step / progress / done / error"),
-            ("-y, --yes", "Assume yes for every question: install below the declared macOS, skip the --skip-ssl warning, remove old versions"),
+            ("--yes", "Assume yes for every question: install below the declared macOS, skip the --skip-ssl warning, remove old versions, fall back to the upstream release when the mirror lacks a version"),
+            ("--no", "Assume no for every question: never lower a safeguard. Long form only; `-y` is still accepted but no longer advertised"),
         ],
         examples=[
             "wave reinstall jq",

@@ -134,6 +134,12 @@ def remove_old_versions(bin_name, keep_version, assume_yes=False):
         uninstall_versions(bin_name, old)
         return
 
+    # `--no`：用户事先拒绝了一切询问。保留旧版本，也不再问 —— 这与他明确说的
+    # 「不」一致，而误删是不可撤销的。
+    if consent.refused():
+        silent.say(f"🌊 Keeping {len(old)} old version(s) of {bin_name} (--no).")
+        return
+
     # 问不到人就没有同意（三个询问点同一条规则，见 cli/consent.py）。
     # 这里以前是「静默模式下直接全删」：`-X` 表达的是「删旧版本」，不是
     # 「我确认要删这三个具体的版本」，而静默模式下的删除不可撤销。保留旧版本

@@ -20,19 +20,33 @@
 import silent
 import progressjson
 
-# `-y / --yes` 是否出现。由 cli/common.py 解析、lib/wave.py 在分发前设好。
+# 两个方向的事先表态，都由 cli/common.py 解析、lib/wave.py 在分发前设好。
+#   --yes  所有询问答「是」，不提问（脚本与图形界面用）
+#   --no   所有询问答「不」，不提问（脚本要「一定不许降级」时用）
+# 两者互斥，同时在命令行里出现由 common.parse() 报错。
 _ASSUMED = False
+_REFUSED = False
 
 
-def configure(value):
+def configure(value, refuse=False):
     """主程序在分发前调用一次；handler 内部不再各自解析命令行。"""
-    global _ASSUMED
+    global _ASSUMED, _REFUSED
     _ASSUMED = bool(value)
+    _REFUSED = bool(refuse)
 
 
 def assumed():
     """用户是否用 `-y / --yes` 事先同意了所有询问。"""
     return _ASSUMED
+
+
+def refused():
+    """用户是否用 `--no` 事先拒绝了所有询问。
+
+    与「问不到人」的区别：那是**没有答复**，这是**明确说不**。两者在实现上都
+    落到「不装 / 不降级」，但消息不同 —— 前者要提示加 `--yes`，后者不该再劝。
+    """
+    return _REFUSED
 
 
 def can_ask():

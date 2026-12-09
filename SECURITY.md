@@ -30,11 +30,32 @@ vulnerability:
 | Guarantee | Where it lives |
 |---|---|
 | **The download matches what the index says.** Every payload is verified against the `sha256` in `SeaLane` before it is unpacked. A record without a checksum is refused, not trusted. | `pkg/pkginstaller.py`, `lib/domains.py` |
-| **Only the mirror is contacted.** The `url` field in the index is not followed during a normal install — payloads come from MacWave's own store, which the mirror serves. `--install-from-source` is the deliberate exception. | `lib/domains.py` (`resolve_payload`) |
+| **Only the mirror is contacted.** The `url` field in the index is not followed during a normal install — payloads come from MacWave's own store, which the mirror serves. The one exception is described under "Falling back to the upstream release" below: it needs an explicit `y` at a prompt (or `--yes`), and it is the only code path that installs bytes without a checksum. | `lib/domains.py` (`resolve_payload`), `pkg/pkginstaller.py` |
 | **Package-controlled names cannot escape their directory.** Package names, versions and `bin_name` come from remote data but are used as path components, so they pass a whitelist and a containment check. | `lib/configpaths.py` |
 | **Credentials do not appear in output.** Mirror URLs carry a user and password; anything printed or logged is redacted first. | `lib/domains.py` (`redact_url`) |
 | **Extraction stays inside the target directory.** `.conda` payloads go through Python's `filter='tar'`, which is explicit; plain `.zip` / `.tar.*` rely on `unzip` and `tar` themselves refusing `../` entries. | `pkg/pkgunzip.sh` |
 | **A payload's links cannot leave the install root.** After extraction, every symbolic link in the tree is resolved and rejected if it lands outside `base_dir`, except the exempt system locations listed below. A refusal removes the extracted tree, so nothing half-installed is left behind. | `lib/configpaths.py` (`assert_links_inside`), `surfboard/depsmanager.sh` |
+
+### Falling back to the upstream release
+
+When a mirror keeps only the newest few versions of each package, an older
+version can be missing from it. The client then offers to fetch that version
+from the `url` recorded in the index. This is a deliberate, bounded exception:
+
+- it only happens when a **mirror** is configured (`SUMMERWAVE_BOTTLE_DOMAIN`
+  pointing somewhere other than the built-in default) and the record carries an
+  **https** upstream address;
+- it only happens on an explicit **404** from the mirror, and after a warning;
+- it requires a `y` at the prompt, or `--yes` up front. Without a terminal and
+  without `--yes` it is refused (`--no` refuses it too);
+- **the download cannot be verified.** Our payloads are repacked (relocated,
+  recompressed), so their bytes differ from the upstream file and the index
+  checksum does not apply. The install stage prints both the actual and the
+  indexed digest instead of comparing them.
+
+Because of that last point this path is the only one that installs unverified
+bytes, and it is why the prompt is not suppressible by `-s`. If you would rather
+never take it, pass `--no`.
 
 ### Symbolic links: the rule and its one exception
 

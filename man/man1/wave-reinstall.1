@@ -70,9 +70,14 @@ bar
 Print the install as NDJSON events on stdout: plan / step / progress /
 done / error
 .TP
-.B \-y, \-\-yes
+.B \-\-yes
 Assume yes for every question: install below the declared macOS, skip
-the --skip-ssl warning, remove old versions
+the --skip-ssl warning, remove old versions, fall back to the upstream
+release when the mirror lacks a version
+.TP
+.B \-\-no
+Assume no for every question: never lower a safeguard. Long form only;
+`-y` is still accepted but no longer advertised
 
 .SH EXAMPLES
 .nf

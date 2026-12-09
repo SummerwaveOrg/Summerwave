@@ -107,6 +107,17 @@ def is_custom(kind):
     return bool(envvar.raw(kind))
 
 
+def official_domain(kind):
+    # 内置默认值，也就是「官方源」。回退路径只在配了镜像时才有意义：默认源就是它
+    # 自己，再回退一次只会把同一个 404 再打一遍。
+    return envvar.default(kind).rstrip("/")
+
+
+def is_official(kind):
+    # 当前生效的是不是官方源（没有配镜像）。配了镜像但地址恰好等于默认值时也算。
+    return domain(kind) == official_domain(kind)
+
+
 # -------------------- 各域名 --------------------
 
 def api_domain():
@@ -282,13 +293,31 @@ def payload_url(kind, name, filename):
     return f"{require_domain(kind)}/{name}/{quote(filename)}"
 
 
-def resolve_payload(kind, name, version, arch, upstream_filename):
+def _fallback_url_allowed(url):
+    """回退地址能不能用。与 _validate 同一条规矩：https，或回环上的 http。"""
+    scheme, separator, rest = url.partition("://")
+    if not separator or not rest:
+        return False
+    scheme = scheme.lower()
+    if scheme == "https":
+        return True
+    if scheme != "http":
+        return False
+    authority = rest.rpartition("@")[2]
+    host = authority.split("/")[0].split(":")[0]
+    return host in LOOPBACK_HOSTS
+
+
+def resolve_payload(kind, name, version, arch, upstream_filename, upstream_url=""):
     # 唯一决定「从哪儿取、文件叫什么」的地方，软件包与依赖共用。
     #
-    # **只从我们自己的存储取**：索引记录里的 `url` 全程不读 —— 它留着是给人和
-    # 审计看的上游线索，不是安装路径。3.x 的 `--install-from-source`（读 url 直接
-    # 回上游装）自 4.4 起从 CLI 下线，0.1.0 把下层的分支也一并删除：一条「绕开自己
-    # 的存储」的路，只要还在代码里，就会在某个时刻被重新接上。
+    # **默认只从我们自己的存储取**：索引记录里的 `url` 不参与正常安装 —— 它留着是
+    # 给人和审计看的上游线索。唯一读它的地方是「镜像上没有这个产物」时的回退，
+    # 而且必须经用户明确同意（见 pkg/pkginstaller.confirm_upstream_fallback）。
+    #
+    # 为什么回退要单独放行：我们统一重打包过，**上游字节与索引里的 sha256 不是同一份**，
+    # 所以回退路径上无法做完整性校验。让它默认关闭、每次都要人点头，
+    # 才不会变成一条悄悄绕开校验的路（3.x 的 --install-from-source 就是那么没的）。
     if not upstream_filename:
         print(f"{RED_BOLD}🌊 Error: No file field for {name}@{version}.{RESET}")
         print(f"{RED_BOLD}🌊 The index must name the upstream file so we can tell zip from "
@@ -297,9 +326,17 @@ def resolve_payload(kind, name, version, arch, upstream_filename):
         sys.exit(1)
 
     filename = payload_filename(name, version, arch, upstream_filename)
+    upstream = (upstream_url or "").strip()
+    # 回退路上已经没有校验和，所以地址本身不能再降级：只认 https，
+    # 回环 http 只为离线测试与本地演练保留（与本文件 _validate 同一条规则）。
+    if upstream and not _fallback_url_allowed(upstream):
+        upstream = ""
     return {"transport": "https",
             "url": payload_url(kind, name, filename),
-            "filename": filename}
+            "filename": filename,
+            "upstream": upstream,
+            # 配了镜像、且索引里有 https 上游地址，才谈得上「镜像没有就回官方源」
+            "can_fall_back": bool(upstream) and not is_official(kind)}
 
 
 # -------------------- 自更新 --------------------

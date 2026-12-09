@@ -87,6 +87,10 @@ GLOBAL_FLAGS = [
     ("-s, --silent", "Print nothing at all; the exit code is the signal (beats -v; install / upgrade / uninstall / link / unlink / selfupdate)"),
     ("-S, --show-error", "With -s, still print the error when a command fails "
                          "(without the \U0001F30A, so scripts can parse it)"),
+    # 只宣传长写法：短字母留给以后要加的旗标（`-y` 仍然接受，只是不再列出）。
+    ("--yes", "Answer yes to every question (install below the declared macOS, skip the "
+              "--skip-ssl warning, remove old versions, fall back to upstream)"),
+    ("--no", "Answer no to every question: never lower a safeguard"),
     ("-C, --continue", "Resume an interrupted download"),
     ("--proxy <string>", "HTTP/HTTPS proxy (e.g. http://127.0.0.1:8080)"),
     ("--skip-ssl", "Skip SSL certificate verification (insecure)"),

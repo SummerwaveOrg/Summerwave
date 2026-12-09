@@ -171,9 +171,42 @@ PY
 [[ "$RESULT" == "ok" ]] && pass "-y 只出现在 install / upgrade / reinstall 上" \
     || fail "$RESULT"
 
-out=$(MACWAVE_TEST="$ROOT" "$PYTHON" "$BASE/lib/wave.py" install jq -y --help 2>&1)
-[[ "$out" == *"-y, --yes"* ]] && pass "install --help 里写明了 -y" \
-    || fail "install --help 没写 -y"
+# 帮助里只宣传长写法：`-y` 仍然接受（老脚本、老 CI 里到处都有），但不该再出现。
+# 短字母要留给以后加的旗标，所以这一条同时钉住「--yes / --no 在，-y 不在」。
+out=$(MACWAVE_TEST="$ROOT" "$PYTHON" "$BASE/lib/wave.py" install jq --help 2>&1)
+if [[ "$out" == *"--yes"* && "$out" == *"--no"* && "$out" != *"-y, --yes"* ]]; then
+    pass "install --help 宣传长写法 --yes / --no，不再列 -y"
+else
+    fail "install --help 的 --yes / --no 写法不对"
+fi
+
+# 老写法仍然认：`-y` 是兼容入口，不能因为改了文案就悄悄失效。
+out=$(printf '' | MACWAVE_TEST="$ROOT" SUMMERWAVE_BOTTLE_DOMAIN="http://127.0.0.1:9/b" \
+      "$PYTHON" -c "
+import sys
+sys.path[:0] = ['$BASE/lib', '$BASE/config', '$BASE/pkg', '$BASE/net', '$BASE/cli', '$BASE/surfboard']
+import common
+print('YES', common.parse('wave install jq -y').assume_yes)
+print('LONG', common.parse('wave install jq --yes').assume_yes)
+print('NO', common.parse('wave install jq --no').assume_no)
+" 2>&1)
+[[ "$out" == *"YES True"* && "$out" == *"LONG True"* && "$out" == *"NO True"* ]] \
+    && pass "-y 仍被接受，--yes / --no 都解析得出" \
+    || fail "-y/--yes/--no 的解析结果不对：$out"
+
+# 两个方向同时给没有合理解释，必须报错而不是替用户挑一个。
+out=$(MACWAVE_TEST="$ROOT" "$PYTHON" -c "
+import sys
+sys.path[:0] = ['$BASE/lib', '$BASE/config', '$BASE/pkg', '$BASE/net', '$BASE/cli', '$BASE/surfboard']
+import common
+try:
+    common.parse('wave install jq --yes --no')
+    print('NO-ERROR')
+except SystemExit:
+    print('REJECTED')
+" 2>&1)
+[[ "$out" == *"REJECTED"* ]] && pass "--yes 与 --no 同时给会被拒绝" \
+    || fail "--yes 与 --no 同时给没有报错"
 
 echo
 echo "=========================================="

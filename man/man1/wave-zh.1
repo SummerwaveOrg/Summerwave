@@ -121,6 +121,13 @@ uninstall / link / unlink / selfupdate）
 .B \-S, \-\-show\-error
 与 -s 同用时，命令失败仍打印错误（不带 🌊，方便脚本解析）
 .TP
+.B \-\-yes
+所有询问都答「是」（低于声明版本照装、跳过 --skip-ssl 的提醒、删旧版本、
+回退上游）
+.TP
+.B \-\-no
+所有询问都答「不」：绝不降低任何安全措施
+.TP
 .B \-C, \-\-continue
 断点续传
 .TP

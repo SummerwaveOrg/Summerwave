@@ -45,7 +45,7 @@ def version_entry_path(infosource):
     return infosource
 
 
-def collect(infosource, mirror):
+def collect(infosource, mirror, keep_missing=False):
     # 扁平命名空间只有一份清单，且**只列软件包**：依赖没有 bin_name，列进 `versions`
     # 只会让 `wave install <依赖名>` 在取 bin_name 时报错。依赖的产物存在性照样检查，
     # 缺了要报出来（那也是镜像该有的东西）。
@@ -63,7 +63,12 @@ def collect(infosource, mirror):
                                             os_name=os_name)
         if not (mirror / kind / name / filename).is_file():
             missing.append(f"{record}（镜像里没有 {kind}/{name}/{filename}）")
-            continue
+            # keep_missing：镜像按保留策略剪掉了旧产物。记录本身仍然有效 ——
+            # 客户端靠它才知道这个版本存在，取不到产物再回退上游（并先问用户）。
+            # 不列出来的话，`wave install pkg@老版本` 会在「版本不存在」处失败，
+            # 用户拿不到任何可选项。
+            if not keep_missing:
+                continue
 
         if kind != "bottle":
             continue
@@ -116,6 +121,9 @@ def main():
                         help="path to a checkout of SummerwaveOrg/SeaLane (written in place)")
     parser.add_argument("--mirror", required=True, type=Path,
                         help="mirror root; its bottle/ and deps/ subtrees decide what gets listed")
+    parser.add_argument("--keep-missing", action="store_true",
+                        help="list records whose payload is absent too (a mirror that prunes "
+                             "old payloads still has to advertise the versions)")
     args = parser.parse_args()
 
     # 单一命名空间之后没有 pkg/ 可判，改认记录本身：根下至少要有 <名>/_<名>@<版本>.*
@@ -127,7 +135,7 @@ def main():
         print(f"🌊 Error: {args.mirror} does not look like a mirror root (no bottle/).")
         return 1
 
-    tree, versions_of, missing = collect(args.infosource, args.mirror)
+    tree, versions_of, missing = collect(args.infosource, args.mirror, args.keep_missing)
 
     # 先清掉旧文件，再写新的 —— 顺序不能反。镜像里删掉的产物必须同时从清单里消失，
     # 否则客户端会拿到一个指向已删除文件的版本号，直到下载阶段才 404。

@@ -62,13 +62,26 @@ OWNER=${OWNER:-www:www}
 
 DRY_RUN=0
 NO_PAYLOADS=0
-for arg in "$@"; do
-    case "$arg" in
-        --dry-run)     DRY_RUN=1 ;;
-        --no-payloads) NO_PAYLOADS=1 ;;
-        *) echo "未知参数：${arg}（可用：--dry-run / --no-payloads）"; exit 2 ;;
+
+# 保留策略（镜像类型）：每个包在每个平台只留最新 KEEP_VERSIONS 个版本的产物。
+# 0（默认）= 不剪，历史行为不变；1 是最小的有意义值。
+# 剪掉的只是产物，索引记录不删 —— 客户端取不到产物时会提示并询问是否回退到上游。
+KEEP_VERSIONS=${KEEP_VERSIONS:-0}
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --dry-run)     DRY_RUN=1; shift ;;
+        --no-payloads) NO_PAYLOADS=1; shift ;;
+        --keep-versions)
+            KEEP_VERSIONS=${2:-}; shift 2 ;;
+        --keep-versions=*)
+            KEEP_VERSIONS=${1#*=}; shift ;;
+        *) echo "未知参数：${1}（可用：--dry-run / --no-payloads / --keep-versions N）"; exit 2 ;;
     esac
 done
+if ! [[ "$KEEP_VERSIONS" =~ ^[0-9]+$ ]]; then
+    echo "保留数量必须是整数（0 = 不剪）：${KEEP_VERSIONS}" >&2
+    exit 2
+fi
 
 FAIL=0
 
@@ -596,14 +609,47 @@ else
     fi
 fi
 
+# 保留策略。放在产物同步之后、重建清单之前：清单要按剪完之后的树生成。
+# 只删 bottle/ 里超出保留数的旧版本；deps/ 不动（依赖通常只有一个版本，
+# 删了会让已有安装没法重装）。
+if (( ! DRY_RUN && ! NO_PAYLOADS )); then
+    hr
+    if (( KEEP_VERSIONS > 0 )); then
+        mw_say "第 5.5/8 步 · 保留策略（每个包每个平台留最新 ${KEEP_VERSIONS} 个版本）"
+        out=$(python3 "$SRC/tools/scripts/prune_payloads.py" \
+                --mirror "$MIRROR_ROOT" \
+                --keep-versions "$KEEP_VERSIONS" 2>&1)
+        rc=$?
+        mw_say "$out" | tail -3
+        if (( rc == 0 )); then
+            ok "保留策略" "每包每平台 ${KEEP_VERSIONS} 个"
+        else
+            no "保留策略" "有文件删不掉，见上"
+        fi
+        # 把策略写在站点上：运维、以及将来想知道「这个镜像留几个版本」的人有个准信。
+        # 不写进索引目录（那一层会被 rsync --delete 对齐回 git 树）。
+        python3 "$SRC/tools/scripts/write_mirror_policy.py" \
+            --root "$MIRROR_ROOT" --keep-versions "$KEEP_VERSIONS" >/dev/null 2>&1 \
+            && note "策略写入 $MIRROR_ROOT/mirror.json" \
+            || note "策略文件没写成（不影响同步）"
+    else
+        rm -f "$MIRROR_ROOT/mirror.json"
+        note "保留策略：全部保留（--keep-versions 0）"
+    fi
+fi
+
 hr
 mw_say "第 6/8 步 · 重建 versions 清单与 catalog.json"
 if (( DRY_RUN )); then
     note "演练模式：跳过"
 else
+    # 剪过产物的镜像必须把记录照列 —— 否则「镜像里没有那个版本」会在版本解析阶段
+    # 就报「没有这个版本」，用户连「回退上游」这个选项都看不到。
+    keep_missing=()
+    (( KEEP_VERSIONS > 0 )) && keep_missing=(--keep-missing)
     out=$(python3 "$SRC/tools/scripts/build_versions_index.py" \
             --infosource "$DEST/sealane/HEAD" \
-            --mirror "$MIRROR_ROOT" 2>&1)
+            --mirror "$MIRROR_ROOT" ${keep_missing[@]+"${keep_missing[@]}"} 2>&1)
     rc=$?
     mw_say "$out" | tail -4
     if (( rc == 0 )); then

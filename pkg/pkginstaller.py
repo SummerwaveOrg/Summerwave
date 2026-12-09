@@ -153,6 +153,8 @@ ALLOWED_FLAGS = {
     # 命令行里摘掉 —— 白名单漏了它，帮助里写着的 -y/--yes 就变成 illegal option，
     # 图形界面（每次都带 --yes）连第一次安装都走不过去。
     "-y", "--yes",
+    # --no 只给长写法，理由见 cli/flags.py；它与 --yes 互斥，由 common.parse 报错。
+    "--no",
 } | set(flags_module.NO_LINK)
 
 # 只对 upgrade 有意义的参数。单列出来是为了在 install 里用错时能说清原因，
@@ -229,6 +231,10 @@ def confirm_min_os(record_text, pkg_name, pkg_version, force=False):
             print(warning)
         return True
 
+    # `--no`：事先拒绝。与 min_os 的询问语义一致 —— 只有明确答复 y 才继续装。
+    if consent.refused():
+        return False
+
     # 问不到人就没有答复，按中止处理（三个询问点同一条规则，见 cli/consent.py）。
     # 原因由调用点的 steplog.fail 输出：纯 -s 时 fd 已指向 /dev/null
     # （一个字节都不出去），-sS 时才留着错误；--json-progress 时同样没有终端可问。
@@ -270,6 +276,15 @@ def confirm_skip_ssl(flags):
         # 的写法 —— 静默地替用户同意降低安全性，不该由 `-s` 顺手完成。
         tls.grant()
         return True
+
+    if consent.refused():
+        # `--no`：用户明确不同意降低安全性，直接中止（与答 n 同一条路径）。
+        tls.revoke()
+        steplog.fail(
+            "--skip-ssl needs a confirmation, and --no refuses every prompt",
+            hint=["nothing was downloaded or installed",
+                  "drop --no to answer the prompt yourself, or drop --skip-ssl"],
+            code=errorcode.DECLINED)
 
     if not consent.can_ask():
         # 静默 / --json-progress：问不到人就是没有同意（三个询问点同一条规则）。
@@ -826,6 +841,84 @@ def _download_with_curl(url, temp_path, config, display_name):
             hint=["check the network, --proxy and the mirror, then retry",
                   "for protocol/TLS problems, check --http-version / --proto / --tls-version"],
             code=_curl_error_code(returncode))
+
+
+def mirror_has_payload(url, config):
+    """镜像上有没有这个产物：一个 `Range: bytes=0-0` 的小请求。
+
+    只问「这个文件在不在」，不取内容。返回 False 只在**明确 404** 时 ——
+    其它任何情况（网络抖动、代理挡掉、405、403）都按「有」处理：宁可照常下载、
+    让真正的下载去报它自己的错，也不要把用户引上一条没有校验和的路。
+    """
+    request_kwargs = {"stream": True, "headers": {"Range": "bytes=0-0"}}
+    request_kwargs.update(tls.request_kwargs())
+    if config.get("proxy"):
+        request_kwargs["proxies"] = {"http": config["proxy"], "https": config["proxy"]}
+    timeout = getattr(config.get("timeout"), "request_timeout", None) or 20
+    try:
+        response = requests.get(url, timeout=timeout, **request_kwargs)
+        try:
+            response.close()
+        except Exception:
+            pass
+        steplog.detail(f"mirror probe: HTTP {response.status_code}")
+        return response.status_code != 404
+    except Exception as error:
+        steplog.detail(f"mirror probe failed ({type(error).__name__}); assuming the payload exists")
+        return True
+
+
+def confirm_upstream_fallback(pkg_name, pkg_version, upstream_url):
+    """镜像上没有这个产物时，问一句「要不要回退到上游」。
+
+    为什么必须问：回退拿到的字节与索引里的 sha256 **不是同一份**（服务端重打包过），
+    所以这条路上没有完整性校验。这是本工具唯一一处「用没有校验的内容安装」，
+    规则与 min_os / --skip-ssl 一致：
+
+      · `-y / --yes` → 同意（并向 stderr 说明走的是哪条路）；
+      · 问不到人（`-s`、`--json-progress`、没有 tty）→ 拒绝，不替用户降低安全性。
+    """
+    shown = domains.redact_url(upstream_url)
+    warning = (f"{YELLOW}🌊 Warning: {pkg_name}@{pkg_version} is not on the mirror "
+               f"(this mirror may keep only the newest versions).{RESET}")
+
+    if consent.assumed():
+        print(warning)
+        print(f"{YELLOW}🌊          Fetching it from the upstream release instead: {shown}{RESET}")
+        print(f"{YELLOW}🌊          That copy is not the one the index describes, so its "
+              f"checksum cannot be verified.{RESET}")
+        progressjson.event("warning", message="payload missing on the mirror; using upstream",
+                           package=pkg_name, upstream=shown, verified=False)
+        return True
+
+    if consent.refused():
+        # `--no`：明确说了不，不再问，也不再劝。
+        progressjson.event("warning", message="payload missing on the mirror; "
+                                             "--no refuses the upstream fallback",
+                           package=pkg_name, upstream=shown, verified=False)
+        return False
+
+    if not consent.can_ask():
+        # 静默 / --json-progress / 没有 tty：问不到人就是没有同意。
+        progressjson.event("warning", message="payload missing on the mirror; "
+                                             "no terminal to ask about the upstream fallback",
+                           package=pkg_name, upstream=shown, verified=False)
+        return False
+
+    print(warning)
+    print(f"🌊          Fall back to the upstream release?")
+    print(f"🌊            {shown}")
+    print("🌊          That file is the upstream build, not ours, so there is no")
+    print("🌊          checksum to verify against. Continue with it? [y/N]")
+    try:
+        answer = input().strip()
+    except (EOFError, KeyboardInterrupt):
+        answer = ""
+    if answer not in ("Y", "y"):
+        return False
+    progressjson.event("warning", message="payload missing on the mirror; using upstream",
+                       package=pkg_name, upstream=shown, verified=False)
+    return True
 
 
 def download_file(url, temp_path, config, input_string, display_name):
@@ -1489,9 +1582,11 @@ def _install_single_locked(input_string):
 
     sha_match = re.search(r'sha256:\s*"([^"]+)"', resp.text)
     file_match = re.search(r'file:\s*"([^"]+)"', resp.text)
+    url_match = re.search(r'^url:\s*"([^"]+)"', resp.text, re.M)
     steplog.detail(f"200, {len(resp.text)} bytes; "
                    f"sha256 {'present' if sha_match else 'missing'}, "
-                   f"file {'present' if file_match else 'missing'}")
+                   f"file {'present' if file_match else 'missing'}, "
+                   f"url {'present' if url_match else 'missing'}")
 
     # 没有校验值就必须拒绝安装：索引记录是信任的起点，缺了 sha256 就无法确认
     # 下载到的内容与索引声明的一致。HTTPS 只保护传输，不保护产物。
@@ -1583,12 +1678,14 @@ def _install_single_locked(input_string):
 
     # 6. 从哪儿取、文件叫什么，交给 domains.resolve_payload 决定。
     #
-    #    4.0 从 GHCR 取（一个包一个仓库名，版本即 tag，架构在 OCI index 里），
-    #    url 字段全程不读 —— 它留着是给人和审计看的上游线索。
+    #    4.0 从 GHCR 取（一个包一个仓库名，版本即 tag，架构在 OCI index 里）。
+    #    索引里的 url 字段只在「镜像上没有这个产物」时作为回退地址，且要用户点头
+    #    （见 confirm_upstream_fallback）。
     steplog.begin("choose payload")
     payload = domains.resolve_payload(
         "bottle", ParsePkgName, ParsePkgVersion, ARCH,
-        upstream_filename=file_match.group(1) if file_match else "")
+        upstream_filename=file_match.group(1) if file_match else "",
+        upstream_url=url_match.group(1) if url_match else "")
 
     # 文件名会被当路径用，来自远端数据，必须过白名单
     original_filename = require_safe_filename(payload["filename"], "file name")
@@ -1604,7 +1701,36 @@ def _install_single_locked(input_string):
     temp_path = DOWNLOAD_TMP / f"{original_filename}.partial"
     assert_inside(temp_path, DOWNLOAD_TMP, "download path")
 
-    download_file(payload["url"], temp_path, config, input_string, bin_name)
+    # 7.1 镜像上没有这个产物（保留策略把它剪掉了，或者镜像没同步全）时，可以回退到
+    #     索引记录里的上游地址。两条前提缺一不可：
+    #       · 确实配了镜像 —— 官方源就是默认地址，回退过去还是同一个 404；
+    #       · 记录里有 https 上游地址。
+    #     代价必须讲清楚：我们会重打包，上游字节与索引里的 sha256 不是同一份，
+    #     所以**这条路上没有校验和**。因此每次都要人明确答复。
+    unverified = False
+    if payload["can_fall_back"] and not mirror_has_payload(payload["url"], config):
+        if not confirm_upstream_fallback(ParsePkgName, ParsePkgVersion,
+                                         payload["upstream"]):
+            hint = [f"the mirror at {domains.redact_url(domains.bottle_domain())} does not "
+                    "carry this version; it may keep only the newest few"]
+            if consent.refused():
+                # --no 是用户自己事先说的「不」：再劝「回答 y」没有意义，该说的是怎么改回来。
+                hint.append("--no is set, so the upstream fallback was not offered; "
+                            "drop --no to answer the prompt yourself")
+            else:
+                hint.append("answer y at the prompt to fetch it from the upstream release, or")
+            hint.append(f"install a version the mirror does carry: `wave info {ParsePkgName}`")
+            steplog.fail(
+                f"{ParsePkgName}@{ParsePkgVersion} is not on the mirror",
+                request=domains.redact_url(payload["url"]),
+                response="404 Not Found (head request)",
+                hint=hint,
+                code=errorcode.DECLINED)
+        unverified = True
+        steplog.detail(f"falling back to {domains.redact_url(payload['upstream'])}")
+
+    download_file(payload["upstream"] if unverified else payload["url"],
+                  temp_path, config, input_string, bin_name)
 
     # 8. 删掉 .partial 后缀
     final_download_path = DOWNLOAD_TMP / original_filename
@@ -1640,6 +1766,11 @@ def _install_single_locked(input_string):
         shell_env["MW_PYTHON"] = sys.executable
         if no_link:
             shell_env["MW_NO_LINK"] = "1"
+        # 回退到上游的那一份与索引里的 sha256 不是同一份字节，没法校验。
+        # 用**单独的进程环境**告诉 shell（不是 os.environ）：随后的依赖安装走另一条
+        # 路径，不该继承这个「别校验」的开关。
+        if unverified:
+            shell_env["MW_UNVERIFIED_PAYLOAD"] = "1"
         result = subprocess.run(
             ['bash', script_path, pkg_info_string, deps_string],
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=shell_env

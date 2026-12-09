@@ -151,6 +151,13 @@ upgrade / uninstall / link / unlink / selfupdate)
 With -s, still print the error when a command fails (without the 🌊, so
 scripts can parse it)
 .TP
+.B \-\-yes
+Answer yes to every question (install below the declared macOS, skip the
+--skip-ssl warning, remove old versions, fall back to upstream)
+.TP
+.B \-\-no
+Answer no to every question: never lower a safeguard
+.TP
 .B \-C, \-\-continue
 Resume an interrupted download
 .TP

@@ -185,6 +185,12 @@ jobs:
         run: |
           /bin/bash scripts/consent_test.sh
 
+      # 镜像上没有这个版本时的回退：必须有 https 上游地址、必须问到人（-y 才代答），
+      # 以及镜像的保留策略只剪旧版本的产物、不碰 deps。
+      - name: Run upstream fallback test
+        run: |
+          /bin/bash scripts/fallback_test.sh
+
       # 失败分类码：界面靠它分支，不匹配文案。
       - name: Run error code test
         run: |

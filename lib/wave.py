@@ -155,7 +155,7 @@ def main():
         # `-y / --yes`：三处询问统一按「同意」处理。设置点只有这里一处，
         # 各 handler 一律问 cli/consent.py，不自己再看命令行（见那个模块的说明）。
         import consent
-        consent.configure(options.assume_yes)
+        consent.configure(options.assume_yes, refuse=options.assume_no)
 
         # 用户级设置文件（`wave mirror set …` 写的那份）在这里补进环境变量：
         # 之后的每个模块、每个 bash 子脚本、每个 curl 都从环境变量读地址，一处生效。
