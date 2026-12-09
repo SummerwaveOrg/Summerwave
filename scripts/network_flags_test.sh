@@ -96,6 +96,59 @@ for expected in ("--http2", "--proto", "=https", "--proto-redir", "--proto-defau
                  "--proxy"):
     check(f"arg {expected}", expected in args, " ".join(args))
 
+# 3b. 下载行为那一组：--retry / -4 -6 / --interface / --resolve / --ciphers
+o = common.parse(["wave", "install", "jq", "--retry", "0"])
+check("retry 0 is explicit", o.retry == 0 and o.uses_curl(), repr(o.retry))
+o = common.parse(["wave", "install", "jq", "--retry=5", "--retry-delay", "1min"])
+check("retry + delay", (o.retry, o.retry_delay) == (5, 60), repr((o.retry, o.retry_delay)))
+o = common.parse(["wave", "install", "jq"])
+check("no retry flag means default", o.retry is None and not o.uses_curl())
+o = common.parse(["wave", "install", "jq", "-4"])
+check("-4 alone", o.ip_version == "4" and o.uses_curl(), repr(o.ip_version))
+o = common.parse(["wave", "install", "jq", "-6"])
+check("-6 alone", o.ip_version == "6")
+o = common.parse(["wave", "install", "jq", "--interface", "utun3"])
+check("interface", o.interface == "utun3" and o.uses_curl())
+o = common.parse(["wave", "install", "jq", "--resolve", "h:443:1.2.3.4",
+                  "--resolve", "h:443:[::1]", "--resolve", "h:443:1.2.3.4"])
+check("resolve repeatable + deduped", o.resolves == ["h:443:1.2.3.4", "h:443:[::1]"],
+      repr(o.resolves))
+o = common.parse(["wave", "install", "jq", "--ciphers", "ECDHE-RSA-AES128-GCM-SHA256",
+                  "--tls13-ciphers", "TLS_AES_128_GCM_SHA256"])
+check("ciphers", o.ciphers.startswith("ECDHE") and o.tls13_ciphers.startswith("TLS_"))
+
+# 3c. 取值不合法时报错退出，而不是把坏值丢给 curl
+def rejects(argv):
+    try:
+        common.parse(argv)
+    except SystemExit:
+        return True
+    return False
+check("retry too large", rejects(["wave", "install", "jq", "--retry", "21"]))
+check("retry not a number", rejects(["wave", "install", "jq", "--retry", "x"]))
+check("retry-delay too large", rejects(["wave", "install", "jq", "--retry-delay", "10min"]))
+check("interface with space", rejects(["wave", "install", "jq", "--interface", "en 0"]))
+check("resolve without port", rejects(["wave", "install", "jq", "--resolve", "h:1.2.3.4"]))
+check("resolve addr starting with dash",
+      rejects(["wave", "install", "jq", "--resolve", "h:443:-o"]))
+check("ciphers with space", rejects(["wave", "install", "jq", "--ciphers", "A B"]))
+check("-4 with -6", rejects(["wave", "install", "jq", "-4", "-6"]))
+
+# 3d. 这一组在 curl 参数里出现，且 0 不会被当成「没给」
+cfg2 = dict(cfg, retry=0, retry_delay=9, ip_version="6",
+            resolves=["h:443:1.2.3.4"], interface="utun3",
+            ciphers="ECDHE-X", tls13_ciphers="TLS_X")
+args2 = curl.base_args(cfg2, exe)
+pairs = list(zip(args2, args2[1:]))
+check("retry 0 reaches curl", ("--retry", "0") in pairs, " ".join(args2))
+check("retry-delay reaches curl", ("--retry-delay", "9") in pairs)
+check("-6 reaches curl", "-6" in args2)
+check("--resolve reaches curl", ("--resolve", "h:443:1.2.3.4") in pairs)
+check("--interface reaches curl", ("--interface", "utun3") in pairs)
+check("--ciphers reaches curl", ("--ciphers", "ECDHE-X") in pairs)
+check("--tls13-ciphers reaches curl", ("--tls13-ciphers", "TLS_X") in pairs)
+check("no -4 when -6 given", "-4" not in args2)
+
 # 4. 自带 curl 的绝对路径；缺了要报错
 got = curl.require(os.environ["BASE"])
 check("require absolute", got == exe, f"{got!r} != {exe!r}")

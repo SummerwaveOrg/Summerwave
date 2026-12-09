@@ -36,6 +36,30 @@ vulnerability:
 | **Extraction stays inside the target directory.** `.conda` payloads go through Python's `filter='tar'`, which is explicit; plain `.zip` / `.tar.*` rely on `unzip` and `tar` themselves refusing `../` entries. | `pkg/pkgunzip.sh` |
 | **A payload's links cannot leave the install root.** After extraction, every symbolic link in the tree is resolved and rejected if it lands outside `base_dir`, except the exempt system locations listed below. A refusal removes the extracted tree, so nothing half-installed is left behind. | `lib/configpaths.py` (`assert_links_inside`), `surfboard/depsmanager.sh` |
 
+### Why there is no raw curl passthrough
+
+`wave` does not accept `--curl "<arbitrary flags>"`. The flags it does accept
+(`--retry`, `--retry-delay`, `-4`, `-6`, `--interface`, `--resolve`, `--ciphers`,
+`--tls13-ciphers`, plus the existing `--http-version` / `--proto*` / `--tls-*`)
+are parsed, validated and translated by `net/curl.py`, for four reasons:
+
+- **`-k` would bypass the `--skip-ssl` confirmation.** That consent prompt is
+  the only place the tool asks before lowering a safeguard; `net/tls.py`
+  enables `-k` only after it.
+- **`-o` / `--output-dir` would defeat the temp-file check.** Downloads land in
+  `<base>/downloads/tmp` under a computed name and are then checked with
+  `assert_inside`; a user-supplied `-o` wins over ours and writes wherever it
+  points.
+- **`-K` / `--config` would re-enable `~/.curlrc`.** `net/curl.py` passes `-q`
+  precisely so a stray rc file cannot change behaviour.
+- **`--trace-ascii` / `--dump-header` would write credentials to a file.**
+  Mirror credentials live in the URL userinfo and are redacted everywhere we
+  print them; a curl-written trace file is outside that.
+
+If a flag you need is missing, open an issue — adding it as a named flag is a
+small change with validation and a regression test attached, and it keeps the
+error messages ("Did you mean `--retry-delay`?") working.
+
 ### Falling back to the upstream release
 
 When a mirror keeps only the newest few versions of each package, an older

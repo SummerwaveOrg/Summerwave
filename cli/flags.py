@@ -53,6 +53,14 @@ GLOBAL = {
     "--tls-version",
     "--tls-max",
     "--ver",
+    # 下载行为（重试策略与网络路径）。requests 表达不了这几项，给了就走 curl。
+    "-4", "-6",
+    "--retry",
+    "--retry-delay",
+    "--interface",
+    "--resolve",
+    "--ciphers",
+    "--tls13-ciphers",
     # 注意没有 --help / --version：那两条在分发之前就被拦下，
     # 不算「某条命令接受的旗标」，但仍然是合法输入，所以在 ALL 里单独补。
     # 也没有 -s / -S：它们不是「任何命令都接受」，见下面的 silent 一组。
@@ -164,6 +172,10 @@ VALUE_FLAGS = {
     "--limit-rate", "--proxy", "--max-time", "--connect-timeout",
     "--content-time", "--http-version", "--proto", "--proto-redir",
     "--proto-default", "--tls-version", "--tls-max", "--ver",
+    # 漏一个的后果很具体：`--resolve h:443:1.2.3.4` 里的值会被当成包名，
+    # 于是报「unknown command」而不是「参数没问题」。
+    "--retry", "--retry-delay", "--interface", "--resolve",
+    "--ciphers", "--tls13-ciphers",
 }
 
 

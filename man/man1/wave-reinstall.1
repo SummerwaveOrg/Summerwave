@@ -56,6 +56,27 @@ Minimum TLS version: 1.0, 1.1, 1.2, 1.3
 .B \-\-tls\-max <string>
 Maximum TLS version: 1.0, 1.1, 1.2, 1.3
 .TP
+.B \-\-retry <n>
+Retry a failed transfer n times (default 2, max 20; 0 disables retries)
+.TP
+.B \-\-retry\-delay <string>
+Wait between retries: 5s, 1min (default 2s, max 5min)
+.TP
+.B \-4, \-6
+Force IPv4 or IPv6 for the download
+.TP
+.B \-\-interface <string>
+Bind the download to an interface or address (e.g. en0, utun3)
+.TP
+.B \-\-resolve <string>
+Pin a host to an address: host:port:addr (repeatable; curl syntax)
+.TP
+.B \-\-ciphers <string>
+OpenSSL cipher list for TLS 1.2 and below
+.TP
+.B \-\-tls13\-ciphers <string>
+OpenSSL cipher list for TLS 1.3
+.TP
 .B \-\-no\-link
 Do not touch the unversioned link (the old name --unlink still works)
 .TP

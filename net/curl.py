@@ -89,23 +89,42 @@ def policy_args(config):
     return args
 
 
+# 重试的默认值。给了 `--retry` / `--retry-delay` 就用给的 —— 0 是「不重试」，
+# 必须与「没给」区分开，所以判据是 is not None 而不是真值。
+DEFAULT_RETRY = 2
+DEFAULT_RETRY_DELAY = 2
+
+
 def base_args(config, executable):
-    """下载与探测共用的参数：TLS、代理、超时、重试、UA。"""
+    """下载与探测共用的参数：TLS、代理、超时、重试、UA，以及 --retry/-4 那一组。"""
     import tls
 
     budget = config["timeout"]
+    retry = config.get("retry")
+    retry_delay = config.get("retry_delay")
     args = [
         executable,
         "-q",                 # 不读 ~/.curlrc
         "-fSL",               # 失败即退出、静默、跟随重定向
         "--max-redirs", "20",
-        "--retry", "2",
-        "--retry-delay", "2",
+        "--retry", str(DEFAULT_RETRY if retry is None else retry),
+        "--retry-delay", str(DEFAULT_RETRY_DELAY if retry_delay is None else retry_delay),
         "--retry-connrefused",
         "--connect-timeout", str(max(1, int(round(budget.connect)))),
         "--max-time", str(max(1, int(round(budget.total)))),
         "--user-agent", tls.user_agent(),
     ]
+    # 网络路径的选择：这几个在 requests 里没有对应物，只能到这一层。
+    if config.get("ip_version") in ("4", "6"):
+        args.append("-" + config["ip_version"])
+    for resolve in config.get("resolves") or []:
+        args += ["--resolve", resolve]
+    if config.get("interface"):
+        args += ["--interface", config["interface"]]
+    if config.get("ciphers"):
+        args += ["--ciphers", config["ciphers"]]
+    if config.get("tls13_ciphers"):
+        args += ["--tls13-ciphers", config["tls13_ciphers"]]
     if getattr(budget, "content", 0):
         # curl 没有「等下一块数据」的独立开关；用最低速率近似：
         # 1 字节/秒持续 N 秒 = N 秒没有任何有效数据。

@@ -148,6 +148,10 @@ ALLOWED_FLAGS = {
     "--connect-timeout", "--content-time",
     "--http-version", "--proto", "--proto-redir", "--proto-default",
     "--tls-version", "--tls-max",
+    # 下载行为：重试策略与网络路径。走 curl 之后这些才有效，但白名单与
+    # 「要不要走 curl」是两件事 —— 前者决定收不收，后者由 uses_curl() 决定。
+    "-4", "-6", "--retry", "--retry-delay", "--interface", "--resolve",
+    "--ciphers", "--tls13-ciphers",
     "-F", "--force",
     # `-y / --yes` 由 cli/common.parse() 读成 assume_yes，但它不会把这个词从
     # 命令行里摘掉 —— 白名单漏了它，帮助里写着的 -y/--yes 就变成 illegal option，
@@ -566,6 +570,15 @@ def handle_download_args(input_string):
         "proto_default": options.proto_default,
         "tls_version": options.tls_version,
         "tls_max": options.tls_max,
+        # 下载行为：重试策略与网络路径选择。None 表示「用内置默认」，
+        # 0 表示「明确不重试」—— 两者不能混。
+        "retry": options.retry,
+        "retry_delay": options.retry_delay,
+        "ip_version": options.ip_version,
+        "interface": options.interface,
+        "resolves": list(options.resolves),
+        "ciphers": options.ciphers,
+        "tls13_ciphers": options.tls13_ciphers,
         "transport": "curl" if options.uses_curl() else "requests",
         # 4.0 只从 Bottle 存储取二进制，url 字段平时不读。
         #
