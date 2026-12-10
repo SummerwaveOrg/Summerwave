@@ -9,6 +9,7 @@ import time
 import platform
 import subprocess
 import difflib
+import hashlib
 import re
 from pathlib import Path
 
@@ -56,6 +57,20 @@ from suggest import closest_name, name_examples
 # pty 里无人应答，安装以 rc=1 结束，而日志只留下一句「平均超速」。
 AUTO_RETRIES = 2
 AUTO_RETRY_DELAY = 2      # 秒；按第几次线性退避
+
+# 续传时先把文件尾部剪掉这么多字节，再从剪完的位置要 Range。
+#
+# 为什么不能直接续：被掐断的那一轮，最后落盘的字节可能只写了半个块 —— 页缓存
+# 未刷完、进程被 SIGKILL、对端在块中间关连接，都会留下这样的尾巴。它写进文件后
+# 没有任何办法在本地认出「从这里开始就不对了」，只有最后的 sha256 能发现，而那时
+# 整个包已经下完了：11 MB 白下，用户还得再跑一遍。
+#
+# 剪掉一小段再续，等于让「重下的是完整块」。损坏窗口的上限来自三个物理粒度，
+# 与包多大无关：传输块 8 KiB（iter_content）+ 未刷的写缓冲 8 KiB + 文件系统页
+# 16 KiB（Apple Silicon；x86 是 4 KiB）≈ 32 KiB。256 KiB 是它的 8 倍余量；
+# 再往下（64 KiB 只有 2 倍）就换不来什么了 —— 剪得不够的后果不是多花几十 KB，
+# 而是 sha256 不符、整包重下。代价：34 MB 的包多 0.75%，一次续传千分之几。
+RESUME_OVERLAP = 256 * 1024
 
 
 def github_api_headers(url):
@@ -753,7 +768,7 @@ def _curl_error_code(returncode):
     return errorcode.NETWORK
 
 
-def _download_with_curl(url, temp_path, config, display_name):
+def _download_with_curl(url, temp_path, config, display_name, expected_sha=None):
     """用 <安装根>/sbin/curl 下载。只有显式指定 HTTP 版本/协议/TLS 时才走这里。"""
     try:
         executable = curl_tool.require()
@@ -774,6 +789,10 @@ def _download_with_curl(url, temp_path, config, display_name):
         except OSError:
             pass
         existing_size = 0
+    if existing_size:
+        # 与 requests 路径同一个道理：先剪掉上一轮可能只写了半个块的尾巴，
+        # 让 curl -C - 续上来的是完整块，而不是把可疑字节留在文件里。
+        existing_size = trim_partial_tail(temp_path)
     total = _curl_total_size(executable, config, url)
 
     bar = None
@@ -821,6 +840,18 @@ def _download_with_curl(url, temp_path, config, display_name):
                 if final > last:
                     bar.advance(final - last)
                 bar.finish()
+            if expected_sha:
+                actual = sha256_of_file(temp_path)
+                if actual != expected_sha:
+                    steplog.fail(
+                        f"downloaded {display_name} does not match the sha256 in the index",
+                        request=domains.redact_url(url),
+                        response=f"sha256 {actual}",
+                        extra=f"expected {expected_sha}",
+                        hint=["the mirror content disagrees with the index record; "
+                              "this is not a network error",
+                              "contact the administrator to re-sync the mirror"],
+                        code=errorcode.DATA)
             return temp_path
 
         # 服务器不支持 Range：去掉已下部分重来一次。
@@ -934,9 +965,50 @@ def confirm_upstream_fallback(pkg_name, pkg_version, upstream_url):
     return True
 
 
-def download_file(url, temp_path, config, input_string, display_name):
+def trim_partial_tail(temp_path, floor=0, overlap=RESUME_OVERLAP):
+    """把上次没下完的文件尾部剪掉，返回剪完之后的大小。
+
+    `floor` 是「这一段之前都是好的」的下界：一轮中断只可能弄坏它自己新写进去的
+    尾巴，所以只在 `[floor, size]` 这一段里剪。否则每次重试都白扔 `overlap`，
+    慢链路上重试十次就白下 10 MiB。
+    """
+    try:
+        size = temp_path.stat().st_size
+    except OSError:
+        return 0
+    keep = max(size - overlap, floor, 0)
+    if keep >= size:
+        return size
+    try:
+        with open(temp_path, "r+b") as handle:
+            handle.truncate(keep)
+    except OSError:
+        # 剪不动就按原样续：宁可带上尾巴，也不要因为一个磁盘权限问题下不完。
+        return size
+    return keep
+
+
+def sha256_of_file(path):
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        for block in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def _content_range_parts(header):
+    """`Content-Range: bytes 64-99/200` → (64, 200)；`bytes */200` → (None, 200)。"""
+    match = re.match(r"\s*bytes\s+(?:(\d+)-\d+|\*)/(\d+|\*)", header or "")
+    if not match:
+        return None, None
+    start = int(match.group(1)) if match.group(1) is not None else None
+    total = int(match.group(2)) if (match.group(2) or "").isdigit() else None
+    return start, total
+
+
+def download_file(url, temp_path, config, input_string, display_name, expected_sha=None):
     if config.get("transport") == "curl":
-        return _download_with_curl(url, temp_path, config, display_name)
+        return _download_with_curl(url, temp_path, config, display_name, expected_sha)
 
     request_kwargs = {"stream": True}
 
@@ -955,33 +1027,43 @@ def download_file(url, temp_path, config, input_string, display_name):
     # 断点续传准备
     existing_size = 0
     mode = "wb"
+    attempt_start_size = 0     # 本轮请求的起点；下面用它算「这一轮新写了多少」
+    used_partial = False       # 这次下载用到过磁盘上已有的字节（续传过）
+    refetched = False          # 已经因为 sha256 不符整份重下过一次
+    range_mismatches = 0
 
     def continue_from_partial():
-        """把请求改成「从已落盘的位置接着下」。
+        """把请求改成「从已落盘的位置接着下」，并先剪掉可能残缺的尾巴。
 
         交互式重试与非交互自动重试都要用它。以前只有自动重试这条路会重算 Range，
         而终端里回答 y 之后是直接 `continue` —— 于是「已下 0.4 MB、重试又从 0.1 MB
         开始」，等于每次都白扔前面下到的部分；镜像慢的时候（校园网 / 镜像限速）
         这条路的代价就是永远下不完。
 
-        末尾有没有可能坏？有可能，但不算风险：下载结束后统一按索引里的 sha256 校验，
-        不符就整份重下 —— 那正是这道校验存在的意义。
+        剪尾巴是为了让续传本身可靠：不剪的话，「上一轮最后半个块」会一直留在文件里，
+        而它只有在整包下完、算完 sha256 之后才会被发现 —— 那等于整个包白下。
+        剪掉之后重下的是完整块，兜底校验也就几乎不会真被用到。
         """
-        nonlocal existing_size, mode
+        nonlocal existing_size, mode, used_partial
         if not temp_path.exists():
+            existing_size = 0
+            mode = "wb"
+            request_kwargs.pop("headers", None)
             return
-        size = temp_path.stat().st_size
+        size = trim_partial_tail(temp_path, floor=attempt_start_size)
         if not size:
+            # 剪完什么都不剩（或者文件本来就是空的）：从头来，别带着 Range。
+            existing_size = 0
+            mode = "wb"
+            request_kwargs.pop("headers", None)
             return
+        used_partial = True
         existing_size = size
         mode = "ab"
         request_kwargs["headers"] = {"Range": f"bytes={size}-"}
 
     if config["resume"] and temp_path.exists():
-        existing_size = temp_path.stat().st_size
-        if existing_size > 0:
-            request_kwargs["headers"] = {"Range": f"bytes={existing_size}-"}
-            mode = "ab"
+        continue_from_partial()
 
     steplog.detail(f"GET {domains.redact_url(url)}")
     if existing_size:
@@ -996,11 +1078,29 @@ def download_file(url, temp_path, config, input_string, display_name):
     auto_attempt = 0
     while not download_success:
         try:
+            attempt_start_size = existing_size
             # 超时同时约束「连接」与「两次读取之间」：只给一个数字时 requests 会让
             # 两者都取该值，因此 --max-time 对「连上了但不动」的下载同样有效。
             response = requests.get(url, timeout=config["timeout"].request_timeout, **request_kwargs)
 
             if response.status_code == 416:
+                # 416 = 「你要的起点已经超过文件长度」。文件长度正好等于总长时确实
+                # 下完了；但比总长还大就说明磁盘上那份不是这个产物（上一轮的旧文件，
+                # 或者镜像在两轮之间换了内容），不能当成功，得清掉重下。
+                on_disk = temp_path.stat().st_size if temp_path.exists() else 0
+                _start, total = _content_range_parts(
+                    response.headers.get("content-range"))
+                if total is not None and on_disk != total:
+                    print(f"{YELLOW}🌊 The partial file on disk ({on_disk} bytes) does not "
+                          f"match the payload ({total} bytes); restarting from zero.{RESET}")
+                    try:
+                        temp_path.unlink()
+                    except OSError:
+                        pass
+                    existing_size = 0
+                    mode = "wb"
+                    request_kwargs.pop("headers", None)
+                    continue
                 download_success = True
                 break
             elif response.status_code == 404:
@@ -1027,9 +1127,44 @@ def download_file(url, temp_path, config, input_string, display_name):
                 existing_size = 0
                 mode = "wb"
 
-            total_size = int(response.headers.get('content-length', 0))
-            if existing_size > 0:
-                total_size += existing_size
+            if response.status_code == 206 and existing_size > 0:
+                # 206 只说明「我按 Range 回的」，不说明起点就是我们要的那个：
+                # 缓存层、忽略 Range 的镜像都可能从别处开始给。起点不符时把磁盘上
+                # 那份作废，整份重来 —— 拼起来的文件 sha256 必错，那时才发现更糟。
+                start, _total = _content_range_parts(
+                    response.headers.get("content-range"))
+                if start is not None and start != existing_size:
+                    asked = existing_size
+                    range_mismatches += 1
+                    print(f"{YELLOW}🌊 The mirror answered range {start}- but "
+                          f"{asked}- was asked for; restarting from zero.{RESET}")
+                    try:
+                        temp_path.unlink()
+                    except OSError:
+                        pass
+                    existing_size = 0
+                    mode = "wb"
+                    request_kwargs.pop("headers", None)
+                    if range_mismatches > 2:
+                        steplog.fail(
+                            f"the mirror keeps ignoring resume ranges for {display_name}",
+                            request=domains.redact_url(url),
+                            response=f"expected bytes={asked}-, "
+                                     f"got {response.headers.get('content-range')}",
+                            hint=["this is a mirror defect, not a network problem; "
+                                  "please report it to the administrator",
+                                  "nothing was installed"],
+                            code=errorcode.NETWORK)
+                    continue
+
+            length = int(response.headers.get('content-length', 0))
+            total_size = length + existing_size if existing_size else length
+            if response.status_code == 206 and not length:
+                # 分块传输的 206 没有 Content-Length：总长只能从 Content-Range 拿，
+                # 不能再把起点加上去 —— 加了会算出一个永远对不上的「应有长度」。
+                _start, ranged_total = _content_range_parts(
+                    response.headers.get("content-range"))
+                total_size = ranged_total or 0
 
             limit_bps = config["limit_rate"]
 
@@ -1087,6 +1222,47 @@ def download_file(url, temp_path, config, input_string, display_name):
                             print(".", end="", flush=True)
                 if config["verbose"] and not silent.is_silent():
                     print(" ")
+
+            # 对端在块中间关连接时 requests 不一定会抛异常，落盘长度才是事实。
+            # 只在「知道总长」且「响应没有内容编码」时比：gzip 之类解压后长度本就不同。
+            if total_size and not response.headers.get("content-encoding"):
+                written = temp_path.stat().st_size if temp_path.exists() else 0
+                if written != total_size:
+                    # 抛 requests 的异常而不是内置 ConnectionError：只有前者在那条
+                    # except 里（见上方的 import 说明），内置的会漏成 traceback。
+                    raise ChunkedEncodingError(
+                        f"short read: {written} of {total_size} bytes on disk")
+
+            # 索引里的 sha256 在这里先校验一次。等到 pkginstaller.sh 解压阶段才发现
+            # 「包不对」，整个包已经白下、还得让用户再跑一遍 —— 而续传拼出来的文件
+            # 是唯一一种「本地看不出、只有校验能发现」的坏法。续传的尾巴已经在
+            # continue_from_partial 里剪掉，这里兜的是剪不掉的：镜像在两轮之间把
+            # 产物换掉了。真遇上就整份重下一次，只一次。
+            if expected_sha:
+                actual = sha256_of_file(temp_path)
+                if actual != expected_sha:
+                    if used_partial and not refetched:
+                        refetched = True
+                        print(f"{YELLOW}🌊 The resumed file does not match the index "
+                              f"checksum; downloading it again from zero.{RESET}")
+                        try:
+                            temp_path.unlink()
+                        except OSError:
+                            pass
+                        existing_size = 0
+                        used_partial = False
+                        mode = "wb"
+                        request_kwargs.pop("headers", None)
+                        continue
+                    steplog.fail(
+                        f"downloaded {display_name} does not match the sha256 in the index",
+                        request=domains.redact_url(url),
+                        response=f"sha256 {actual}",
+                        extra=f"expected {expected_sha}",
+                        hint=["the mirror content disagrees with the index record; "
+                              "this is not a network error",
+                              "contact the administrator to re-sync the mirror"],
+                        code=errorcode.DATA)
 
             download_success = True
             break
@@ -1761,7 +1937,9 @@ def _install_single_locked(input_string):
         steplog.detail(f"falling back to {domains.redact_url(payload['upstream'])}")
 
     download_file(payload["upstream"] if unverified else payload["url"],
-                  temp_path, config, input_string, bin_name)
+                  temp_path, config, input_string, bin_name,
+                  # 回退到上游的那一份与索引里的 sha256 不是同一份字节，没法校验。
+                  expected_sha=None if unverified else ParsePkgSHA256)
 
     # 8. 删掉 .partial 后缀
     final_download_path = DOWNLOAD_TMP / original_filename

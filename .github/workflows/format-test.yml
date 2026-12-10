@@ -191,6 +191,12 @@ jobs:
         run: |
           /bin/bash scripts/fallback_test.sh
 
+      # 断点续传：续传前先剪掉可疑的尾巴（坏掉的尾部只有整包下完才发现），
+      # 以及索引 sha256 在下载阶段就校验。全程离线（Range 服务器起在 localhost）。
+      - name: Run resume test
+        run: |
+          /bin/bash scripts/resume_test.sh
+
       # 内置 openssl：验签与哈希不再依赖 PATH；install.sh 的硬编码校验值与
       # config/runtime.toml 必须一致（走散会让每个文件都「校验不符」）。
       - name: Run bundled openssl test
