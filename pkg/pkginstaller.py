@@ -955,6 +955,28 @@ def download_file(url, temp_path, config, input_string, display_name):
     # 断点续传准备
     existing_size = 0
     mode = "wb"
+
+    def continue_from_partial():
+        """把请求改成「从已落盘的位置接着下」。
+
+        交互式重试与非交互自动重试都要用它。以前只有自动重试这条路会重算 Range，
+        而终端里回答 y 之后是直接 `continue` —— 于是「已下 0.4 MB、重试又从 0.1 MB
+        开始」，等于每次都白扔前面下到的部分；镜像慢的时候（校园网 / 镜像限速）
+        这条路的代价就是永远下不完。
+
+        末尾有没有可能坏？有可能，但不算风险：下载结束后统一按索引里的 sha256 校验，
+        不符就整份重下 —— 那正是这道校验存在的意义。
+        """
+        nonlocal existing_size, mode
+        if not temp_path.exists():
+            return
+        size = temp_path.stat().st_size
+        if not size:
+            return
+        existing_size = size
+        mode = "ab"
+        request_kwargs["headers"] = {"Range": f"bytes={size}-"}
+
     if config["resume"] and temp_path.exists():
         existing_size = temp_path.stat().st_size
         if existing_size > 0:
@@ -1079,13 +1101,7 @@ def download_file(url, temp_path, config, input_string, display_name):
                 auto_attempt += 1
                 if auto_attempt <= AUTO_RETRIES:
                     # 已经落盘的部分接着下：重新算 Range，别把已下载的几 MB 扔掉。
-                    if temp_path.exists():
-                        current_size = temp_path.stat().st_size
-                        if current_size:
-                            existing_size = current_size
-                            mode = "ab"
-                            request_kwargs["headers"] = {
-                                "Range": f"bytes={existing_size}-"}
+                    continue_from_partial()
                     delay = AUTO_RETRY_DELAY * auto_attempt
                     print(f"{YELLOW}🌊 Retrying in {delay}s "
                           f"({auto_attempt}/{AUTO_RETRIES}){RESET}")
@@ -1103,6 +1119,8 @@ def download_file(url, temp_path, config, input_string, display_name):
                 retry = ""
 
             if retry == 'y':
+                # 同一条道理：终端里点重试也要接着下，否则慢镜像上永远下不完。
+                continue_from_partial()
                 continue
 
             print(f"{RED_BOLD}🌊 Error: Failed to download package{RESET}")
