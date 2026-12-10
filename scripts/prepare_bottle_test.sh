@@ -77,6 +77,36 @@ check "binary 模式保持文件长度" "$(printf '%s\n' "$OUT" | grep '^binary_
 check "binary 模式写进了前缀" "$(printf '%s\n' "$OUT" | grep '^binary_prefix:' | awk '{print $2}')" "True"
 check "binary 模式里占位符没了" "$(printf '%s\n' "$OUT" | grep '^binary_placeholder_gone:' | awk '{print $2}')" "True"
 
+# ---- 占位符后面跟着后缀时，NUL 补在末尾，不能把后缀截掉 ----
+#
+# ncurses 把「占位符 + /share/terminfo」烤成同一条 C 字符串。旧实现是「前缀 + NUL
+# 补齐」，于是字符串在前缀处就结束了，编译进去的 terminfo 目录少了 /share/terminfo，
+# 所有 Shore 里的 ncurses 消费者都退化成哑终端。
+SUFFIX="$WORK/suffix"; mkdir -p "$SUFFIX/info" "$SUFFIX/bin"
+{ printf '\xcf\xfa\xed\xfe'; printf 'HEAD%s/share/terminfo' "$PLACEHOLDER"; printf '\x00TAILMARKER'; } \
+    > "$SUFFIX/bin/libfoo.dylib"
+printf '%s binary bin/libfoo.dylib\n' "$PLACEHOLDER" > "$SUFFIX/info/has_prefix"
+SUFFIX_SIZE="$(wc -c < "$SUFFIX/bin/libfoo.dylib" | tr -d ' ')"
+
+"$PYTHON" - "$SCRIPT_DIR" "$SUFFIX" <<'PYEOF' >/dev/null 2>&1
+import sys, importlib.util, pathlib
+script_dir, target = sys.argv[1], pathlib.Path(sys.argv[2])
+spec = importlib.util.spec_from_file_location("pb", f"{script_dir}/prepare_bottle.py")
+pb = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(pb)
+pb.apply_has_prefix(target, "/opt/macwave/Shore/foo/1.0")
+PYEOF
+
+check "占位符有后缀时文件长度不变" "$(wc -c < "$SUFFIX/bin/libfoo.dylib" | tr -d ' ')" "$SUFFIX_SIZE"
+SUFFIX_OK="$("$PYTHON" - "$SUFFIX/bin/libfoo.dylib" <<'PYEOF'
+import sys
+data = open(sys.argv[1], "rb").read()
+needle = b"HEAD/opt/macwave/Shore/foo/1.0/share/terminfo\x00"
+print("yes" if needle in data else "no")
+PYEOF
+)"
+check "占位符后面的 /share/terminfo 没有被 NUL 截掉" "$SUFFIX_OK" "yes"
+
 # ---- 载荷解包：.tgz / .zip / 单文件 .gz 必须真的解，不能原样拷进去 ----
 #
 # 漏了的后果不是「报错」，而是**整个压缩包被拷进产物**：重打出来的是个空壳，

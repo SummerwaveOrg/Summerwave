@@ -599,6 +599,39 @@ def _rosetta_can_run(archs):
 # -------------------- 入口 --------------------
 
 
+def _check_macho_signatures(report, root):
+    """每个 Mach-O 的签名都必须在**磁盘上**有效。
+
+    为什么是「每个」而不是只看主程序：签名只在缺页时校验，一个签坏的库可以静静躺在
+    产物里几个月，直到某条代码路径第一次摸到那一页 —— 内核当场 SIGKILL 整个进程。
+    实测事故：ncurses 的 libtinfo.6.dylib 因为 has_prefix 改写后没重签，python3
+    一旦 `import readline`（→ libedit → libtinfo → terminfo）就 "zsh: killed"，
+    而 `python3 --help` 一切正常 —— 因为 `-h` 在解释器初始化之前就退出了。
+    `codesign --verify`（不带 --strict）只看 CodeDirectory 结构，不逐页比对，
+    所以这里必须用 --strict。
+
+    codesign 只有 Darwin 上有；Linux 产物的 Mach-O 检查本来也不适用。
+    """
+    if sys.platform != "darwin" or shutil.which("codesign") is None:
+        return
+    for rel, kind, payload in _walk_stage(root):
+        if kind != "file" or not isinstance(payload, Path):
+            continue
+        if payload.is_symlink():
+            continue
+        try:
+            if not _is_macho(_read_head(payload)):
+                continue
+        except OSError:
+            continue
+        result = subprocess.run(["codesign", "--verify", "--strict", str(payload)],
+                                capture_output=True, text=True, errors="replace")
+        if result.returncode != 0:
+            detail = (result.stderr or "").strip().splitlines()
+            report.error("Mach-O 签名无效", rel,
+                         detail[0] if detail else "codesign --verify --strict 失败")
+
+
 def audit_stage(root, with_macho_refs=True, strict_system_libs=False, system_libs_only=False):
     report = Report()
     entries = list(_walk_stage(root))
@@ -618,6 +651,7 @@ def audit_stage(root, with_macho_refs=True, strict_system_libs=False, system_lib
     _check_dangling(report, entries)
     _check_build_paths(report, entries, read_bytes)
     _check_exec_bits(report, entries)
+    _check_macho_signatures(report, root)
     if with_macho_refs:
         _check_macho_refs(report, root, strict_system_libs=strict_system_libs)
     return report

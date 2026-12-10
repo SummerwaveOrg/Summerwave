@@ -399,6 +399,40 @@ def parse_has_prefix(path):
     return entries
 
 
+def _replace_placeholder(data, needle, replacement):
+    """把 data 里所有 needle 换成 replacement，**保持文件长度不变**。
+
+    为什么不能简单地「前缀 + NUL 补齐」：conda 的占位符常常不是一条独立的字符串，
+    而是和真正的值拼在一起的同一条 C 字符串 —— ncurses 就是这样烤进去的：
+
+        <占位符>/share/terminfo\\0
+
+    在前缀后面补 NUL，C 字符串就在这里截断，后缀 `/share/terminfo` 被吃掉，
+    编译进去的默认 terminfo 目录变成一个没有 terminfo 的目录。症状是所有 Shore
+    里的 ncurses 消费者（tmux、htop、python 的 readline）都退化成哑终端：
+    `Cannot read termcap database; using dumb terminal settings.`
+    而且这种字符串没有任何地方会报错，只能靠跑起来才发现。
+
+    所以：找到占位符所在那条字符串的右界（它后面第一个 NUL），把「前缀 + 剩余后缀」
+    整体左移贴紧，NUL 补在这条字符串的末尾。长度不变、后缀不丢。
+    """
+    out = bytearray(data)
+    start = 0
+    while True:
+        i = data.find(needle, start)
+        if i < 0:
+            return bytes(out)
+        end = i + len(needle)
+        # 右界：占位符之后第一个 NUL 就是这条字符串的结尾。找不到就当成独立字符串。
+        stop = data.find(b"\x00", end)
+        if stop < 0:
+            stop = end
+        shifted = replacement + data[end:stop]
+        span = stop - i
+        out[i:stop] = shifted + b"\x00" * (span - len(shifted))
+        start = end
+
+
 def _resign_if_macho(path, data):
     """has_prefix 的 binary 改写会破坏 Mach-O 签名。arm64 的 dyld 遇到签名无效的库
     不会报错，而是把加载卡在 amfid 评估里 —— 表现为 `--version` 永远不返回。所以
@@ -430,11 +464,11 @@ def apply_has_prefix(target, install_prefix):
             data = path.read_bytes()
             if needle not in data:
                 continue
-            # 同长度替换：前缀 + NUL 补齐，保证文件长度与偏移不变
+            # 同长度替换：前缀左移贴紧后缀，NUL 补在字符串末尾（见 _replace_placeholder）
             if len(prefix_bytes) > len(needle):
                 leftovers.append(f"{relative}（前缀比占位符长，binary 模式放不下）")
                 continue
-            data = data.replace(needle, prefix_bytes + b"\x00" * (len(needle) - len(prefix_bytes)))
+            data = _replace_placeholder(data, needle, prefix_bytes)
             path.write_bytes(data)
             touched += 1
             _resign_if_macho(path, data)
@@ -450,6 +484,9 @@ def apply_has_prefix(target, install_prefix):
             text = text.replace(needle.decode(), install_prefix)
         path.write_text(text, errors="surrogateescape")
         touched += 1
+        # text 模式理论上不该碰到 Mach-O，但 has_prefix 是上游写的，我们不能指望它
+        # 分类正确：真碰上了就是改了字节没重签，装完直接 SIGKILL。
+        _resign_if_macho(path, path.read_bytes())
 
     # 复查：has_prefix 点过名的文件里不许再有占位符
     for placeholder, _mode, relative in entries:
