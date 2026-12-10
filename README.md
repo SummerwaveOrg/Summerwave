@@ -631,6 +631,7 @@ grpcurl          by fullstorydev
 gtar             by Free Software Foundation
 gwget            by GNU Project
 hadolint         by Hadolint
+hamc             by Sha0huaZhang
 helm             by helm
 htop             by Hisham Muhammad and the htop team
 hurl             by Orange-OpenSource
