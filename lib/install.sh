@@ -2215,7 +2215,34 @@ run_cmd mkdir -p "$INSTALL_DIR" "$SHORE_DIR" "$REPO_DIR" "$SURFBOARD_DIR" "$LIB_
     "$DOWNLOAD_DIR" "$STATE_DIR" "$SBIN_DIR" "$LIBEXEC_DIR"
 # sbin 必须可遍历，否则 sudo 的 PATH 查找/command -v 会失败；真正的 root-only
 # 限制在包的目标文件上（depsmanager.sh 的 0700 root:wheel）。
-run_cmd chmod 755 "$SBIN_DIR" "$LIBEXEC_DIR"
+#
+# 但「可遍历」是目的，755 只是手段。升级场景里这棵树往往还是上一次用 sudo 建的
+# （属主 root、组可写），而这一次不需要提权 —— 非属主 chmod 拿到的是 EPERM
+# （Operation not permitted），在 `set -e` 下会把一次本来能成的升级整个中断：
+#
+#   chmod: Unable to change file mode on /opt/macwave/libexec: Operation not permitted
+#   🌊 Installation did not finish (exit 1).
+#
+# 所以改不动数字时退一步只要求「已经能遍历」；连遍历都不行才是真问题（那种情况
+# 通常是 0700 root:wheel，要给的是「用 sudo 重跑」而不是一句 chmod 报错）。
+ensure_traversable() {
+    local dir=$1
+    # chmod 自己的报错在这里没有信息量：下面会给出「跳过」或「用 sudo 重跑」的结论。
+    if run_cmd chmod 755 "$dir" 2>/dev/null; then
+        return 0
+    fi
+    if [[ -x "$dir" && -r "$dir" ]]; then
+        mw_say "🌊 $dir is not ours to chmod; keeping its current mode (already traversable)." \
+            "🌊 $dir 的属主不是当前用户，chmod 跳过（它已经可遍历，不影响使用）。"
+        return 0
+    fi
+    mw_say_err "🌊 Error: $dir is not traversable and cannot be fixed without privilege." \
+        "🌊 错误：$dir 不可遍历，且不提权改不动。"
+    mw_say_err "🌊 Re-run the installer with sudo." "🌊 请用 sudo 重新运行安装程序。"
+    return 1
+}
+ensure_traversable "$SBIN_DIR"
+ensure_traversable "$LIBEXEC_DIR"
 
 # 自带 curl 的来源，按优先级：
 #   1. 发布树里的 libexec/curl（构建流水线放置）；

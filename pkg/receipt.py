@@ -30,9 +30,15 @@ def installing_user():
     # 同机若干个管理员都能往里装，所以「谁装的」必须落到收据里，而不是假定
     # 就是当前用户。
     #
-    # 取 euid 而不是 LOGNAME：sudo 会保留 LOGNAME 为原始用户，而真正写盘的是
-    # root —— 收据要记的是「谁有权改这棵树」的那个人。
+    # sudo 下 euid 是 root，但这**不是**我们想记的东西：一台机器上几个管理员都能
+    # 用 sudo 装包，全都记成 root 就等于没记 —— WaveUI 上 122 个包一律显示「用户
+    # root 安装」，问「这个包是谁装的」没有任何答案。所以先看 SUDO_USER，它是
+    # sudo 特意留给我们的原始用户；只有真的以 root 身份登录/跑 CI（没有 SUDO_USER）
+    # 时才记 root。
     try:
+        sudo_user = os.environ.get("SUDO_USER")
+        if os.geteuid() == 0 and sudo_user:
+            return sudo_user
         import pwd
         return pwd.getpwuid(os.geteuid()).pw_name
     except (ImportError, KeyError, OSError):
