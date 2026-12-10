@@ -85,8 +85,12 @@ def asset_url(kind, name, version, os_name, arch, filename, bottle_repo, deps_re
 
 def download(url, dest):
     result = subprocess.run(
+        # --max-time 与 --speed-time 都是必需的：校园网/公共 Wi-Fi 上偶尔会有一个
+        # 连接建立成功却再也不传字节的对端，只给 --connect-timeout 会一直挂着。
         ["curl", "-fsSL", "--proto", "=https", "--retry", "2",
-         "--connect-timeout", "20", "-o", str(dest), url],
+         "--connect-timeout", "20", "--max-time", "600",
+         "--speed-limit", "1024", "--speed-time", "60",
+         "-o", str(dest), url],
         capture_output=True, text=True, errors="replace")
     return result.returncode == 0
 
