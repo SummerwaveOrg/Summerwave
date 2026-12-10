@@ -653,6 +653,17 @@ rsync -a -e "ssh -o ControlPath=$HOME/.ssh/cm-lw" \
 ```
 
 cron 定在 **03:23**，排在巡检（04:17）之前 —— 先同步再体检，体检看到的就是同步后的状态。
+（线上这台实际是 `17 */6 * * *`，每 6 小时一次；两者都行，`sync-run.sh` 自带互斥锁。）
+
+**工具从哪条分支取：`1.0`，不是 `main`。** 第 1 步会把 `/root/mirror-src/tools`
+强制 `reset --hard` 到 `1.0`（`TOOLS_REF` 可改）。这意味着**合并进 `main` 的同步侧改动
+不会自动到镜像上** —— 只要 `1.0` 落后，服务器就一直在跑旧脚本，而且是静默的：
+表现成「某一步凭空不存在」，比如 `runtime.toml` 缺了就说「工具克隆是旧的」然后跳过。
+发版流程里记得把 `1.0` 快进到 `main`：
+
+```bash
+git push origin origin/main:refs/heads/1.0     # 1.0 是 main 的祖先时是纯快进
+```
 
 ### 发版之后主动触发一次
 
@@ -747,6 +758,16 @@ done
 KEEP_VERSIONS=3 /bin/bash /root/mirror-sync/mirror-sync.sh     # 环境变量等价写法
 ```
 
+**只在命令行上给不够** —— cron 那一行不带这个变量，下一轮就按「不剪」跑。
+要让策略真正生效并留得住，把变量写进 cron 行，`sync-install.sh` 会照办：
+
+```bash
+/bin/bash /root/mirror-sync/sync-install.sh --keep-versions 3
+```
+
+不带参数重跑 `sync-install.sh` 时会**沿用** crontab 里已有的 `KEEP_VERSIONS`，
+不会把手改过的策略覆盖回 0。
+
 | 参数 | 行为 |
 | --- | --- |
 | 不写 / `--keep-versions 0` | 全部保留（默认，历史行为） |
@@ -771,6 +792,9 @@ KEEP_VERSIONS=3 /bin/bash /root/mirror-sync/mirror-sync.sh     # 环境变量等
 | 3 | 11.49 GiB | 4.6 GiB |
 | 2 | 8.98 GiB | 7.2 GiB |
 | 1 | 5.75 GiB | 10.4 GiB |
+
+线上 2026-12-10 实跑（`--keep-versions 3`，bottle 17 GiB / 1382 个）：
+删 281 个产物、13 GiB / 1101 个，`/` 空闲从 9.9 G 变成 15 G。
 
 ### 剪掉之后客户端怎么办：回退上游
 
