@@ -147,7 +147,12 @@ def check_curl():
             if not isinstance(node, ast.stmt):
                 continue
             segment = ast.get_source_segment(text, node) or ""
-            if ("'curl'" in segment or '"curl"' in segment) and "curl_flags()" not in segment:
+            # 只看「真的要去执行 curl」的语句：起子进程的那些。单纯提到 curl 的
+            # 文本（例如 doctor 里 "bundled curl is missing" 这种提示语）不是调用，
+            # 把它们也算进来只会逼着大家改文案。
+            launches = "subprocess" in segment or "Popen" in segment or "check_output" in segment
+            if (launches and ("'curl'" in segment or '"curl"' in segment)
+                    and "curl_flags()" not in segment):
                 problems.append(f"{rel(path)}:{node.lineno} 组装的 curl 没有 tls.curl_flags()")
     return problems
 

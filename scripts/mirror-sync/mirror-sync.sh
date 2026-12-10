@@ -566,6 +566,72 @@ else
 fi
 
 hr
+# 内置运行时（libexec/curl、libexec/openssl）。客户端从
+#   <RUNTIME>/<名字>-<版本>/<名字>@<版本>.<平台>
+# 取，与 GitHub Release 的路径同形，所以镜像只要摊成同一棵树。
+#
+# 值来自 config/runtime.toml（唯一来源），与 lib/install.sh 里硬编码的那份由
+# scripts/check_runtime_shas.py 钉着不许走散。
+runtime_asset() {   # runtime_asset <名字> <版本> <平台> <sha256>
+    local name=$1 version=$2 platform=$3 sha=$4
+    local dir="$DEST/runtime/${name}-${version}"
+    local dest="$dir/${name}@${version}.${platform}"
+    local url tmp
+    url="${RUNTIME_UPSTREAM}/${name}-${version}/${name}@${version}.${platform}"
+
+    if [[ -f "$dest" ]]; then
+        if [[ "$(sha256_of "$dest")" == "$sha" ]]; then
+            note "runtime-${name}-${platform} 已存在"
+            return 0
+        fi
+        note "runtime-${name}-${platform} 本地这份校验不符，重下"
+    fi
+    if (( DRY_RUN )); then
+        note "runtime-${name}-${platform} 将要下载"
+        return 0
+    fi
+    mkdir -p "$dir"
+    tmp="${dest}.part"
+    if ! curl -fsSL --retry 3 --retry-delay 2 --max-time 300 -o "$tmp" "$url"; then
+        rm -f "$tmp"
+        no "runtime-${name}-${platform}" "下载失败：${url}"
+        return 1
+    fi
+    if [[ "$(sha256_of "$tmp")" != "$sha" ]]; then
+        rm -f "$tmp"
+        no "runtime-${name}-${platform}" "sha256 不符，已丢弃"
+        return 1
+    fi
+    mv "$tmp" "$dest"
+    ok "runtime-${name}-${platform}" "$(wc -c < "$dest" | tr -d ' ') 字节"
+    return 0
+}
+
+RUNTIME_TOML="$SRC/tools/config/runtime.toml"
+# 产物的上游：默认 GitHub Release（安装器不配镜像时取的也是这里）
+RUNTIME_UPSTREAM="${SUMMERWAVE_RUNTIME_DOMAIN:-https://github.com/SummerwaveOrg/Runtime/releases/download}"
+if [[ ! -f "$RUNTIME_TOML" ]]; then
+    note "没有 config/runtime.toml（工具克隆是旧的）：跳过内置运行时"
+else
+    for _rt in curl openssl; do
+        _rt_version=$(toml_section_value "$RUNTIME_TOML" "$_rt" version)
+        if [[ -z "$_rt_version" ]]; then
+            note "runtime.toml 里没有 [${_rt}] 的 version：跳过"
+            continue
+        fi
+        for _pf in macos-arm64 macos-amd64 linux-amd64 linux-arm64; do
+            _rt_sha=$(toml_section_value "$RUNTIME_TOML" "${_rt}.${_pf}" sha256)
+            if [[ -z "$_rt_sha" ]]; then
+                no "runtime-${_rt}-${_pf}" "runtime.toml 的 [${_rt}.${_pf}] 缺 sha256"
+                FAIL=$((FAIL+1))
+                continue
+            fi
+            runtime_asset "$_rt" "$_rt_version" "$_pf" "$_rt_sha" || FAIL=$((FAIL+1))
+        done
+    done
+fi
+
+hr
 mw_say "第 5/8 步 · 补齐产物（bottle / deps）"
 if (( DRY_RUN )); then
     note "演练模式：跳过（真跑时从 $ORG/Bottle 的 Release 取 bottle/ 与 deps/ 两类产物，逐字节校验 sha256）"

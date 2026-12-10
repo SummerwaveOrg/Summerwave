@@ -36,6 +36,31 @@ vulnerability:
 | **Extraction stays inside the target directory.** `.conda` payloads go through Python's `filter='tar'`, which is explicit; plain `.zip` / `.tar.*` rely on `unzip` and `tar` themselves refusing `../` entries. | `pkg/pkgunzip.sh` |
 | **A payload's links cannot leave the install root.** After extraction, every symbolic link in the tree is resolved and rejected if it lands outside `base_dir`, except the exempt system locations listed below. A refusal removes the extracted tree, so nothing half-installed is left behind. | `lib/configpaths.py` (`assert_links_inside`), `surfboard/depsmanager.sh` |
 
+### The verifier ships with the installer
+
+Signature checking (`wave selfupdate`) and the per-file sha256 checks
+(`install.sh`) run a **bundled** `openssl` at `<install root>/libexec/openssl`
+before they will look at anything on `PATH`. The reasons are the same ones
+MacPorts has for `/opt/local/libexec/openssl3` and `xz-bootstrap`:
+
+- one machine can easily have four `openssl` binaries (the SeaLane package,
+  Homebrew, MacPorts, Apple's LibreSSL) and which one runs depends on `PATH`
+  ordering;
+- a minimal Linux container may have none at all;
+- self-update is a bootstrap path: if the verifier is a system binary that
+  disappears, no update can repair it. The bundled copy is a single static
+  file (no dylibs), built from a pinned source tarball by
+  `build/ports/openssl-cli/build.sh`.
+
+`install.sh` prefers, in order: the tree it just downloaded, the copy already in
+`<install root>/libexec/`, a download from `SummerwaveOrg/Runtime`. If none of
+those exist it accepts `/usr/bin/openssl`, `/usr/bin/shasum` or `sha256sum`, and
+if even those are missing it **stops** rather than comparing against an empty
+digest. `wave doctor` reports a missing bundled openssl as a problem.
+
+Checksums for the shipped binaries live in `config/runtime.toml` and in
+`lib/install.sh`; `scripts/check_runtime_shas.py` fails if the two disagree.
+
 ### Why there is no raw curl passthrough
 
 `wave` does not accept `--curl "<arbitrary flags>"`. The flags it does accept

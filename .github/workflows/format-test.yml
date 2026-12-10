@@ -191,6 +191,12 @@ jobs:
         run: |
           /bin/bash scripts/fallback_test.sh
 
+      # 内置 openssl：验签与哈希不再依赖 PATH；install.sh 的硬编码校验值与
+      # config/runtime.toml 必须一致（走散会让每个文件都「校验不符」）。
+      - name: Run bundled openssl test
+        run: |
+          /bin/bash scripts/openssl_cli_test.sh
+
       # 失败分类码：界面靠它分支，不匹配文案。
       - name: Run error code test
         run: |

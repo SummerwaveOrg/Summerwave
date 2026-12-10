@@ -54,6 +54,12 @@ doctor() {  # 输出在 OUT，退出码在 RC
 build_tree() {  # build_tree healthy|broken
     rm -rf "${BASE:?}/bin" "$BASE/Shore"
     mkdir -p "$BASE/Shore/jq/1.8.2" "$BASE/Shore/yq/2.0" "$BASE/Shore/gcc/13" "$BASE/bin"
+    # 内置运行时：健康树里它们必须在（doctor 的 runtime 检查盯着）。
+    # 真的执行不需要，只要是个可执行文件。
+    mkdir -p "$BASE/libexec"
+    printf '#!/bin/sh\ntrue\n' > "$BASE/libexec/openssl"
+    printf '#!/bin/sh\ntrue\n' > "$BASE/libexec/curl"
+    chmod +x "$BASE/libexec/openssl" "$BASE/libexec/curl"
     printf '#!/bin/sh\ntrue\n' > "$BASE/Shore/jq/1.8.2/jq"
     printf '#!/bin/sh\ntrue\n' > "$BASE/Shore/yq/2.0/yq"
     chmod +x "$BASE/Shore/jq/1.8.2/jq" "$BASE/Shore/yq/2.0/yq"

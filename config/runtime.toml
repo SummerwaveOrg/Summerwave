@@ -1,0 +1,50 @@
+# 内置运行时的版本与校验值。
+#
+# 「内置运行时」= 装进 <安装根>/libexec/ 的**我们自己的**可执行文件，不是软件包：
+#   curl     普通下载之外需要 HTTP/2、协议白名单、TLS 版本时用它
+#   openssl  安装器算 sha256、`wave selfupdate` 验安装器签名时用它
+#
+# 为什么要一份表：这些值同时被三处使用 ——
+#   lib/install.sh        硬编码进安装器（它要在没有 Python 的机器上跑）
+#   scripts/mirror-sync   镜像站据此把产物同步到 runtime/<名字>-<版本>/
+#   scripts/check_runtime_shas.py  比对两边，走散就红
+# 走散的后果很具体：安装器按旧哈希去校验新版产物 → 每个文件都「校验不符」。
+#
+# 产物发布在 SummerwaveOrg/Runtime，tag = <名字>-<版本>，每个平台一个资产，
+# 外加一份 manifest.json（内容与此表同源）。
+
+version = "1"
+
+[curl]
+version = "8.23.0"
+
+[curl.macos-arm64]
+sha256 = "3680e78c807e4ad5d24b22b315cfa4ad2f1abb5a50d7cb65654299b93fb8c728"
+min_os = "15.0"
+
+[curl.macos-amd64]
+sha256 = "5bdb920bd2f2ef9b71fdc9064b7f50bea0ec57475045fa85e32aa15c83cc9e3d"
+min_os = "13.0"
+
+[curl.linux-amd64]
+sha256 = "e883d42260aa1f928df4fe95003192984eb14a94f14aadc99cbbb22b2e96b04e"
+
+[curl.linux-arm64]
+sha256 = "1957db60d935cdf7ad1755a8c72df11dfaf7c68f89e6f76a11b48faa4c8aa01f"
+
+[openssl]
+version = "3.5.10"
+
+[openssl.macos-arm64]
+sha256 = "78460a8893664133b91b44f3f75bf79e93ec36cd2fbab12b61573ba70586b80f"
+min_os = "15.0"
+
+[openssl.macos-amd64]
+sha256 = "fe3e40afe667870438cee7bf9b5af139826b49b8dae4aa1b712ecd9f34f81cc8"
+min_os = "13.0"
+
+[openssl.linux-amd64]
+sha256 = "461b24c7933d444c1b91f119f567debc9ca204e1df2de61de6d2be9d724d5ff0"
+
+[openssl.linux-arm64]
+sha256 = "f17384670e0f71dd1804b156cd98cd3b514eec3a482bc1b1f19ccc15bd9420ad"

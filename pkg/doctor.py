@@ -298,6 +298,29 @@ def check_downloads():
     return findings
 
 
+def check_runtime():
+    """libexec/ 里的内置运行时还在不在。
+
+    openssl 是**问题**：没有它，`wave selfupdate` 得靠 PATH 上某一份来验签，
+    而精简 Linux 容器里可能一份都没有 —— 那时更新会在验签这一步失败。
+    curl 只是提醒：普通下载走 requests，只有显式要 HTTP/2 / 协议白名单时才需要它。
+    """
+    findings = []
+    openssl = BASE_DIR / "libexec" / "openssl"
+    if not (openssl.is_file() and os.access(str(openssl), os.X_OK)):
+        findings.append(Finding(
+            "runtime", f"bundled openssl is missing ({openssl})",
+            "run 'wave selfupdate' to restore it; without it the installer and "
+            "self-update have to find an openssl on PATH"))
+    curl = BASE_DIR / "libexec" / "curl"
+    if not (curl.is_file() and os.access(str(curl), os.X_OK)):
+        findings.append(Finding(
+            "runtime", f"bundled curl is missing ({curl})",
+            "--http-version / --proto* / --tls-* will not work until "
+            "'wave selfupdate' restores it", severity="note"))
+    return findings
+
+
 CHECKS = (
     ("base-dir", check_base_dir, "install root exists and is writable"),
     ("tree", check_tree, "the six component directories are present"),
@@ -306,6 +329,7 @@ CHECKS = (
     ("dependencies", check_dependencies, "no dependency tree is orphaned"),
     ("arch", check_arch, "installed packages match this machine's CPU"),
     ("downloads", check_downloads, "downloads/tmp has no abandoned partials, extracts or archives"),
+    ("runtime", check_runtime, "the bundled openssl and curl are present in libexec/"),
 )
 
 

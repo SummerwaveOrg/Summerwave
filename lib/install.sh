@@ -384,6 +384,9 @@ CORE_URL="$(mw_domain SUMMERWAVE_CORE_DOMAIN "${SUMMERWAVE_CORE_DOMAIN:-https://
 # 内置运行时的产物仓（tag = curl-<版本>）。它不是软件包，安装器只把裸二进制放进 sbin/。
 RUNTIME_URL="$(mw_domain SUMMERWAVE_RUNTIME_DOMAIN "${SUMMERWAVE_RUNTIME_DOMAIN:-https://github.com/SummerwaveOrg/Runtime/releases/download}")"
 CURL_VERSION="8.23.0"
+# 内置 openssl：安装器自己算 sha256、`wave selfupdate` 验安装器签名都用它。
+# 放在 libexec 而不是依赖 PATH，理由见 build/ports/openssl-cli/build.sh 的文件头。
+OPENSSL_VERSION="3.5.10"
 # 自带 CPython 的清单
 # 解释器单独一个仓库（体积与发布节奏都和自更新数据不同）
 # 便携 Python 不在这里定地址：版本、文件名、sha256 与 Release asset id 全部由
@@ -435,9 +438,50 @@ fi
 # 公钥从哪来：mw_trusted_pub() 见下面 —— 优先 MACWAVE_RSA_PUB（一个 PEM 路径），
 # 否则用脚本里内嵌的那把钥（scripts/embed_rsa_pub.py 维护）。
 
+# 算一个文件的 sha256。
+#
+# 优先用自带的 <base>/libexec/openssl —— 否则「谁来校验下载到的字节」由用户的
+# PATH 决定。同一台 Mac 上 `which -a openssl` 常能列出四份（SeaLane 的包、
+# Homebrew、MacPorts、Apple 的 LibreSSL），而精简 Linux 容器里可能一份都没有。
+#
+# 之后的候选一律用**绝对路径**，且顺序固定：系统的 /usr/bin 两份先，PATH 上的
+# sha256sum 最后（busybox 也提供它）。都找不到就明确失败，不要拿空串去比 ——
+# 那会把「这台机器没有哈希工具」报成「mirror copy is probably stale」。
+_MW_SHA256_TOOL=""
+_MW_SHA256_KIND=""
+
+mw_sha256_pick() {
+    [[ -n "$_MW_SHA256_TOOL" ]] && return 0
+    local bundled="${LIBEXEC_DIR:-}/openssl"
+    if [[ -x "$bundled" ]]; then
+        _MW_SHA256_TOOL="$bundled"; _MW_SHA256_KIND=openssl; return 0
+    fi
+    if [[ -x /usr/bin/openssl ]]; then
+        _MW_SHA256_TOOL=/usr/bin/openssl; _MW_SHA256_KIND=openssl; return 0
+    fi
+    if [[ -x /usr/bin/shasum ]]; then
+        _MW_SHA256_TOOL=/usr/bin/shasum; _MW_SHA256_KIND=shasum; return 0
+    fi
+    if command -v sha256sum >/dev/null 2>&1; then
+        _MW_SHA256_TOOL="$(command -v sha256sum)"; _MW_SHA256_KIND=sha256sum; return 0
+    fi
+    return 1
+}
+
 mw_sha256() {
-    # 用 openssl：macOS 自带，不必依赖 shasum 的 perl
-    openssl dgst -sha256 -r "$1" 2>/dev/null | awk '{print $1}'
+    if ! mw_sha256_pick; then
+        echo -e "${RED_BOLD}🌊 Error: no sha256 tool on this machine.${RESET}" >&2
+        echo -e "${RED_BOLD}🌊 Looked for: ${LIBEXEC_DIR:-<base>/libexec}/openssl, "
+        echo -e "🌊   /usr/bin/openssl, /usr/bin/shasum, sha256sum${RESET}" >&2
+        echo -e "${RED_BOLD}🌊 Without one nothing can be verified, so the install stops here.${RESET}" >&2
+        echo -e "${RED_BOLD}🌊 Install one (openssl or coreutils) and run the installer again.${RESET}" >&2
+        exit 1
+    fi
+    case "$_MW_SHA256_KIND" in
+        openssl) "$_MW_SHA256_TOOL" dgst -sha256 -r "$1" 2>/dev/null | awk '{print $1}' ;;
+        shasum) "$_MW_SHA256_TOOL" -a 256 "$1" 2>/dev/null | awk '{print $1}' ;;
+        *) "$_MW_SHA256_TOOL" "$1" 2>/dev/null | awk '{print $1}' ;;
+    esac
 }
 
 mw_signature_note() {
@@ -2228,6 +2272,65 @@ install_libexec_curl() {
     run_cmd mv "$LIBEXEC_DIR/curl.new" "$LIBEXEC_DIR/curl" || return 0
 }
 
+# 内置 openssl：安装器用它算每个下载文件的 sha256，`wave selfupdate` 用它验
+# 安装器签名。**必须在 sync_tree 之前就位** —— 那之后每次校验都会优先用它。
+#
+# 与 curl 的差别只有一点：curl 缺了不影响装包（只是没有 --http-version 那些），
+# openssl 缺了就没有哈希工具可用了，所以这里失败要明确说清楚，而不是静默跳过。
+install_libexec_openssl() {
+    local source="" tag="$MW_OS_TAG-$MW_ARCH_TAG" sha="" url tmp
+    case "$tag" in
+        macos-arm64) sha="78460a8893664133b91b44f3f75bf79e93ec36cd2fbab12b61573ba70586b80f" ;;
+        macos-amd64) sha="fe3e40afe667870438cee7bf9b5af139826b49b8dae4aa1b712ecd9f34f81cc8" ;;
+        linux-amd64) sha="461b24c7933d444c1b91f119f567debc9ca204e1df2de61de6d2be9d724d5ff0" ;;
+        linux-arm64) sha="f17384670e0f71dd1804b156cd98cd3b514eec3a482bc1b1f19ccc15bd9420ad" ;;
+    esac
+
+    if [[ -n "${CORE_TREE:-}" && -x "$CORE_TREE/libexec/openssl" ]]; then
+        source="$CORE_TREE/libexec/openssl"
+    elif [[ -x "$LIBEXEC_DIR/openssl" ]]; then
+        mw_detail "🌊   Bundled openssl kept: $LIBEXEC_DIR/openssl" \
+                  "🌊   保留自带 openssl：$LIBEXEC_DIR/openssl"
+        return 0
+    elif [[ -n "$sha" ]]; then
+        url="$RUNTIME_URL/openssl-$OPENSSL_VERSION/openssl@$OPENSSL_VERSION.$tag"
+        tmp="$(mw_mktemp summerwave-openssl)"
+        mw_plan "🌊   Bundled openssl: $LIBEXEC_DIR/openssl" "🌊   自带 openssl：$LIBEXEC_DIR/openssl"
+        if ! mw_dry_run; then
+            if ! mw_download "$url" "$tmp" 120; then
+                rm -f "$tmp"
+                mw_note "🌊 Could not fetch the bundled openssl for $tag; will use a system one if present" \
+                        "🌊 取不到 $tag 的自带 openssl；有系统那份就先用着"
+                return 0
+            fi
+            if [[ "$(mw_sha256 "$tmp")" != "$sha" ]]; then
+                rm -f "$tmp"
+                mw_note "🌊 Bundled openssl failed its sha256 check; keeping the system one" \
+                        "🌊 自带 openssl 校验不符，继续用系统那份"
+                return 0
+            fi
+            run_cmd cp "$tmp" "$LIBEXEC_DIR/openssl.new" || { rm -f "$tmp"; return 0; }
+            run_cmd chmod 755 "$LIBEXEC_DIR/openssl.new" || { rm -f "$tmp"; return 0; }
+            run_cmd mv "$LIBEXEC_DIR/openssl.new" "$LIBEXEC_DIR/openssl" || { rm -f "$tmp"; return 0; }
+            rm -f "$tmp"
+            # 刚装好的这份立刻接管后续所有哈希，别再回到 PATH 上去
+            _MW_SHA256_TOOL="$LIBEXEC_DIR/openssl"
+            _MW_SHA256_KIND=openssl
+        fi
+        return 0
+    fi
+
+    mw_plan "🌊   Bundled openssl: $LIBEXEC_DIR/openssl" "🌊   自带 openssl：$LIBEXEC_DIR/openssl"
+    if mw_dry_run; then
+        return 0
+    fi
+    run_cmd cp "$source" "$LIBEXEC_DIR/openssl.new" || return 0
+    run_cmd chmod 755 "$LIBEXEC_DIR/openssl.new" || return 0
+    run_cmd mv "$LIBEXEC_DIR/openssl.new" "$LIBEXEC_DIR/openssl" || return 0
+    _MW_SHA256_TOOL="$LIBEXEC_DIR/openssl"
+    _MW_SHA256_KIND=openssl
+}
+
 # 状态文件（<base>/var/config.sh）不在这里写：它是「装好了」的凭据，必须等
 # 文件真的下完才落盘 —— 见下面「写入版本凭据」一节。
 
@@ -2239,6 +2342,9 @@ install_libexec_curl() {
 # 按清单里逐条的 sha256 比对，只下不一致的那些 —— 这就是「增量更新」：以前靠生成
 # 两张差异表（full / delta），现在靠比对。逻辑全在本文件里，没有「下载一段代码去
 # 执行」这回事。
+
+# 先落 openssl：下面 sync_tree 的每个文件都要算 sha256，第一步就该用自带那份。
+mw_try install_libexec_openssl
 
 if ! mw_dry_run; then
     sync_tree

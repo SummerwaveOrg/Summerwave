@@ -718,6 +718,25 @@ done
 /bin/bash /root/mirror-sync/mirror-sync.sh                 # 全量，含产物
 ```
 
+### 内置运行时（`runtime/`）
+
+`libexec/` 里的两个可执行文件也由镜像提供，路径与 GitHub Release 同形：
+
+```text
+<镜像根>/Summerwave/runtime/curl-8.23.0/curl@8.23.0.<平台>
+<镜像根>/Summerwave/runtime/openssl-3.5.10/openssl@3.5.10.<平台>
+```
+
+同步脚本读 `config/runtime.toml`（版本与四个平台的 sha256 的唯一来源），
+逐个下载、校验、就地放置；校验不过就丢弃，不在镜像里留坏文件。
+
+为什么必须同步：`openssl` 是安装器算 sha256、`wave selfupdate` 验签用的。
+镜像上没有它时，客户端会退回到系统那份（`/usr/bin/openssl`、`shasum`、
+`sha256sum`），精简 Linux 容器里可能一份都没有 —— 那时安装与自更新都会失败。
+
+`config/runtime.toml` 与 `lib/install.sh` 里硬编码的那份必须一致，
+`scripts/check_runtime_shas.py` 盯着；`--online` 还会核对四个平台的资产是否都发上去了。
+
 ### 保留策略：只留最新 N 个版本（可选）
 
 `bottle/` 只增不删，所以镜像会随每次索引更新一直长（实测每个更新日 0.7–1 GB）。

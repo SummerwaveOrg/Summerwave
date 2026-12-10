@@ -375,10 +375,54 @@ def _trusted_pub():
     return path
 
 
+def openssl_executable():
+    """用哪个 openssl 验签：自带的那个，找不到才算系统的。
+
+    顺序是有意的。自 `<base>/libexec/openssl` 起找，而不是直接 `openssl`：
+    一台 Mac 上 PATH 里常有三四份 openssl（SeaLane 的包、Homebrew、MacPorts、
+    Apple 的 LibreSSL），让「谁在验我们的签名」取决于 PATH 顺序是没道理的；
+    精简 Linux 容器里那份可能压根不存在。
+
+    返回 (路径, 候选清单)。路径为空表示一个都找不到 —— 调用方必须**停下**，
+    不能假装验签成功。
+    """
+    import configpaths
+
+    candidates = [
+        str(configpaths.libexec_dir() / "openssl"),
+        "/usr/bin/openssl",
+        "/bin/openssl",
+        "/usr/local/bin/openssl",
+        "/opt/homebrew/bin/openssl",
+    ]
+    found = shutil.which("openssl")
+    if found:
+        candidates.append(found)
+    for candidate in candidates:
+        if candidate and os.access(candidate, os.X_OK):
+            return candidate, candidates
+    return "", candidates
+
+
 def _verify(script, signature, pub):
-    result = subprocess.run(
-        ["openssl", "dgst", "-sha256", "-verify", pub, "-signature", signature, script],
-        capture_output=True)
+    executable, candidates = openssl_executable()
+    if not executable:
+        print(f"{RED_BOLD}🌊 Error: no openssl to verify the installer with.{RESET}")
+        print(f"{RED_BOLD}🌊 Looked for: {', '.join(candidates)}{RESET}")
+        print(f"{RED_BOLD}🌊 Refusing to run an installer whose signature cannot be checked.{RESET}")
+        print(f"{YELLOW}🌊 Re-run the installer (it puts one in libexec/), "
+              f"or install openssl.{RESET}")
+        sys.exit(1)
+    try:
+        result = subprocess.run(
+            [executable, "dgst", "-sha256", "-verify", pub,
+             "-signature", signature, script],
+            capture_output=True)
+    except OSError as error:
+        # 二进制存在但起不来（架构不符、被杀掉…）：同样不能当「验签通过」。
+        print(f"{RED_BOLD}🌊 Error: cannot run {executable}: {error}{RESET}")
+        print(f"{RED_BOLD}🌊 Refusing to run an installer whose signature cannot be checked.{RESET}")
+        sys.exit(1)
     return result.returncode == 0
 
 
