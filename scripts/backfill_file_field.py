@@ -25,7 +25,7 @@ SHA_RE = re.compile(r'^sha256:\s*"([^"]+)"\s*$')
 URL_RE = re.compile(r'^url:\s*"([^"]+)"\s*$')
 FILE_RE = re.compile(r'^file:\s*"([^"]+)"\s*$')
 
-# 有这些扩展名的会被 pkgunzip.sh 当压缩包解；没有扩展名的是一个单独的裸可执行文件，
+# 有这些扩展名的会被 unarchive.sh 当压缩包解；没有扩展名的是一个单独的裸可执行文件，
 # 安装器同样支持（format_test 里的 test_bin_no_ext 就是这一路），所以不算异常。
 # 这里只用来在输出里把它们单独数一下 —— 数量突然变化通常意味着上游换了产物形态。
 ARCHIVE_SUFFIXES = (".zip", ".tar.gz", ".tgz", ".tar.bz2", ".tbz2", ".tar.xz", ".txz",

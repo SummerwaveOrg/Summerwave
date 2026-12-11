@@ -164,6 +164,12 @@ jobs:
         run: |
           /bin/bash scripts/binary_payload_test.sh
 
+      # 解压入口：格式分发、`.tar.zst`（ollama 的 Linux 产物只发这个）、
+      # 以及「用的是 MW_PYTHON 而不是 PATH 上的 python3」。
+      - name: Run unarchive test
+        run: |
+          /bin/bash scripts/unarchive_test.sh
+
       # 本地索引：catalog.json 的形状、过滤、可复现性与 --check。
       - name: Run catalog generator test
         run: |

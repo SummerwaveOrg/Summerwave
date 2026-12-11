@@ -361,6 +361,53 @@ PYEOF
 OUTS="$("$PYTHON" "$SCRIPT_DIR/prepare_bottle.py" --help 2>&1 | grep -c -- '--skip-dep')"
 check "--skip-dep 出现在帮助里" "$([[ "$OUTS" -ge 1 ]] && echo yes || echo no)" "yes"
 
+# ---- .tar.zst 必须能解（issue #14：ollama 的 Linux 产物只发这个格式） ----
+#
+# 打包机可能是 Python 3.10：tarfile 不认 zstd，也没有 compression.zstd。
+# 而 extract() 以前把 .tar.zst 直接丢给 tarfile.open() —— 抛异常，于是这类
+# 产物永远打不出来，镜像每轮 404。这里钉住「至少有一条路能解开」。
+ZST="$WORK/zst"; mkdir -p "$ZST/src/bin"
+printf '#!/bin/sh\necho hi\n' > "$ZST/src/bin/tool"
+
+make_zst_payload() {  # make_zst_payload <输出文件>
+    "$PYTHON" - "$ZST/src" "$1" <<'PYEOF' 2>/dev/null
+import io, sys, tarfile
+try:
+    from compression import zstd
+except ImportError:
+    sys.exit(1)
+src, out = sys.argv[1], sys.argv[2]
+buf = io.BytesIO()
+with tarfile.open(fileobj=buf, mode="w") as tar:
+    tar.add(src, arcname=".")
+open(out, "wb").write(zstd.compress(buf.getvalue()))
+PYEOF
+    [[ -s "$1" ]] && return 0
+    if command -v zstd >/dev/null 2>&1; then
+        tar -cf - -C "$ZST/src" . | zstd -q -o "$1" && return 0
+    fi
+    return 1
+}
+
+if make_zst_payload "$ZST/payload.tar.zst"; then
+    mkdir -p "$ZST/out"
+    "$PYTHON" - "$SCRIPT_DIR" "$ZST/payload.tar.zst" "$ZST/out" <<'PYEOF' >/dev/null 2>&1
+import importlib.util, pathlib, sys
+script_dir, payload, dest = sys.argv[1], sys.argv[2], sys.argv[3]
+spec = importlib.util.spec_from_file_location("pb", f"{script_dir}/prepare_bottle.py")
+pb = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(pb)
+pb.extract(pathlib.Path(payload), pathlib.Path(dest))
+PYEOF
+    check ".tar.zst 解出 bin/tool" \
+        "$([[ -f "$ZST/out/bin/tool" ]] && echo yes || echo no)" "yes"
+    check ".tar.zst 解出的内容完整" \
+        "$(cat "$ZST/out/bin/tool" 2>/dev/null)" "#!/bin/sh
+echo hi"
+else
+    echo "🌊 SKIP: 本机没有能写 zstd 的 Python 3.14+，也没有 zstd 命令"
+fi
+
 echo ""
 echo "=========================================="
 echo "🌊 Passed: $PASSED"

@@ -19,7 +19,7 @@
 /lib/selfupdate.py                  @Sha0huaZhang
 /pkg/pkginstaller.py                @Sha0huaZhang
 /pkg/pkginstaller.sh                @Sha0huaZhang
-/pkg/pkgunzip.sh                    @Sha0huaZhang
+/pkg/unarchive.sh                    @Sha0huaZhang
 
 # 信任链：下载地址、校验、凭据打码都在这里
 /lib/domains.py                     @Sha0huaZhang

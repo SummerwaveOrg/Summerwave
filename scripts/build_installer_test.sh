@@ -87,8 +87,8 @@ echo
 echo "========== 3. 可执行位来自 git mode，不靠后缀 =========="
 
 # 这几个 .sh 在仓库里是 100644（由 Python 用 bash 调用），后缀法会把它们标成 1
-check "pkg/pkgunzip.sh 标成 0（git 里不是 755）" \
-    "$(awk '$1=="pkg/pkgunzip.sh"{print $2}' "$WORK/manifest.txt")" "0"
+check "pkg/unarchive.sh 标成 0（git 里不是 755）" \
+    "$(awk '$1=="pkg/unarchive.sh"{print $2}' "$WORK/manifest.txt")" "0"
 check "pkg/tagger.py 标成 0" \
     "$(awk '$1=="pkg/tagger.py"{print $2}' "$WORK/manifest.txt")" "0"
 

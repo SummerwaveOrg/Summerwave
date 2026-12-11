@@ -143,7 +143,7 @@ fi
 echo "========== 5. 可执行位按扩展名决定 =========="
 # ==========================================================
 
-gen "$WORK/exec.sh" --files lib/wave.py lib/selfupdate.sh pkg/pkgunzip.sh >/dev/null 2>&1
+gen "$WORK/exec.sh" --files lib/wave.py lib/selfupdate.sh pkg/unarchive.sh >/dev/null 2>&1
 line_py=$(grep '^    want lib/wave.py' "$WORK/exec.sh")
 line_sh=$(grep '^    want lib/selfupdate.sh' "$WORK/exec.sh")
 expect ".py 不带 +x" "$line_py" "lib/wave.py 0"

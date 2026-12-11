@@ -352,7 +352,7 @@ LINUXWAVE_SELFUPDATE_DOMAIN=... LINUXWAVE_BOTTLE_DOMAIN=... \
 | 项 | 原因 |
 | --- | --- |
 | 架构取值表 | macOS `arm64`/`amd64`；Linux 还要分 glibc/musl |
-| 解压器分发 | MacWave 按扩展名走 `pkgunzip.sh`；Linux 要按 `deb`/`rpm`/`AppImage` 另写 |
+| 解压器分发 | MacWave 按扩展名走 `unarchive.sh`；Linux 要按 `deb`/`rpm`/`AppImage` 另写 |
 | 目录结构与迁移逻辑 | `update_commands.sh` 里的迁移段落必须按自己的历史写 |
 | 变量名 | 必须换前缀 |
 | 自带运行时的形式 | 若不自带就不需要 `python_url.toml` 那一块 |

@@ -651,9 +651,9 @@ mw_install_artifact() {
         MW_LINK_SUBDIR="sbin"
     fi
 
-    local unzip_script="$MW_BASE_DIR/pkg/pkgunzip.sh"
+    local unzip_script="$MW_BASE_DIR/pkg/unarchive.sh"
     if [[ ! -f "$unzip_script" ]]; then
-        echo -e "${RED_BOLD}🌊 Error: pkgunzip.sh not found.${RESET}"
+        echo -e "${RED_BOLD}🌊 Error: unarchive.sh not found.${RESET}"
         exit 1
     fi
 

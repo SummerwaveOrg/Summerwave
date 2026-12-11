@@ -309,7 +309,7 @@ amd64_sha256 = "600c..."
 | 项 | 原因 |
 | --- | --- |
 | 文件名规则里的「架构」取值 | macOS 是 `arm64` / `amd64`，Linux 还要区分 glibc / musl，需要自己的取值表 |
-| 包格式解压器 | macOS 侧按扩展名分发（`pkg/pkgunzip.sh`），Linux 侧要按 `deb` / `rpm` / `AppImage` 另写 |
+| 包格式解压器 | macOS 侧按扩展名分发（`pkg/unarchive.sh`），Linux 侧要按 `deb` / `rpm` / `AppImage` 另写 |
 | `MACWAVE_*` 变量名 | 见上，必须换前缀 |
 | `python_url.toml` 的具体字段 | 若不自带运行时就不需要这一块 |
 

@@ -181,7 +181,7 @@
 | --- | --- | --- |
 | `pkginstaller.py` | 安装编排：解析参数与架构、定版本、取元数据、取版本记录、下载、调脚本、递归装依赖、收尾建链接 | 全流程最长的一个文件；下载器支持进度条、断点续传、限速、代理、超时重试询问、磁盘空间检查 |
 | `pkginstaller.sh` | 安装入口（软件包形态） | 只做参数组装与结果落库，真正的安装动作复用依赖层的通用核心 |
-| `pkgunzip.sh` | 按扩展名解压 | 八种常规格式 + conda 特殊格式；裸 xz 走 Python 标准库；conda 只取载荷、保留符号链接、挡掉危险**路径**。注意 `filter='tar'` 不管**链接目标** —— 越界链接由解压后的 `mw_assert_no_escaping_links` 拦，规则见 `SECURITY.md` 与 TECHNICAL-GUIDE 7.5.1 |
+| `unarchive.sh` | 按扩展名解压 | 九种常规格式 + conda 特殊格式；裸 `xz` 与 `.tar.zst` 都优先走自带 Python（macOS 的 bsdtar 与 GNU tar 对 zstd 的支持不一致），系统 `tar` 只作降级；conda 只取载荷、保留符号链接、挡掉危险**路径**。注意 `filter='tar'` 不管**链接目标** —— 越界链接由解压后的 `mw_assert_no_escaping_links` 拦，规则见 `SECURITY.md` 与 TECHNICAL-GUIDE 7.5.1 |
 | `pkginfohelper.py` | `list` / `search` / `info` 三个查询命令 | 需要区分「本地已装」与「远程可装」两套数据 |
 | `upgrader.py` | 升级：取最新版本、复用安装流水线、按需清理旧版本；`--all` 逐个包升级 | 只做决策，真正的下载与安装交给 `pkginstaller`；「删哪些版本」的判定在这里，非交互时一律不删（`--all` 除外：批量模式下 `-X` 既然是对每个包说的，就直接全删、不再逐个问）。移除旧版本有四种等价写法（`--remove-old-version` / `--remove-old-versions` / `--rov` / `-X`），`-X` 也认 `-Xv` 这种簇。批量模式下单个包失败只记账，不影响其余包，最后汇总并以非零码退出 |
 | `uninstaller.py` | 卸载：移除版本、清理依赖、刷新链接 | 依赖清理靠反向标记判断「还有没有人用」；链接降级与悬空拒绝都在这里 |

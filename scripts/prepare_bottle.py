@@ -255,21 +255,60 @@ def download_to(url, out):
 # -------------------- 解包 / 打包 --------------------
 
 def _extract_zstd_tar(member, dest):
-    """用 tar 解 `.tar.zst`，按顺序试三种写法。
+    """解 `.tar.zst`，按「依赖越少越好」的顺序试：
 
-    为什么不能只写 `tar --zstd`：PATH 上的 `tar` 不一定是系统那个。
-    实测这台机器的 PATH 里是 GNU tar 1.29（`/opt/finx/bin/tar`），它在 1.31 才有
-    `--zstd`，于是「Python 没有 _zstd 扩展 + PATH 是旧 GNU tar」两手都空。
-    而 macOS 自带的 `/usr/bin/tar`（bsdtar）是支持 `--zstd` 的 —— 先问它。
+      1. `tarfile.open()` —— Python 3.14 起 tarfile 自己认 zstd（PEP 784），零外部依赖；
+      2. `compression.zstd` + tarfile —— 3.14 的构建里 tarfile 没接上时兜底；
+      3. `tar --zstd` —— GNU tar ≥ 1.31，以及 macOS 的 bsdtar；
+      4. `zstd -dc | tar -x` —— 老 GNU tar 只能靠外部命令（1.31 之前不认 --zstd）。
+
+    以前这里只走第 3、4 步，而且 `extract()` 根本没把 `.tar.zst` 路由过来 ——
+    打包机是 Python 3.10 时 `tarfile.open()` 直接抛异常，表现为 ollama 的
+    Linux 产物永远打不出来（issue #14）。现在两条路都接上了。
+
+    流式管道而不是先把整个 tar 落盘：ollama 的 Linux 产物解压后接近 1 GB。
     """
+    try:
+        with tarfile.open(member) as archive:
+            archive.extractall(dest)
+        return True
+    except Exception:
+        pass
+
+    try:
+        from compression import zstd  # 3.14+；老 Python 上直接跳过
+    except ImportError:
+        zstd = None
+    if zstd is not None:
+        try:
+            with zstd.open(str(member), "rb") as raw:
+                with tarfile.open(fileobj=raw, mode="r|") as archive:
+                    archive.extractall(dest)
+            return True
+        except Exception:
+            pass
+
     for argv in (["/usr/bin/tar", "--zstd"],
                  ["tar", "--zstd"],
                  ["tar", "--use-compress-program=unzstd"]):
-        if not os.path.exists(argv[0]) and "/" in argv[0]:
+        if "/" in argv[0] and not os.path.exists(argv[0]):
             continue
         done = subprocess.run([*argv, "-xf", str(member), "-C", str(dest)],
                               capture_output=True)
         if done.returncode == 0:
+            return True
+
+    for decompressor in (["zstd", "-dc"], ["unzstd", "-c"], ["/usr/bin/zstd", "-dc"]):
+        binary = decompressor[0] if "/" in decompressor[0] else shutil.which(decompressor[0])
+        if not binary or not os.path.exists(binary):
+            continue
+        with subprocess.Popen([binary, *decompressor[1:], str(member)],
+                              stdout=subprocess.PIPE) as decoder:
+            tar_rc = subprocess.run(["tar", "-xf", "-", "-C", str(dest)],
+                                    stdin=decoder.stdout).returncode
+            decoder.stdout.close()
+            decoder.wait()
+        if tar_rc == 0 and decoder.returncode == 0:
             return True
     return False
 
@@ -317,7 +356,14 @@ def extract(path, dest, name_hint=None):
     # 而且更隐蔽 —— 上游发的是 .tar，我们的产物里就躺着一个 tar，客户端把那个 tar
     # 当二进制装上去，运行时报 `cannot execute binary file`（格式测试的十个夹具
     # 就是这么坏的：test_bin.tar 里解出来是个 tar，不是脚本）。
-    if name.endswith((".tar", ".tar.xz", ".tar.bz2", ".tar.gz", ".tar.zst",
+    if name.endswith((".tar.zst", ".tzst")):
+        # 不能走下面的 tarfile.open(path)：Python < 3.14 的 tarfile 不认 zstd。
+        if not _extract_zstd_tar(path, dest):
+            sys.exit(f"🌊 Error: cannot unpack {path.name}: no zstd support.\n"
+                     "   Need Python 3.14+ (tarfile handles zstd natively), GNU tar >= 1.31,\n"
+                     "   or a `zstd`/`unzstd` command on PATH.")
+        return
+    if name.endswith((".tar", ".tar.xz", ".tar.bz2", ".tar.gz",
                       ".tgz", ".tbz2", ".txz")):
         with tarfile.open(path) as archive:
             archive.extractall(dest)

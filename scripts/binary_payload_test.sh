@@ -59,7 +59,7 @@ done
 # 抽出来的函数体里用着 depsmanager.sh 顶部的颜色变量，导出给它们用
 export RED_BOLD GREEN YELLOW RESET
 
-# 解压脚本的位置参数与 pkg/pkgunzip.sh 一致：$1 原文件，$2 解到哪儿
+# 解压脚本的位置参数与 pkg/unarchive.sh 一致：$1 原文件，$2 解到哪儿
 cat > "$WORK/unzip.sh" <<'UNZIP'
 #!/bin/bash
 tar -xf "$1" -C "$2"
