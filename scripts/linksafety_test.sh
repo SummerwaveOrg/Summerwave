@@ -132,6 +132,24 @@ else
 fi
 rm -f "$TREE/lib/ok_nested"
 
+echo
+echo "--- 硬链接：inode 的另一个名字在树外时必须拒绝 ---"
+#
+# 硬链接没有目标路径可查（is_symlink() 是 False），事后只剩一个线索：
+# st_nlink 比「树内持有该 inode 的路径数」大，就说明还有一条链接在树外。
+# 后果和越界符号链接一样：后续写入（重定位、卸载）会作用到树外的原件。
+HARD="$WORK/hard"; mkdir -p "$HARD/lib"
+printf 'same inode\n' > "$HARD/lib/a"
+ln "$HARD/lib/a" "$HARD/lib/b"                 # 树内两条名字：合法
+run_check "$HARD" "只含树内硬链接的树"
+expect_rc "树内硬链接（一个 inode 两个名字）放行" 0
+
+printf 'outside\n' > "$WORK/outside.txt"
+ln "$WORK/outside.txt" "$HARD/lib/c"           # 另一条名字在树外
+run_check "$HARD" "test"
+expect_rc "硬链接的另一条名字在树外 → 拒绝" 1
+expect_names "报错点名了那一条硬链接" "lib/c"
+
 echo "========== 2. 输出里的路径足以定位问题 =========="
 
 run_check "$TREE" "pkg@1.0"

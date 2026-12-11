@@ -44,6 +44,18 @@ mkdir -p "$EXTRACT_DIR"
 # 所以这里不需要在 PATH 上找 python3 —— 自带解释器才是能保证有 3.14 的那个。
 PYTHON="${MW_PYTHON:-python3}"
 
+# 链接策略只有一份实现：../config/configpaths.py。它在**落盘前**按成员判断，
+# 因为事后再查只能发现「那条链接存在」，写穿出去的东西收不回来。
+LINK_GUARD_POLICY="$(cd "$(dirname "$0")" && pwd)/../config/configpaths.py"
+
+require_link_guard() {
+    if [[ ! -f "$LINK_GUARD_POLICY" ]]; then
+        echo -e "${RED_BOLD}🌊 Error: config/configpaths.py not found; cannot check the payload's links.${RESET}" >&2
+        echo "   Reinstall Summerwave with lib/install.sh." >&2
+        exit 1
+    fi
+}
+
 # 根据文件后缀选择解压命令
 case "$ARCHIVE_PATH" in
     *.zip)
@@ -63,16 +75,39 @@ case "$ARCHIVE_PATH" in
         # libarchive 才认 `--zstd`；GNU tar 1.31 之前完全不认；老系统连 `zstd`
         # 命令都没有。自带 Python 3.14 的 tarfile 已经原生支持（PEP 784），
         # 两端行为一致，所以先问它；真不成就退回系统 tar，最后才报错。
-        if ! "$PYTHON" - "$ARCHIVE_PATH" "$EXTRACT_DIR" << 'PYEOF'
+        require_link_guard
+        rc=0
+        "$PYTHON" - "$ARCHIVE_PATH" "$EXTRACT_DIR" "$LINK_GUARD_POLICY" << 'PYEOF' || rc=$?
+import importlib.util
+import os
 import sys
 import tarfile
 
-# filter='tar'：与 .conda 分支同一条规矩 —— 保留符号链接，挡掉 `../` 这类
-# 危险路径；链接**目标**越界仍由解压之后的 mw_assert_no_escaping_links 拦。
+policy = sys.argv[3]
+sys.path.insert(0, os.path.dirname(policy))       # envcompat/envvar/platforminfo 同目录
+spec = importlib.util.spec_from_file_location("configpaths", policy)
+module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(module)
+
+guard = module.tar_guard(sys.argv[2])
+
+
+def checked(member, dest_path):
+    try:
+        return guard(member, dest_path)
+    except ValueError as error:
+        print(f"🌊 Error: {error}", file=sys.stderr)
+        raise SystemExit(3)          # 策略拒绝：调用方必须中止，不许降级到系统 tar
+
+
 with tarfile.open(sys.argv[1]) as archive:
-    archive.extractall(sys.argv[2], filter="tar")
+    archive.extractall(sys.argv[2], filter=checked)
 PYEOF
-        then
+        if [[ "$rc" -eq 3 ]]; then
+            # 越界链接：已经判死，别再让系统 tar 把它解出来。
+            exit 1
+        fi
+        if [[ "$rc" -ne 0 ]]; then
             tar --zstd -xf "$ARCHIVE_PATH" -C "$EXTRACT_DIR" 2>/dev/null \
                 || tar --use-compress-program=unzstd -xf "$ARCHIVE_PATH" -C "$EXTRACT_DIR" 2>/dev/null \
                 || {
@@ -107,7 +142,9 @@ PYEOF
         # .conda 是 conda 的第二种包格式：本质是个 zip，里面装两个 zstd 压缩的 tar，
         # pkg-*.tar.zst 才是要落盘的载荷，info-*.tar.zst 只是元数据。
         # zstd 用 Python 3.14 的标准库 compression.zstd（macOS 不自带 zstd 命令）。
-        "$PYTHON" - "$ARCHIVE_PATH" "$EXTRACT_DIR" << 'PYEOF'
+        require_link_guard
+        "$PYTHON" - "$ARCHIVE_PATH" "$EXTRACT_DIR" "$LINK_GUARD_POLICY" << 'PYEOF'
+import importlib.util
 import os
 import sys
 import tarfile
@@ -130,22 +167,27 @@ with zipfile.ZipFile(archive_path) as archive:
 
     with archive.open(payloads[0]) as raw:
         with zstd.ZstdFile(raw, 'rb') as decompressed:
-            # filter='tar'：保留符号链接（conda 包里大量使用），但仍会挡掉
-            # `../` 这类危险**路径**。
-            #
-            # 注意它**不检查链接目标**：实测 Python 3.15 下，
-            #   filter='tar'   → `lib/x -> /Users/someone/.ssh/id_rsa` 照样解出来
-            #   filter='data'  → 拒绝（AbsoluteLinkError），但 conda 包要用的合法
-            #                    链接会一起被拒，所以不能直接换
-            # 也就是说越界链接的检测必须**解压之后**自己做一遍，不能指望 filter。
-            #
-            # 规则见 SECURITY.md「Symbolic links: the rule and its one exception」与
-            # AGENTS.md「安全：符号链接不得跳出 base_dir」：任何解析后落在 base_dir
-            # 之外的链接都要拒绝，只有 /bin /sbin /usr/bin /usr/sbin /usr/lib
-            # /usr/libexec /System /Library/Apple 例外（SIP 保护且不含隐私文件）。
-            # 下面这些 shell 分支（unzip / tar）连 `../` 都靠工具自己，更没有链接检查。
+            # 用自己的守卫，不用 filter='tar'：后者的策略是 Python 的实现细节，
+            # 而且我们的规则比它多一点（系统库位置豁免）也严一点（硬链接）。
+            # 规则见 SECURITY.md 与 config/configpaths.py 的 tar_guard()。
+            # 链接目标越界 → SystemExit(3)，调用方据此中止，不会退回系统 tar 再解一遍。
+            policy = sys.argv[3]
+            sys.path.insert(0, os.path.dirname(policy))
+            spec = importlib.util.spec_from_file_location("configpaths", policy)
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+
+            guard = module.tar_guard(extract_dir)
+
+            def checked(member, dest_path):
+                try:
+                    return guard(member, dest_path)
+                except ValueError as error:
+                    print(f"🌊 Error: {error}", file=sys.stderr)
+                    raise SystemExit(3)
+
             with tarfile.open(fileobj=decompressed, mode='r|') as tar:
-                tar.extractall(extract_dir, filter='tar')
+                tar.extractall(extract_dir, filter=checked)
 PYEOF
         ;;
     *)

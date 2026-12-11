@@ -521,11 +521,12 @@ https://github.com/MacWaveOrg/Bottle/releases/download/jq/jq%401.8.2.arm64
 
 这个双层结构带来两个好处：脚本里写带版本号的名字，永远精确可控；交互使用时写不带版本号的名字，跟随默认版本。默认版本由链接命令族管理，可以查询、切换、批量处理。
 
-### 7.5.1 符号链接：必须查目标，系统位置除外
+### 7.5.1 链接：必须查目标，系统位置除外
 
 **若软件包里含有符号链接，必须检测它是否跳转到 `base_dir` 之外；凡是解析后落在安装
-根目录外的链接一律拒绝。** 这与「归档里的 `../` 条目」不是一回事 —— 一个成员的名字
-可以老实待在目标目录内，而它的**链接目标**指向任何地方：
+根目录外的链接一律拒绝。硬链接同理 —— 它没有目标路径，另一种查法。** 这与「归档里的
+`../` 条目」不是一回事 —— 一个成员的名字可以老实待在目标目录内，而它的**链接目标**
+指向任何地方：
 
 ```
 lib/innocent.dylib -> /Users/someone/.ssh/id_rsa
@@ -537,6 +538,11 @@ lib/innocent.dylib -> /Users/someone/.ssh/id_rsa
 | --- | --- |
 | 链接指向隐私文件，再附带读它的程序 | 读到用户从未授权的内容 |
 | 链接指向 MacWave 之后要写入的路径（重定位改写、`.part` → `mv`、卸载 `rm -rf`） | 以用户身份在安装树外写/删 |
+
+**硬链接是另一种形状**：它不是「指向某处的文件」，而是同一个 inode 的另一个目录项，
+`is_symlink()` 为假，事后无法用路径判定。它留下的唯一证据是计数 —— `st_nlink` 大于
+「树内持有该 inode 的路径数」时，说明还有一条名字在树外。危害同上：后续写入会改到
+树外的原件。所以硬链接只能在**解压那一刻**拦。
 
 **唯一例外**是下面这些系统库位置（含子目录）：
 
@@ -554,33 +560,48 @@ lib/innocent.dylib -> /Users/someone/.ssh/id_rsa
 其余一律不例外：`/Users`、`/Applications`、`/Library` 里 `Apple/` 以外的部分、`/private`、
 `/opt`、`/etc`、`/var` 都有用户数据，且大多不受 SIP 保护。
 
-**4.2 起强制。** 解压工具本身不做这件事 —— 实测（Python 3.15）：`filter='tar'` 会把
-`x -> /etc/hosts` 原样解出来，`unzip` / `tar` 命令行同样不管目标；`filter='data'` 能拒，
-但会连 conda 包需要的合法链接一起拒。所以检查放在**解压之后、落盘之前**，两种安装形态
-（`tree` / `binary`）都要过：
+**4.2 起强制，两层。** 解压工具本身不做这件事 —— `unzip` / `tar` 命令行不管链接目标，
+Python 的 `filter='tar'` 会放行绝对目标（`filter='data'` 能拒，但会连 conda 包需要的
+合法链接一起拒）。所以：
+
+```
+  ①  解压期（只有 Python 分支能挂钩子）
+      每个成员落盘前过 tar_guard()：越界链接 → 整包中止，什么都还没写出去
+  ②  解压之后、落盘之前（所有格式都过）
+      扫整棵树：越界符号链接 + 「另一条名字在树外」的硬链接
+```
 
 ```
 packages           →  解压到临时目录  →  检查链接  →  落盘  →  重定位  →  建链接
-                                         ↑
-                     lib/configpaths.py 的 assert_links_inside()
-                     surfboard/depsmanager.sh 的 mw_assert_no_escaping_links()
+                       ↑ tar_guard()              ↑
+                         (pkg/unarchive.sh)       config/configpaths.py 的 assert_links_inside()
+                                                  surfboard/depsmanager.sh 的 mw_assert_no_escaping_links()
 ```
 
-被拒绝时先删掉解压临时目录再退出，所以不会留下半成品，也不会把恶意文件留在
-`downloads/tmp` 里。回归是 [`scripts/linksafety_test.sh`](../scripts/linksafety_test.sh)。
+第 ① 层挡的是**写穿**：归档里先放 `x -> /etc`、再用成员 `x/passwd` 写时，事后检查只能
+看见那条链接，写出去的东西收不回来了。第 ② 层是兜底，覆盖 `unzip` / `tar` 这些挂不上
+钩子的分支，以及硬链接。
 
-同一模块里三个函数别混用：`assert_inside()` 跟随最后一段软链接（判断「顺着它写会不会
+被拒绝时先删掉解压临时目录再退出，所以不会留下半成品，也不会把恶意文件留在
+`downloads/tmp` 里。回归是 [`scripts/linksafety_test.sh`](../scripts/linksafety_test.sh)
+（判定层）与 [`scripts/unarchive_test.sh`](../scripts/unarchive_test.sh)（解压期守卫）。
+
+同一模块里几个函数别混用：`assert_inside()` 跟随最后一段软链接（判断「顺着它写会不会
 跑出去」）、`assert_inside_entry()` 不跟随（判断「链接本身在不在树内」）、
-`assert_links_inside()` 扫整棵树（判断产物自带的链接）。完整规则见
-[`SECURITY.md`](../SECURITY.md)。
+`assert_links_inside()` 扫整棵树（判断产物自带的链接）、`tar_guard()` 是解压期过滤器。
+完整规则见 [`SECURITY.md`](../SECURITY.md)。
 
 ### 7.6 解压
 
-支持八种常规归档格式加一种特殊格式。常规格式按扩展名分派给系统工具；裸的 xz 例外，因为 macOS 不自带对应命令，改用 Python 标准库解。
+支持九种常规归档格式加一种特殊格式。常规格式按扩展名分派给系统工具；两类例外走 Python：
+裸的 xz（macOS 不自带 `xz` 命令）和 `.tar.zst`（bsdtar 与 GNU tar 对 zstd 的支持不一致，
+自带 Python 3.14 的 `tarfile` 反而两端一致）。
 
 特殊格式是 conda 的第二种包格式。它本质上是一个 zip，里面装两个用 zstd 压缩的 tar：一个放元数据，一个放真正的载荷。安装只取载荷那一个。解压时保留符号链接（conda 包大量使用），同时挡掉危险**路径**。这条路径需要较新的 Python，旧解释器会明确报错而不是静默出错。
 
-注意 `filter='tar'` 挡的是路径，**不挡链接目标** —— 越界符号链接的处理见上一节。
+走 Python 的两条路径（`.conda` / `.tar.zst`）都在解压时挂上 `tar_guard()`，越界链接
+（含硬链接）在落盘前就中止；`unzip` / `tar` 命令行那几条挂不上钩子，靠工具自己拒绝
+`../` 与写穿，再加解压之后的全树扫描。完整规则见 7.5.1。
 
 ### 7.7 版本号解析
 

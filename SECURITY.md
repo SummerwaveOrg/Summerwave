@@ -119,20 +119,33 @@ The threat is two-sided, and both halves matter:
 | Point a link at a private file (`~/.ssh/id_rsa`, `~/Library/Messages/…`) and ship a binary that reads through it | Exfiltrates data the user never granted access to |
 | Point a link at a path MacWave later **writes** through — the `install_name_tool` rewrite in `surfboard/transfer.sh`, the `.part` → `mv` rename, an uninstall `rm -rf` | Writes or deletes files outside the install tree, as the user |
 
-**Status: enforced from 4.2 onward.** The extraction tools do not provide this, so
-it is checked afterwards, on the extracted tree, before anything is installed:
+**Status: two layers, enforced from 4.2 onward (hard links added later).**
 
-| Path | Escaping symlink reaches disk | Then checked |
-| --- | --- | --- |
-| `.zip` / `.tar.*` via `unzip` / `tar` | yes | ✓ refused |
-| `.conda` via `tarfile.extractall(filter='tar')` | yes | ✓ refused |
+1. **During extraction** (`pkg/unarchive.sh` → `tar_guard()`), for the two Python paths
+   (`.conda`, `.tar.zst`): every link member is checked before it is written. A rejected
+   archive aborts with nothing on disk. This closes the *write-through* window — a
+   symlink `x -> /etc` followed by a member `x/passwd`.
+2. **After extraction, before anything is installed** (all formats, both install shapes):
+   the extracted tree is scanned. This also covers `unzip` / `tar`, which cannot take a
+   hook, and **hard links**.
+
+| Path | Escaping symlink reaches disk | Hard link to outside | Then |
+| --- | --- | --- | --- |
+| `.zip` / `.tar.*` via `unzip` / `tar` | yes | refuses absolute targets itself | ✓ refused by layer 2 |
+| `.conda` / `.tar.zst` via `tarfile` | **no — blocked in flight** | **no — blocked in flight** | ✓ refused by layer 1 |
+| any | write-through (`x` then `x/f`) | — | ✓ blocked by the tools and by layer 1 |
 
 `filter='data'` would refuse absolute link targets by itself, but it also refuses
 what conda packages legitimately need, so the check cannot be delegated to it.
-The enforcement lives in `lib/configpaths.py` (`escaping_links` /
-`assert_links_inside`) and is called from `surfboard/depsmanager.sh` right after
-extraction, for both the `tree` and `binary` install shapes. On refusal the
-extraction directory is removed, so a rejected payload does not stay on disk.
+Both layers read the same policy from `config/configpaths.py` (`escaping_links` /
+`assert_links_inside` / `tar_guard`); layer 2 is called from
+`surfboard/depsmanager.sh` right after extraction. On refusal the extraction
+directory is removed, so a rejected payload does not stay on disk.
+
+**Hard links** deserve their own note: they have no target path to resolve, and
+`is_symlink()` is false. The only evidence they leave is a count — if `st_nlink`
+exceeds the number of paths inside the tree holding that inode, another name lives
+outside. That cannot be undone after the fact, which is why layer 1 exists.
 
 This is separate from the "`../` entries in an archive" check above. An archive can
 contain a perfectly legal member whose *name* stays inside the destination while its

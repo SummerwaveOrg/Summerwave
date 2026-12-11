@@ -12,6 +12,7 @@
 # 把某个目录当成 /，rooted() 负责把写死的绝对路径映射进去。
 
 import os
+import stat
 import sys
 import unicodedata
 from pathlib import Path
@@ -430,43 +431,106 @@ def is_system_link_target(resolved):
 
 
 def escaping_links(root):
-    """遍历 root，返回 [(链接, 解析后的目标)] —— 只在解析后落在 root 与豁免之外。
+    """遍历 root，返回 [(条目, 说明)] —— 越界的**符号链接**与树外的**硬链接**。
 
-    不跟随目录软链接（否则可能绕进别的树里无限走），但**每个链接本身**都会被解析，
-    包括指向目录的链接：指向树外的目录链接同样是"顺着它能读写树外"。
-    悬空链接也照常判定 —— resolve() 不要求目标存在，词法上跑出 root 就算越界。
+    符号链接按路径判定：解析之后落在 root 与豁免之外就算越界。不跟随目录软链接
+    （否则可能绕进别的树里无限走），但每个链接本身都会被解析，包括指向目录的；
+    悬空链接也照常判定 —— resolve() 不要求目标存在。
+
+    硬链接没有「目标路径」可查 —— 它就是同一个 inode 的另一个目录项，`is_symlink()`
+    是 False。但它留下可数的证据：`st_nlink` 大于「树内持有该 inode 的路径数」时，
+    说明还有链接在树外。查不到那条链接在哪，但「它存在」足以拒绝 —— 后果是后续
+    写入（重定位、卸载）会作用到树外的原件。
+
+    这条检查是**事后兜底**：真正的拦截发生在解压期（见 tar_guard），因为事后无法
+    撤销「已经写穿」的部分。
     """
     resolved_root = Path(root).resolve()
     found = []
+    holders = {}          # (dev, ino) -> 树内持有该 inode 的路径
     for dirpath, dirnames, filenames in os.walk(resolved_root, followlinks=False):
         for name in dirnames + filenames:
             candidate = Path(dirpath) / name
-            if not candidate.is_symlink():
+            if candidate.is_symlink():
+                try:
+                    target = Path(os.readlink(candidate))
+                except OSError:
+                    continue
+                if not target.is_absolute():
+                    target = candidate.parent / target
+                try:
+                    resolved = target.resolve()
+                except (OSError, RuntimeError):
+                    # 自我引用或过长的链：没法解析，按越界处理（拒绝比放行安全）
+                    found.append((candidate, target))
+                    continue
+                if resolved != resolved_root and resolved_root not in resolved.parents:
+                    if not is_system_link_target(resolved):
+                        found.append((candidate, resolved))
                 continue
             try:
-                target = Path(os.readlink(candidate))
+                info = candidate.stat()
             except OSError:
                 continue
-            if not target.is_absolute():
-                target = candidate.parent / target
-            try:
-                resolved = target.resolve()
-            except (OSError, RuntimeError):
-                # 自我引用或过长的链：没法解析，按越界处理（拒绝比放行安全）
-                found.append((candidate, target))
-                continue
-            if resolved != resolved_root and resolved_root not in resolved.parents:
-                if not is_system_link_target(resolved):
-                    found.append((candidate, resolved))
+            if stat.S_ISREG(info.st_mode) and info.st_nlink > 1:
+                holders.setdefault((info.st_dev, info.st_ino), []).append(candidate)
+    for paths in holders.values():
+        try:
+            nlink = paths[0].stat().st_nlink
+        except OSError:
+            continue
+        if nlink > len(paths):
+            found.append((paths[0],
+                          f"its inode has {nlink - len(paths)} more name(s) outside this tree"))
     return found
 
 
+def link_target_escapes(root, base, linkname):
+    """`linkname` 解析之后是否落在 root 之外（且不在系统豁免里）。
+
+    base 是「相对路径的起点」：符号链接相对它所在目录，硬链接相对归档根。
+    """
+    resolved_root = Path(root).resolve()
+    target = Path(linkname)
+    if not target.is_absolute():
+        target = Path(base) / target
+    try:
+        resolved = target.resolve()
+    except (OSError, RuntimeError):
+        return True
+    if resolved == resolved_root or resolved_root in resolved.parents:
+        return False
+    return not is_system_link_target(resolved)
+
+
+def tar_guard(root):
+    """给 `tarfile.extractall(filter=...)` 用的过滤器：越界链接在**落盘前**就被拒。
+
+    与事后扫描同一条规则（`link_target_escapes` 复用 `is_system_link_target`），
+    区别只在时机：归档里先放 `x -> /etc`、再用成员 `x/passwd` 写穿时，事后检查
+    只能看见那条链接，写出去的东西已经收不回来了。Python 3.14 的 filter='tar'
+    恰好也挡得住这一种，但那是它的实现细节，不是我们的策略 —— 所以自己兜。
+    """
+    resolved_root = Path(root).resolve()
+
+    def guard(member, dest_path):
+        if member.issym() or member.islnk():
+            # 符号链接的名字相对它所在目录；硬链接的名字相对归档根（tar 的定义）。
+            base = resolved_root if member.islnk() else Path(dest_path).parent
+            if link_target_escapes(resolved_root, base, member.linkname):
+                raise ValueError(
+                    f"{member.name} -> {member.linkname} would leave {resolved_root}")
+        return member
+
+    return guard
+
+
 def assert_links_inside(root, what):
-    """把一个树里越界的符号链接当作致命错误。返回通过检查的链接数不划算，故返回 None。"""
+    """越界的链接（符号链接或硬链接）是致命错误；通过时返回 None。"""
     offenders = escaping_links(root)
     if not offenders:
         return
-    print(f"{RED_BOLD}🌊 Error: {len(offenders)} symbolic link(s) in {what} point outside "
+    print(f"{RED_BOLD}🌊 Error: {len(offenders)} link(s) in {what} reach outside "
           f"{Path(root).resolve()}{RESET}", file=sys.stderr)
     for link, target in offenders[:10]:
         print(f"   {link} -> {target}", file=sys.stderr)

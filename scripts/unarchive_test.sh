@@ -173,6 +173,80 @@ else
 fi
 
 echo
+echo "========== 5. 链接守卫：越界的在落盘前就拒 =========="
+
+# 软链接与硬链接都要测，但不是因为「多一种格式」：
+#   · symlink 有目标路径 —— 事后也能判，落盘前判是为了挡「写穿」；
+#   · hardlink 没有目标路径（就是同一个 inode），事后只能靠 st_nlink 反推，
+#     所以必须在解压时拦。
+
+make_link_payload() {  # make_link_payload <输出> <形状>
+    "$ZSTD_PYTHON" - "$1" "$2" <<'PY'
+import io, sys, tarfile
+from compression import zstd
+
+out, shape = sys.argv[1], sys.argv[2]
+buf = io.BytesIO()
+with tarfile.open(fileobj=buf, mode="w") as tar:
+    if shape == "escape_symlink":
+        m = tarfile.TarInfo("lib/x"); m.type = tarfile.SYMTYPE
+        m.linkname = "/etc/hosts"; tar.addfile(m)
+    elif shape == "system_symlink":
+        m = tarfile.TarInfo("lib/ok"); m.type = tarfile.SYMTYPE
+        m.linkname = "/usr/lib/libSystem.B.dylib"; tar.addfile(m)
+    elif shape == "hardlink_outside":
+        m = tarfile.TarInfo("lib/a"); data = b"payload"; m.size = len(data)
+        tar.addfile(m, io.BytesIO(data))
+        h = tarfile.TarInfo("lib/h"); h.type = tarfile.LNKTYPE
+        h.linkname = "/etc/hosts"; tar.addfile(h)
+    elif shape == "hardlink_inside":
+        m = tarfile.TarInfo("lib/a"); data = b"payload"; m.size = len(data)
+        tar.addfile(m, io.BytesIO(data))
+        h = tarfile.TarInfo("lib/h"); h.type = tarfile.LNKTYPE
+        h.linkname = "lib/a"; tar.addfile(h)
+open(out, "wb").write(zstd.compress(buf.getvalue()))
+PY
+}
+
+if [[ -n "$ZSTD_PYTHON" ]]; then
+    make_link_payload "$WORK/esc.tar.zst" escape_symlink
+    extract "$WORK/esc.tar.zst" "$WORK/y-esc"
+    if [[ "$RC" -ne 0 ]]; then
+        pass "越界符号链接：解压期直接拒绝"
+    else
+        fail "越界符号链接没被拒绝（rc=$RC, out=$(printf '%.160s' "$OUT")）"
+    fi
+    [[ ! -e "$WORK/y-esc/lib/x" ]] && pass "拒绝后没有把那条链接留在盘上" \
+        || fail "拒绝后链接仍然落地"
+
+    make_link_payload "$WORK/sys.tar.zst" system_symlink
+    extract "$WORK/sys.tar.zst" "$WORK/y-sys"
+    if [[ "$RC" -eq 0 && -L "$WORK/y-sys/lib/ok" ]]; then
+        pass "指向 /usr/lib 的链接照常放行（豁免清单生效）"
+    else
+        fail "合法系统链接被误拒（rc=$RC, out=$(printf '%.160s' "$OUT")）"
+    fi
+
+    make_link_payload "$WORK/hard-out.tar.zst" hardlink_outside
+    extract "$WORK/hard-out.tar.zst" "$WORK/y-hard-out"
+    if [[ "$RC" -ne 0 && ! -e "$WORK/y-hard-out/lib/h" ]]; then
+        pass "绝对硬链接：解压期拒绝，且没有落地"
+    else
+        fail "绝对硬链接没被拦（rc=$RC, out=$(printf '%.160s' "$OUT")）"
+    fi
+
+    make_link_payload "$WORK/hard-in.tar.zst" hardlink_inside
+    extract "$WORK/hard-in.tar.zst" "$WORK/y-hard-in"
+    if [[ "$RC" -eq 0 && -f "$WORK/y-hard-in/lib/h" ]]; then
+        pass "树内硬链接照常放行（不能把正常的包一起拒了）"
+    else
+        fail "树内硬链接被误拒（rc=$RC, out=$(printf '%.160s' "$OUT")）"
+    fi
+else
+    skip "链接守卫用例需要 zstd 解释器"
+fi
+
+echo
 echo "----------------------------------------"
 echo "PASSED=$PASSED FAILED=$FAILED"
 if [[ "$FAILED" -ne 0 ]]; then
