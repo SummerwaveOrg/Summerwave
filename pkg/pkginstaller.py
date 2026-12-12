@@ -451,7 +451,8 @@ def parse_flags(input_string, command="install", shown=None):
                 f"unsafe short prefix {flag} for `wave {command}`",
                 extra=_flag_pointer((shown or input_string).strip(), flag),
                 hint=["Short prefix matching may cause ambiguity, please output the complete option.",
-                      f"You probably meant: {listed}"],
+                      f"You probably meant: {listed}",
+                      f"{GREEN}`wave {command} --help`{RESET} lists the flags this command accepts"],
                 usage=True)
 
         # 拼错时给一个候选再报错。--connect-time 与 --connect-timeout 只差三个

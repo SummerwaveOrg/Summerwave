@@ -304,11 +304,15 @@ echo "========== 3. 旗标拼错：给候选，但只在真有候选时 ========
 
 # --connect-time 是 --connect-timeout 少了三个字母。只说 "illegal option"
 # 等于让用户回去翻 --help。
+#
+# 少几个字母与拼错是两回事：长旗标不缩写（不像 git），所以这里走的是
+# "unsafe short prefix" 那条分支，而不是 "Did you mean …?" —— 后者会让人以为
+# 下次少写几个字母就叫对了。
 out=$(wave install jq --connect-time=1min 2>&1)
 # 出错的那个旗标被标红，所以「you ran:」那一行里夹着转义序列。
 plain=$(strip_ansi "$out")
-ok     "给出最接近的旗标"   "$plain" "Did you mean --connect-timeout?"
-ok     "仍然点名哪个旗标"   "$plain" "illegal option --connect-time"
+ok     "给出完整写法"       "$plain" "You probably meant: --connect-timeout"
+ok     "说清是前缀而非笔误"  "$plain" "unsafe short prefix --connect-time"
 ok     "仍然回显整条命令"   "$plain" "you ran: wave install jq --connect-time=1min"
 ok     "保留 --help 自查"   "$plain" "wave install --help"
 # 高亮只落在出错的旗标上：整行唯一的红色片段应当就是它
