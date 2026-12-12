@@ -207,10 +207,14 @@ CI 传 145 分钟，step timeout 165 分钟只当兜底。
 **现象**：`wave selfupdate` 从 4.1.0 升 4.1.1，终端里是这样：
 
 ```
+> **凭据不得写进仓库。** 下面这段原始输出里带着 `user:password@` 的镜像地址，
+> 已在 2026-12-12 脱敏成 `***`。粘贴日志/报错时先过一遍 `domains.redact_url`
+> 的口径（它把 userinfo 打成 `******`）；仓库是公开的，写进去就等于发布。
+
 🌊 Downloading pkg/__pycache__...
 curl: (56) The requested URL returned error: 404      ← 重试了 3 次
 🌊 Error: cannot download pkg/__pycache__
-🌊   https://REPOHUBUSER1:RCtSwVprSAa8sfFaLd2PXgyH@mirror.repohub.top/...
+🌊   https://REPOHUBUSER1:***@mirror.repohub.top/...
 🌊 Downloading surfboard/__pycache__...
 curl: (56) ... 404
 🌊 Error: cannot download surfboard/__pycache__
