@@ -666,6 +666,14 @@ File: wave.info, Node: selfupdate, Next: link, Prev: info, Up: Top
 Update Summerwave itself to the version published in the self-update
 repository.
 
+  --check
+      Only report whether a newer version exists; never download or
+      change anything
+
+  --json
+      With --check: machine-readable result (current / latest /
+      update_available)
+
   --max-time <string>
       Maximum total time for one request (40s, 1min, 1min20s, 2h; a bare
       number means seconds)
@@ -683,6 +691,8 @@ repository.
 Examples:
 
      wave selfupdate
+     wave selfupdate --check
+     wave selfupdate --check --json
      wave selfupdate --max-time=2min
      wave selfupdate --dry-run
 

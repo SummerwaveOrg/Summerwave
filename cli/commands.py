@@ -347,6 +347,8 @@ COMMANDS = (
         usage="wave selfupdate [flags]",
         desc="Update Summerwave itself to the version published in the self-update repository.",
         flags=[
+            ("--check", "Only report whether a newer version exists; never download or change anything"),
+            ("--json", "With --check: machine-readable result (current / latest / update_available)"),
             ("--max-time <string>", "Maximum total time for one request (40s, 1min, 1min20s, 2h; a bare number means seconds)"),
             ("--connect-timeout <string>", "Maximum time for the handshake"),
             ("--content-time <string>", "Maximum time to receive data"),
@@ -354,6 +356,8 @@ COMMANDS = (
         ],
         examples=[
             "wave selfupdate",
+            "wave selfupdate --check",
+            "wave selfupdate --check --json",
             "wave selfupdate --max-time=2min",
             "wave selfupdate --dry-run",
         ],

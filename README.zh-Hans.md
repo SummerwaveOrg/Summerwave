@@ -446,6 +446,7 @@ Self Update:
 wave selfupdate                    Update Summerwave itself
 wave selfupdate --max-time=2min    Same, but give each request two minutes
 wave selfupdate --dry-run          Print what would be updated and change nothing
+wave selfupdate --check            Only report whether a newer version exists; nothing changes
 
 Unversioned Links:
 wave link <name>                   Link a package to its highest installed version

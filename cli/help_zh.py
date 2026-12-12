@@ -298,12 +298,16 @@ COMMANDS_ZH = {
         },
     },
     "selfupdate": {
-        "desc": "把 Summerwave 自身更新到自更新仓库里发布的版本。",
+        "desc": "把 Summerwave 自身更新到自更新仓库里发布的版本。`--check` 只回答"
+                "「有没有新版本」，什么都不改 —— 与 `wave update`（刷索引）和 "
+                "`wave upgrade`（升级软件包）不是一回事。",
         "flags": {
+            "--check": "只报告有没有新版本，不下载、不改动任何东西",
+            "--json": "配合 --check：机器可读（current / latest / update_available）",
             "--max-time <string>": "单次请求最大时长（40s、1min、1min20s、2h；不输入单位默认 s）",
             "--connect-timeout <string>": "握手最大时长",
             "--content-time <string>": "接收数据的最大时长",
-                    "--dry-run": "只打印会更新到什么、会做什么，不做任何改动（不下载、不询问协议）",
+            "--dry-run": "只打印会更新到什么、会做什么，不做任何改动（不下载、不询问协议）",
         },
     },
     "link": {

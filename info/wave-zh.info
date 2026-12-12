@@ -24,7 +24,9 @@ Summerwave 把每个软件包装进安装根目录下、带版本号的独立目
         的还是被依赖带进来的，以及哪些软件包依赖它。不下载任何东西。
 * search::	在软件包索引（线上）里搜索。--all 不要求关键词，直接列全部。
 * info::	显示作者、简介、主页，以及已安装版本与索引里的可用版本。
-* selfupdate::	把 Summerwave 自身更新到自更新仓库里发布的版本。
+* selfupdate::	把 Summerwave 自身更新到自更新仓库里发布的版本。`--check` 只
+        回答「有没有新版本」，什么都不改 —— 与 `wave update`（刷索引）
+        和 `wave upgrade`（升级软件包）不是一回事。
 * link::	创建一个不带版本号的快捷方式，或把它改指到另一个已安装版本。
         之后的安装与卸载会自动维护它。
 * unlink::	删掉那个不带版本号的快捷方式。之后再卸载也不会重新创建。
@@ -580,7 +582,15 @@ Examples:
 File: wave-zh.info, Node: selfupdate, Next: link, Prev: info, Up: Top
 
 
-把 Summerwave 自身更新到自更新仓库里发布的版本。
+把 Summerwave 自身更新到自更新仓库里发布的版本。`--check` 只回答「有没有
+新版本」，什么都不改 —— 与 `wave update`（刷索引）和 `wave upgrade`（升
+级软件包）不是一回事。
+
+  --check
+      只报告有没有新版本，不下载、不改动任何东西
+
+  --json
+      配合 --check：机器可读（current / latest / update_available）
 
   --max-time <string>
       单次请求最大时长（40s、1min、1min20s、2h；不输入单位默认 s）
@@ -597,6 +607,8 @@ File: wave-zh.info, Node: selfupdate, Next: link, Prev: info, Up: Top
 Examples:
 
      wave selfupdate
+     wave selfupdate --check
+     wave selfupdate --check --json
      wave selfupdate --max-time=2min
      wave selfupdate --dry-run
 

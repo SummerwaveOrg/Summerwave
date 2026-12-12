@@ -275,6 +275,77 @@ fi
 rm -f "$LOG_FILE"
 
 # ==========================================
+# 2.6 --check：只回答有没有新版本，绝不更新
+# ==========================================
+#
+# 这条旗标以前**不在白名单里却被静默忽略**，于是 `wave selfupdate --check`
+# 会直接开始更新 —— 一个「先看看」的旗标反过来改系统，是最坏的一种意外。
+
+echo "========== --check reports and changes nothing =========="
+
+write_state_version "4.0.0"     # 版本数据是 4.0.1，确实有得升
+
+LOG_FILE="$(mktemp)"
+RC=0
+python3 "$WAVE_BIN" selfupdate --check < /dev/null > "$LOG_FILE" 2>&1 || RC=$?
+cat "$LOG_FILE"
+
+CHECK_OK=yes
+grep -q 'A newer Summerwave is available: 4.0.0' "$LOG_FILE" || CHECK_OK=no
+grep -q 'to install it' "$LOG_FILE" || CHECK_OK=no
+# 任何「真的在装」的迹象都不许出现
+grep -q 'Downloading the installer' "$LOG_FILE" && CHECK_OK=no
+grep -q 'Installer signature' "$LOG_FILE" && CHECK_OK=no
+if [[ "$RC" -eq 0 && "$CHECK_OK" == "yes" ]]; then
+    echo -e "${GREEN}🌊 OK: --check reports the newer version${RESET}"
+else
+    echo -e "${RED_BOLD}🌊 FAIL: --check did not report correctly (exit $RC)${RESET}"
+    FAILED=$((FAILED + 1))
+fi
+if [[ "$(state_version)" == "4.0.0" ]]; then
+    echo -e "${GREEN}🌊 OK: state untouched by --check${RESET}"
+else
+    echo -e "${RED_BOLD}🌊 FAIL: --check changed the state file${RESET}"
+    FAILED=$((FAILED + 1))
+fi
+rm -f "$LOG_FILE"
+
+# --json 必须是一份能解析的 JSON，且结论与上面一致；进度行不许混进去
+LOG_FILE="$(mktemp)"
+python3 "$WAVE_BIN" selfupdate --check --json < /dev/null > "$LOG_FILE" 2>&1 || true
+JSON_OK=yes
+python3 - "$LOG_FILE" <<'JSON_CHECK' || JSON_OK=no
+import json, sys
+data = json.load(open(sys.argv[1]))
+assert data["update_available"] is True, data
+assert data["current"].startswith("4.0.0"), data
+assert data["latest"] == "4.0.1", data
+JSON_CHECK
+if [[ "$JSON_OK" == "yes" ]]; then
+    echo -e "${GREEN}🌊 OK: --check --json is pure JSON with the same verdict${RESET}"
+else
+    echo -e "${RED_BOLD}🌊 FAIL: --check --json was not parseable or said the wrong thing${RESET}"
+    cat "$LOG_FILE"
+    FAILED=$((FAILED + 1))
+fi
+rm -f "$LOG_FILE"
+
+# 已是最新时结论反过来。用与发布数据**完全相同**的版本+构建时刻：
+# 「更新的版本」只由 versioncompare.client_key 判定，这里别自己编一个版本号
+# （下面 section 2 用 9999.0 的那个断言就是这么坏掉的，与本旗标无关）。
+write_state_version "4.0.1@2026-01-01T0000Z"
+LOG_FILE="$(mktemp)"
+python3 "$WAVE_BIN" selfupdate --check < /dev/null > "$LOG_FILE" 2>&1 || true
+if grep -q 'is up to date' "$LOG_FILE" && ! grep -q 'A newer Summerwave' "$LOG_FILE"; then
+    echo -e "${GREEN}🌊 OK: --check says up to date when it is${RESET}"
+else
+    echo -e "${RED_BOLD}🌊 FAIL: --check got the up-to-date case wrong${RESET}"
+    cat "$LOG_FILE"
+    FAILED=$((FAILED + 1))
+fi
+rm -f "$LOG_FILE"
+
+# ==========================================
 # 3.5 指针声明 selfupdate = "blocked" 时不许自更新
 # ==========================================
 #

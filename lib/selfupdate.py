@@ -530,10 +530,58 @@ def print_agreement_notice():
 version_key = versioncompare.client_key
 
 DRY_RUN_FLAG = "--dry-run"
+CHECK_FLAG = "--check"
 
 
 def wants_dry_run(input_string):
     return DRY_RUN_FLAG in (input_string or "").split()
+
+
+def wants_check(input_string):
+    return CHECK_FLAG in (input_string or "").split()
+
+
+def report_check(input_string, current, current_build, latest, latest_build,
+                 channel, update_available, blocked_reason=""):
+    """`--check`：只回答「有没有新版本」，什么都不做、什么都不写。
+
+    与 `--dry-run` 的分工：dry-run 打印「会怎么更新」（协议、超时、脚本），
+    check 只回答一个问题。脚本用它时配 `--json`，退出码保持 0 —— 「有新版本」
+    不是错误，用 update_available 分支比用退出码稳。
+
+    为什么值得单独存在：`--check` 以前不在白名单里却被静默忽略，于是
+    `wave selfupdate --check` 会**真的开始更新**。一个用来「先看看」的旗标不能
+    反过来改系统。
+    """
+    as_json = "--json" in (input_string or "").split()
+    payload = {
+        "current": current or "",
+        "latest": latest or "",
+        "latest_build": latest_build or "",
+        "current_build": current_build or "",
+        "channel": channel,
+        "update_available": update_available,
+        "blocked": bool(blocked_reason),
+    }
+    if blocked_reason:
+        payload["blocked_reason"] = blocked_reason
+
+    if as_json:
+        print(json.dumps(payload, indent=2, ensure_ascii=False))
+        return
+
+    if not update_available:
+        print(f"{GREEN}🌊 Summerwave {current or '(unknown)'} is up to date "
+              f"(latest: {latest}).{RESET}")
+        return
+    if blocked_reason:
+        print(f"{YELLOW}🌊 {latest} exists but this build cannot self-update into it: "
+              f"{blocked_reason}{RESET}")
+        print("🌊 Run the installer for that version instead.")
+        return
+    print(f"{YELLOW}🌊 A newer Summerwave is available: {current or '(unknown)'} → {latest}"
+          + (f" (build {latest_build})" if latest_build else "") + f"{RESET}")
+    print(f"🌊 Run `wave selfupdate` to install it.")
 
 
 def report_dry_run(current, latest, data, options, overall_timeout,
@@ -587,8 +635,8 @@ def handle_selfupdate(input_string=""):
         sys.exit(1)
 
     # 自更新会替换安装树里的程序文件：与装包/卸载互斥，否则两边同时写 pkg/ 与 lib/。
-    # --dry-run 只看不动，不占锁。
-    if wants_dry_run(input_string):
+    # --dry-run / --check 只看不动，不占锁。
+    if wants_dry_run(input_string) or wants_check(input_string):
         return _handle_selfupdate_locked(input_string)
     from lock import tree_lock
     with tree_lock("selfupdate"):
@@ -610,6 +658,9 @@ def _handle_selfupdate_locked(input_string=""):
     timeout_raws = options.timeout_raws
     budget = options.timeouts
     dry_run = wants_dry_run(input_string)
+    check = wants_check(input_string)
+    # --json 时只输出那一个 JSON 对象：进度行会把它冲成不能解析的文本
+    quiet = check and "--json" in input_string.split()
 
     # 自更新的下载走 urllib（不能假设 requests/venv 还在）；HTTP 版本、协议白名单
     # 与 TLS 版本这些 curl 选项暂时没有接进来。明确拒绝，而不是收下再静默忽略。
@@ -619,7 +670,8 @@ def _handle_selfupdate_locked(input_string=""):
         print(f"{RED_BOLD}🌊 They apply to package downloads (install / upgrade / reinstall).{RESET}")
         sys.exit(1)
 
-    print("🌊 Fetching the latest version...")
+    if not quiet:
+        print("🌊 Fetching the latest version...")
 
     # 候选版本直接来自发布 tag（0.1.0 起没有 Selfupdate 仓库），见 docs/CONVENTIONS.md 第二节。
     # 预览渠道先看预发布；没有更新的预发布就回去看正式版 —— 预发布收尾之后，
@@ -657,12 +709,22 @@ def _handle_selfupdate_locked(input_string=""):
         print(f"{RED_BOLD}🌊 Error: The version data has no 'version' field.{RESET}")
         sys.exit(1)
 
-    if channel == versioncompare.CHANNEL_PREVIEW:
-        print("🌊 Channel: preview — updates follow the newest prerelease tag")
-    else:
-        print("🌊 Channel: stable")
-    print(f"🌊 Latest version found: {latest}"
-          + (f" (build {latest_build})" if latest_build else ""))
+    if not quiet:
+        if channel == versioncompare.CHANNEL_PREVIEW:
+            print("🌊 Channel: preview — updates follow the newest prerelease tag")
+        else:
+            print("🌊 Channel: stable")
+        print(f"🌊 Latest version found: {latest}"
+              + (f" (build {latest_build})" if latest_build else ""))
+
+    if check:
+        blocked, blocked_reason = selfupdate_blocked(data)
+        report_check(input_string, current, current_build, latest, latest_build,
+                     versioncompare.CHANNEL_STABLE if crossed_stream else channel,
+                     # 判「有没有更新」只用这一处（版本 + build），别在报告里再算一遍
+                     update_available=probe_is_newer(data, current, current_build),
+                     blocked_reason=blocked_reason if blocked else "")
+        sys.exit(0)
 
     if not probe_is_newer(data, current, current_build):
         where = f"build {current_build}" if current_build else "no build number"
