@@ -327,6 +327,58 @@ def handle_index(input_string):
     return 0
 
 
+# -------------------- 命令：wave update --------------------
+
+def handle_update(input_string):
+    """`wave update`：把本地索引刷新一次（不是更新 wave 自己，那是 selfupdate）。
+
+    为什么要一条独立命令：`wave index refresh` 说得准确，但没人猜得到；
+    而 `wave update` 是大家在包管理器里习惯的那个词。两者的区别必须在名字上
+    就分得清 —— 刷新索引不动安装树，`wave selfupdate` 才会换掉 wave 本身。
+
+    也**不**顺手升级已装的包：那是 `wave upgrade`。自动做会让人以为「更新一下
+    索引」结果改了系统里的东西。
+    """
+    operands, as_json, _force = split_arguments(input_string, "update")
+    for word in operands:
+        steplog.fail(f"wave update takes no argument, got {word!r}",
+                     hint=["wave update", "wave update --json",
+                           "wave upgrade upgrades installed packages",
+                           "wave selfupdate updates wave itself"])
+    _timeout_for(input_string)
+
+    result = refresh(force=True)
+    status = result["status"]
+    payload = {"status": status, "detail": result["detail"]}
+    payload.update(index_status())
+
+    if as_json:
+        print(json.dumps(payload, indent=2, ensure_ascii=False))
+        return 0 if status != FAILED else 1
+
+    if status == FAILED:
+        # 刷新失败不该抹掉旧快照 —— 说明清楚仍然可以用，只是内容旧了
+        print(f"{RED_BOLD}🌊 Error: cannot refresh the index: {result['detail']}{RESET}")
+        for line in result.get("hints") or []:
+            print(f"🌊 Next      {line}")
+        if payload.get("packages"):
+            print(f"{YELLOW}🌊 The cached copy from {payload.get('generated_at') or 'an earlier run'} "
+                  f"is still usable, just older.{RESET}")
+        return 1
+
+    if status == UPDATED:
+        print(f"{GREEN}🌊 Index updated: {payload.get('packages', 0)} package(s), "
+              f"generated {payload.get('generated_at') or 'unknown'}.{RESET}")
+    elif status == UNCHANGED:
+        print(f"{GREEN}🌊 Index is already up to date "
+              f"({payload.get('packages', 0)} package(s)).{RESET}")
+    else:
+        print(f"🌊 Index {status} ({result['detail']}).")
+    print("🌊 Nothing was installed or upgraded; `wave upgrade` does that, "
+          "`wave selfupdate` updates wave itself.")
+    return 0
+
+
 if __name__ == "__main__":
     if len(sys.argv) < 2:
         sys.exit("🌊 This module is used by wave; run `wave catalog` instead.")

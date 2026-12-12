@@ -312,6 +312,41 @@ ok "catalog 不吃位置参数"  "$out" "takes no argument"
 out=$(wave index bogus 2>&1)
 ok "index 拒绝未知动作"    "$out" "unknown action"
 
+echo "========== 11. wave update =========="
+
+# 用户习惯 apt / brew 的 update 一词；它必须只刷索引，不装不升级任何东西。
+# 这一节同时钉住「离线怎么说话」：刷新失败时旧快照还在，要说清楚。
+start_server
+out=$(wave update)
+ok "update 报出刷新结果"        "$out" "Index updated"
+ok "update 说清没动已装的包"    "$out" "Nothing was installed or upgraded"
+ok "update 指向真正的升级命令"  "$out" "wave upgrade"
+ok "update 指向自更新命令"      "$out" "wave selfupdate"
+[[ -f "$CACHE/catalog.json" ]] && pass "update 之后快照在本地" \
+    || fail "update 没有落下快照"
+
+out=$(wave update --json)
+json_ok "update --json 给出状态与包数" "$doc" 'pass'
+ok "json 里有 package 计数"     "$(wave update --json)" '"packages"'
+
+stop_server
+# 用一个必然没人监听的端口问一次，而不是依赖刚 kill 掉的那个进程已经退出 ——
+# 端口释放有延迟时这条断言会假红。
+out=$(env -u SUMMERWAVE_BOTTLE_DOMAIN -u SUMMERWAVE_DEPS_DOMAIN HOME="$HOME_DIR" \
+    MACWAVE_TEST="$TEST_ROOT" MACWAVE_ALLOW_UNSIGNED=1 \
+    SUMMERWAVE_API_DOMAIN="http://127.0.0.1:1" \
+    "$PYTHON" "$BASE/lib/wave.py" update 2>&1)
+ok "连不上时明说刷新失败"       "$out" "cannot refresh the index"
+ok "并说明旧快照仍可用"         "$out" "still usable"
+
+out=$(wave update nonsense 2>&1)
+ok "update 不吃位置参数"        "$out" "takes no argument"
+
+out=$(wave --help)
+ok "帮助里列出 update"          "$out" "update"
+out=$(wave update --help)
+ok "update --help 有用法"       "$out" "wave update"
+
 stop_server
 
 echo

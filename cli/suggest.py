@@ -18,10 +18,12 @@ import difflib
 # 常见误输入 → 正确的命令。
 #
 # 只收真的会有人这么打的几条，不做通用拼写纠正：/usr/bin 里那些包管理器的叫法
-# （apt update、yum update、dnf update）会让人顺手打 `wave update`，而这里只有 upgrade。
-# 猜错比不猜更让人困惑，所以宁可少提示。
+# 会让人顺手打别的词。猜错比不猜更让人困惑，所以宁可少提示。
+#
+# `update` 曾经在表里（指向 upgrade），但 0.3.9 起它自己就是一条命令 —— 刷新
+# 索引。它必须从这里挪走，否则真命令会被这条「纠错」抢在前面，用户永远打不开它。
+# `updates` 留着：它不是命令，指向 upgrade 仍然是那句话的意思。
 MISTYPED = {
-    "update":  "upgrade",
     "updates": "upgrade",
     "remove":  "uninstall",
     "delete":  "uninstall",
@@ -50,7 +52,7 @@ FIRST_CHAR_RATIO = 0.83
 def spell_command(word, commands):
     """按拼写从命令表里猜一个；猜不到返回 None。
 
-    与 MISTYPED 分工不同：那张表收的是**语义上**的误用（`update` 是 apt 的叫法），
+    与 MISTYPED 分工不同：那张表收的是**语义上**的误用（`remove` 是 apt 的叫法），
     这里管的是**手滑**（`instal` 少一个 l）。
     """
     matches = difflib.get_close_matches(word, sorted(commands), n=1, cutoff=SPELL_CUTOFF)
@@ -70,7 +72,7 @@ def command(words, commands):
 
     返回 (改好的命令行, 打错的词, 正确命令)；不认识就返回 None。
 
-    先查 MISTYPED（语义误用），再按拼写猜。顺序不能反：`update` 与 `selfupdate`
+    先查 MISTYPED（语义误用），再按拼写猜。顺序不能反：`updates` 与 `selfupdate`
     的相似度是 0.75，先跑拼写会把它猜成 selfupdate，而用户想的是 upgrade。
     """
     if not words:

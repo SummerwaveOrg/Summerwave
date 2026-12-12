@@ -77,6 +77,13 @@ store; nothing is compiled on the user's machine.
         info` fast. status prints where it is, how old it is and how
         many packages it holds; refresh downloads it again; clear
         deletes it so the next command fetches a fresh one.
+* update::	Fetch the package index again so `wave search`, `wave info`
+        and `wave latest` see the newest versions. Nothing is
+        installed or upgraded — that is `wave upgrade` — and wave
+        itself is not touched, that is `wave selfupdate`. The
+        package managers people come from call this `update`, so it
+        exists as its own word rather than only as `wave index
+        refresh`.
 * latest::	Compare what you have with the newest version in the index;
         nothing is downloaded.
 * outdated::	Same lookup as `wave latest --all`, but only the packages
@@ -829,7 +836,7 @@ Examples:
      wave catalog --refresh
 
 
-File: wave.info, Node: index, Next: latest, Prev: catalog, Up: Top
+File: wave.info, Node: index, Next: update, Prev: catalog, Up: Top
 
 
 The local snapshot is what makes `wave catalog` and `wave info` fast.
@@ -860,7 +867,39 @@ Examples:
      wave index clear
 
 
-File: wave.info, Node: latest, Next: outdated, Prev: index, Up: Top
+File: wave.info, Node: update, Next: latest, Prev: index, Up: Top
+
+
+Fetch the package index again so `wave search`, `wave info` and `wave
+latest` see the newest versions. Nothing is installed or upgraded — that
+is `wave upgrade` — and wave itself is not touched, that is `wave
+selfupdate`. The package managers people come from call this `update`,
+so it exists as its own word rather than only as `wave index refresh`.
+
+  --json
+      Machine-readable output
+
+  --max-time <string>
+      Maximum total time for one request (40s, 1min)
+
+  --connect-timeout <string>
+      Maximum time for the handshake
+
+  --content-time <string>
+      Maximum time to receive data
+
+  -v, --verbose
+      Print each request as it is made
+
+Examples:
+
+     wave update
+     wave update --json
+     wave upgrade
+     wave selfupdate
+
+
+File: wave.info, Node: latest, Next: outdated, Prev: update, Up: Top
 
 
 Compare what you have with the newest version in the index; nothing is

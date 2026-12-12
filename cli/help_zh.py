@@ -209,6 +209,19 @@ COMMANDS_ZH = {
             "-v, --verbose": "详细模式",
         },
     },
+    "update": {
+        "desc": "重新取一份包索引，让 `wave search` / `wave info` / `wave latest` 看到最新"
+                "版本。不装、不升级任何已装的包（那是 `wave upgrade`），也不动 wave 自己"
+                "（那是 `wave selfupdate`）。等价于 `wave index refresh` —— 单独给它一个"
+                "词，是因为 apt / brew 的用户习惯敲 `update`。",
+        "flags": {
+            "--json": "给机器读的输出",
+            "--max-time <string>": "单次请求最大时长（40s、1min、1min20s、2h；不输入单位默认 s）",
+            "--connect-timeout <string>": "握手最大时长",
+            "--content-time <string>": "接收数据的最大时长",
+            "-v, --verbose": "详细模式",
+        },
+    },
     "latest": {
         "desc": "将本机已装的版本与索引里的最新版本比较，不下载。",
         "flags": {
@@ -369,6 +382,7 @@ OVERVIEW_DESC = {
         "mirror": "显示各类数据实际从哪个地址取",
         "catalog": "列出索引里的所有包（一份本地快照，`--json` 给图形界面）",
         "index": "查看 / 刷新 / 清空本地的索引快照",
+        "update": "刷新索引（不装包、不更新 wave 自身）",
         "latest": "显示哪些软件包有新版本",
         "outdated": "列出能更新的已装包（`--json` 给图形界面）",
         "reinstall": "重装已装的那个版本（不升级）",

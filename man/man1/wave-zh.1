@@ -78,6 +78,12 @@ Summerwave 把每个软件包装进安装根目录下、带版本号的独立目
 快，靠的就是它。status 说它在哪、多大岁数、收了多少个包；refresh 重新下
 一次；clear 删掉，下一条命令会自己取新的。
 .TP
+.B update
+重新取一份包索引，让 `wave search` / `wave info` / `wave latest` 看到最
+新版本。不装、不升级任何已装的包（那是 `wave upgrade`），也不动 wave 自
+己（那是 `wave selfupdate`）。等价于 `wave index refresh` —— 单独给它一
+个词，是因为 apt / brew 的用户习惯敲 `update`。
+.TP
 .B latest
 将本机已装的版本与索引里的最新版本比较，不下载。
 .TP
@@ -220,6 +226,7 @@ wave relink
 wave mirror
 wave catalog
 wave index
+wave update
 wave latest jq
 wave outdated
 wave basedir

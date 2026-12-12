@@ -296,7 +296,7 @@ printf "MACWAVE_VERSION='4.99.0'\n" > "$(sandbox_base_dir "$RUN_DIR/root")/var/c
 # 必须在 RUN_DIR 里执行：configerror 的「git 检出」检测跑的是 `git rev-parse`，
 # 而它看的是**当前工作目录**，不是脚本所在目录。在仓库里跑就会被误判成 git clone。
 WAVE_OUT=$(cd "$RUN_DIR" && MACWAVE_TEST="$RUN_DIR/root" \
-    python3 "$(sandbox_base_dir "$RUN_DIR/root")/lib/wave.py" update jq --unkown-flag 2>&1 || true)
+    python3 "$(sandbox_base_dir "$RUN_DIR/root")/lib/wave.py" updat jq --unkown-flag 2>&1 || true)
 if [[ "$WAVE_OUT" == *"Unknown flag: --unkown-flag"* ]]; then
     pass "未知命令 + 坏旗标 → 两条都报"
 else

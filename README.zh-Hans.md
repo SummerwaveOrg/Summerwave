@@ -388,6 +388,7 @@ Commands:
   mirror      Show which address each kind of data is fetched from
   catalog     List every package in the index (one cached snapshot)
   index       Inspect or refresh that cached snapshot
+  update      Refresh the cached snapshot (nothing is installed; see selfupdate)
   latest      Show which packages have a newer version available
   outdated    List installed packages that have a newer version (JSON for GUIs)
   basedir     Print Summerwave's install root (fixed at /opt/macwave)
@@ -495,6 +496,8 @@ wave catalog                       索引里的每个包（名字、本机能装
 wave index                         本地快照在哪、多大岁数、收了多少个包
 wave index refresh                 重新下载一份
 wave index clear                   删掉它，下一条命令会自己取新的
+wave update                        刷新索引（等价于 `wave index refresh`，不动已装的包）
+    --json                         机器可读：status / packages / generated_at
 
 Updates:
 wave latest <name>                 Compare what you have with the newest in the index

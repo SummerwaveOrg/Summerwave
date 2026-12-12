@@ -129,4 +129,7 @@ wave index status --json   # {"path": "…", "exists": true, "age_seconds": 120,
                            #  "fresh": true, "packages": 183, "generated_at": "…"}
 wave index refresh         # 强制重新下载（失败时非 0，旧快照保留）
 wave index clear           # 删掉，下一条命令自己取新的
+wave update                # 同上「重新下载」，但用包管理器的惯用词
+                           # 只刷索引：不装、不升级任何包（wave upgrade），
+                           # 也不动 wave 自身（wave selfupdate）
 ```

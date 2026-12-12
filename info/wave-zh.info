@@ -51,6 +51,11 @@ Summerwave 把每个软件包装进安装根目录下、带版本号的独立目
         info` 之所以快，靠的就是它。status 说它在哪、多大岁数、收了
         多少个包；refresh 重新下一次；clear 删掉，下一条命令会自己取
         新的。
+* update::	重新取一份包索引，让 `wave search` / `wave info` / `wave
+        latest` 看到最新版本。不装、不升级任何已装的包（那是 `wave
+        upgrade`），也不动 wave 自己（那是 `wave selfupdate`）。等价
+        于 `wave index refresh` —— 单独给它一个词，是因为 apt / brew
+        的用户习惯敲 `update`。
 * latest::	将本机已装的版本与索引里的最新版本比较，不下载。
 * outdated::	与 `wave latest --all` 同一次查询，但只报真的能更新的那些。
         不下载任何东西。`--json` 每个包一个对象，字段 name /
@@ -733,7 +738,7 @@ Examples:
      wave catalog --refresh
 
 
-File: wave-zh.info, Node: index, Next: latest, Prev: catalog, Up: Top
+File: wave-zh.info, Node: index, Next: update, Prev: catalog, Up: Top
 
 
 查看、刷新或清空本地那几份索引快照。`wave catalog` 与 `wave info` 之所以
@@ -763,7 +768,38 @@ Examples:
      wave index clear
 
 
-File: wave-zh.info, Node: latest, Next: outdated, Prev: index, Up: Top
+File: wave-zh.info, Node: update, Next: latest, Prev: index, Up: Top
+
+
+重新取一份包索引，让 `wave search` / `wave info` / `wave latest` 看到最
+新版本。不装、不升级任何已装的包（那是 `wave upgrade`），也不动 wave 自
+己（那是 `wave selfupdate`）。等价于 `wave index refresh` —— 单独给它一
+个词，是因为 apt / brew 的用户习惯敲 `update`。
+
+  --json
+      给机器读的输出
+
+  --max-time <string>
+      单次请求最大时长（40s、1min、1min20s、2h；不输入单位默认 s）
+
+  --connect-timeout <string>
+      握手最大时长
+
+  --content-time <string>
+      接收数据的最大时长
+
+  -v, --verbose
+      详细模式
+
+Examples:
+
+     wave update
+     wave update --json
+     wave upgrade
+     wave selfupdate
+
+
+File: wave-zh.info, Node: latest, Next: outdated, Prev: update, Up: Top
 
 
 将本机已装的版本与索引里的最新版本比较，不下载。

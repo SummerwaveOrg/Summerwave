@@ -1,0 +1,37 @@
+.TH WAVE-UPDATE-ZH 1 "" "Summerwave" "Summerwave Manual"
+
+.SH 名称
+wave-update-zh \- 重新取一份包索引，让 `wave search` / `wave info` / `wave latest` 看到最新版本。不装、不升级任何已装的包（那是 `wave upgrade`），也不动 wave 自己（那是 `wave selfupdate`）。等价于 `wave index refresh` —— 单独给它一个词，是因为 apt / brew 的用户习惯敲 `update`。
+.SH 用法
+.B wave update [\-\-json]
+.SH 说明
+重新取一份包索引，让 `wave search` / `wave info` / `wave latest` 看到最
+新版本。不装、不升级任何已装的包（那是 `wave upgrade`），也不动 wave 自
+己（那是 `wave selfupdate`）。等价于 `wave index refresh` —— 单独给它一
+个词，是因为 apt / brew 的用户习惯敲 `update`。
+.SH 选项
+.TP
+.B \-\-json
+给机器读的输出
+.TP
+.B \-\-max\-time <string>
+单次请求最大时长（40s、1min、1min20s、2h；不输入单位默认 s）
+.TP
+.B \-\-connect\-timeout <string>
+握手最大时长
+.TP
+.B \-\-content\-time <string>
+接收数据的最大时长
+.TP
+.B \-v, \-\-verbose
+详细模式
+
+.SH 示例
+.nf
+wave update
+wave update --json
+wave upgrade
+wave selfupdate
+.fi
+.SH 另见
+wave-zh(1)

@@ -1,0 +1,38 @@
+.TH WAVE-UPDATE 1 "" "Summerwave" "Summerwave Manual"
+
+.SH NAME
+wave-update \- Fetch the package index again so `wave search`, `wave info` and `wave latest` see the newest versions. Nothing is installed or upgraded — that is `wave upgrade` — and wave itself is not touched, that is `wave selfupdate`. The package managers people come from call this `update`, so it exists as its own word rather than only as `wave index refresh`.
+.SH SYNOPSIS
+.B wave update [\-\-json]
+.SH DESCRIPTION
+Fetch the package index again so `wave search`, `wave info` and `wave
+latest` see the newest versions. Nothing is installed or upgraded — that
+is `wave upgrade` — and wave itself is not touched, that is `wave
+selfupdate`. The package managers people come from call this `update`,
+so it exists as its own word rather than only as `wave index refresh`.
+.SH OPTIONS
+.TP
+.B \-\-json
+Machine-readable output
+.TP
+.B \-\-max\-time <string>
+Maximum total time for one request (40s, 1min)
+.TP
+.B \-\-connect\-timeout <string>
+Maximum time for the handshake
+.TP
+.B \-\-content\-time <string>
+Maximum time to receive data
+.TP
+.B \-v, \-\-verbose
+Print each request as it is made
+
+.SH EXAMPLES
+.nf
+wave update
+wave update --json
+wave upgrade
+wave selfupdate
+.fi
+.SH SEE ALSO
+wave(1)

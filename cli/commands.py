@@ -523,6 +523,33 @@ COMMANDS = (
         ],
     ),
     Command(
+        name="update",
+        module="catalog",
+        handler="handle_update",
+        takes_input=True,
+        listed=True,
+        summary="Refresh the local copy of the index (not wave itself)",
+        usage="wave update [--json]",
+        desc="Fetch the package index again so `wave search`, `wave info` and `wave "
+             "latest` see the newest versions. Nothing is installed or upgraded — that is "
+             "`wave upgrade` — and wave itself is not touched, that is `wave selfupdate`. "
+             "The package managers people come from call this `update`, so it exists as "
+             "its own word rather than only as `wave index refresh`.",
+        flags=[
+            ("--json", "Machine-readable output"),
+            ("--max-time <string>", "Maximum total time for one request (40s, 1min)"),
+            ("--connect-timeout <string>", "Maximum time for the handshake"),
+            ("--content-time <string>", "Maximum time to receive data"),
+            ("-v, --verbose", "Print each request as it is made"),
+        ],
+        examples=[
+            "wave update",
+            "wave update --json",
+            "wave upgrade",
+            "wave selfupdate",
+        ],
+    ),
+    Command(
         name="latest",
         module="latest",
         handler="handle_latest",

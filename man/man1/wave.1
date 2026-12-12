@@ -101,6 +101,13 @@ status prints where it is, how old it is and how many packages it holds;
 refresh downloads it again; clear deletes it so the next command fetches
 a fresh one.
 .TP
+.B update
+Fetch the package index again so `wave search`, `wave info` and `wave
+latest` see the newest versions. Nothing is installed or upgraded — that
+is `wave upgrade` — and wave itself is not touched, that is `wave
+selfupdate`. The package managers people come from call this `update`,
+so it exists as its own word rather than only as `wave index refresh`.
+.TP
 .B latest
 Compare what you have with the newest version in the index; nothing is
 downloaded.
@@ -252,6 +259,7 @@ wave relink
 wave mirror
 wave catalog
 wave index
+wave update
 wave latest jq
 wave outdated
 wave basedir

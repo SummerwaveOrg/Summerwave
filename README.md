@@ -404,6 +404,7 @@ Commands:
   mirror      Show which address each kind of data is fetched from
   catalog     List every package in the index (one cached snapshot)
   index       Inspect or refresh that cached snapshot
+  update      Refresh the cached snapshot (nothing is installed; see selfupdate)
   latest      Show which packages have a newer version available
   outdated    List installed packages that have a newer version (JSON for GUIs)
   basedir     Print Summerwave's install root (fixed at /opt/macwave)
@@ -515,6 +516,8 @@ wave catalog                       Every package in the index (name, versions, o
 wave index                         Where the cached index is, how old it is, how many packages
 wave index refresh                 Fetch it again
 wave index clear                   Delete it; the next command fetches a fresh one
+wave update                        Refresh the index (same as `wave index refresh`)
+    --json                         Machine-readable output (status / packages / generated_at)
 
 Updates:
 wave latest <name>                 Compare what you have with the newest in the index

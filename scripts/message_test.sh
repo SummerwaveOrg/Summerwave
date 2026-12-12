@@ -132,17 +132,19 @@ if [[ -d "$USER_SITE" ]]; then
     export PYTHONPATH="$USER_SITE"
 fi
 
-echo "========== 1. 命令打错：update → upgrade =========="
+echo "========== 1. 命令打错：remove → uninstall =========="
+# 曾经用 update → upgrade 做这个例子。0.3.9 起 `wave update` 是真命令（刷新索引），
+# 这个例子会变成「真命令 + 不认的旗标」，测的就不是命令名建议了 —— 换 remove。
 
-out=$(wave update jq -Xv --max-time=120s 2>&1)
-ok     "给出完整的改法（参数与旗标原样保留）" "$(strip_ansi "$out")" "wave upgrade jq -Xv --max-time=120s"
+out=$(wave remove jq -Xv --max-time=120s 2>&1)
+ok     "给出完整的改法（参数与旗标原样保留）" "$(strip_ansi "$out")" "wave uninstall jq -Xv --max-time=120s"
 ok     "说明哪个词打错了"                   "$out" "is not a command"
 # 猜到该敲什么时不再展开整篇帮助：那五六十行会淹掉唯一有用的那一句。
 # 但也得留一个自查入口，否则用户想知道还有哪些命令就没地方去了。
 not_ok "猜对时不再打印整篇帮助"               "$out" "Commands:"
 ok     "改而指向 wave -h"                    "$(strip_ansi "$out")" "wave -h"
 
-wave update jq >/dev/null 2>&1
+wave remove jq >/dev/null 2>&1
 if [[ $? -eq 1 ]]; then pass "退出码是 1"; else fail "退出码应当为 1"; fi
 
 out=$(wave remove jq --all 2>&1)
@@ -154,7 +156,7 @@ ok "ls → list" "$(strip_ansi "$out")" "wave list"
 echo
 echo "========== 1.5 手滑少字母：按拼写猜，猜不到就别打整篇帮助 =========="
 
-# 以前只查一张语义误用表（update→upgrade 之类），手滑完全不管：`wave instal jq`
+# 以前只查一张语义误用表（updates→upgrade 之类），手滑完全不管：`wave instal jq`
 # 会打一整篇帮助，把唯一有用的那句淹掉，而且连「Did you mean」都没有。
 out=$(wave instal jq 2>&1)
 plain=$(strip_ansi "$out")
@@ -173,12 +175,13 @@ ok "upgrad → upgrade" "$(strip_ansi "$out")" "wave upgrade jq"
 out=$(wave lst 2>&1)
 ok "lst → list" "$(strip_ansi "$out")" "wave list"
 
-# 语义误用要优先于拼写：`update` 与 `selfupdate` 的相似度是 0.75，
+# 语义误用要优先于拼写：`updates` 与 `selfupdate` 的相似度是 0.75，
 # 先跑拼写会把它猜成 selfupdate，而用户想的是 upgrade。
-out=$(wave update jq 2>&1)
+# （`update` 本身已经不在这张表里了 —— 它现在是一条真命令。）
+out=$(wave updates jq 2>&1)
 plain=$(strip_ansi "$out")
-ok     "update 仍指向 upgrade（不被拼写抢走）" "$plain" "wave upgrade jq"
-not_ok "update 不指向 selfupdate"              "$plain" "wave selfupdate jq"
+ok     "updates 仍指向 upgrade（不被拼写抢走）" "$plain" "wave upgrade jq"
+not_ok "updates 不指向 selfupdate"              "$plain" "wave selfupdate jq"
 
 # 半截词不该被当成笔误：`inst` 与 `list` 的相似度有 0.75，
 # 会把它猜成 list —— 而它显然是 install 的缩写。首字母约束挡掉这一类。
