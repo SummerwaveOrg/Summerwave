@@ -36,6 +36,31 @@ mirror.repohub.top/Summerwave       宝塔 + nginx，纯静态文件树
 | 内置运行时（自带 curl） | `SUMMERWAVE_RUNTIME_DOMAIN` | `curl-<版本>/<文件名>` |
 | pip | `MACWAVE_PIP_INDEX` | 一个 PEP 503 索引 |
 
+### 只装一两个包：在本机摊一份小镜像
+
+镜像站不可达（校园网出口被丢包、服务器维护）时，不必等它恢复 —— `wave` 只认
+「地址 + 索引 + 产物」，这三样恰好就是一份静态目录树。`scripts/mirror-local.sh`
+把想要的包从 GitHub 取下来摆好，然后本机起一个静态服务器：
+
+```bash
+scripts/mirror-local.sh hamc            # 取记录 + 产物，校验 sha256，起在 127.0.0.1:8712
+# 另一个终端：
+wave mirror set --all http://127.0.0.1:8712
+wave install hamc                        # 之后想装什么，先把它加进这份小镜像
+```
+
+三个容易踩的坑，脚本已经处理：
+
+- **目录结构必须是 `<root>/sealane/HEAD/<包>/…` 与 `<root>/bottle/<包>/…`** —— 这是
+  `wave mirror set --all <base>` 拼出来的路径，多一层或少一层都会 404。
+- **必须有 `<api>/versions` 与 `<api>/<包>/versions`** —— 安装不带版本号时要先查版本
+  列表，缺这一份会停在「cannot reach the package list」。
+- 回环 `http://` 是白名单里的例外（`net/domains.py` 的 `LOOPBACK_HOSTS`），不需要
+  https；`set --all` 写进用户级设置文件，所以 GUI 也生效。
+
+撤销用 `wave mirror unset <name>`（逐个键），或 `wave mirror` 看当前来源再改回去。
+
+
 ### 每一个 URL 是怎么拼出来的
 
 镜像站只要按这张表把文件摆好，客户端不需要任何额外配置。**域名之后的部分都是固定的**，
