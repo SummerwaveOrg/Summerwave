@@ -463,6 +463,15 @@ landed.mkdir()
 pb.extract(raw, landed, pb.payload_landing_name(raw.name, "jq-macos-arm64", "jq"))
 want("extract 落盘用的是 bin_name", sorted(p.name for p in landed.iterdir()), ["jq"])
 
+# flatten_wrapper：默认不动叫 python/ 的顶目录（conda 的包有可能真在根上放一个），
+# --flatten 才提上来。python-build-standalone 的 install_only 就是 python/ 套一层。
+pyflat = work / "pyflat"
+(pyflat / "python" / "bin").mkdir(parents=True)
+(pyflat / "python" / "bin" / "python3").write_text("#!/bin/sh\n", encoding="utf-8")
+want("默认不摊平 python/", pb.flatten_wrapper(pyflat), None)
+want("--flatten 时提上来", pb.flatten_wrapper(pyflat, force=True), "python")
+want("摊平后 bin 在根上", (pyflat / "bin" / "python3").is_file(), True)
+
 sys.exit(0 if ok else 1)
 PYEOF
 if [[ $? -eq 0 ]]; then

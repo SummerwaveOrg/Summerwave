@@ -720,13 +720,21 @@ CONTENT_DIRS = {"bin", "lib", "include", "share", "etc", "libexec", "man", "sbin
                 "Frameworks", "ssl", "info", "python", "Note"}
 
 
-def flatten_wrapper(target):
-    """把 `<target>/<唯一顶目录>/…` 提上一层；不适用时什么都不做。"""
+def flatten_wrapper(target, force=False):
+    """把 `<target>/<唯一顶目录>/…` 提上一层；不适用时什么都不做。
+
+    force=True 时连 CONTENT_DIRS 那道判断也跳过 —— 用给 `--flatten`：有些上游
+    （python-build-standalone 的 `install_only`）的顶目录就叫 `python/`，按名字看
+    像内容目录，实际是包装目录。默认仍然不动它们：conda 的包有可能真的在根上
+    放一个 `python/`，悄悄摊平就是丢结构。
+    """
     entries = list(target.iterdir())
     if len(entries) != 1:
         return None
     only = entries[0]
-    if not only.is_dir() or only.is_symlink() or only.name in CONTENT_DIRS:
+    if not only.is_dir() or only.is_symlink():
+        return None
+    if not force and only.name in CONTENT_DIRS:
         return None
     for entry in sorted(only.iterdir()):
         shutil.move(str(entry), str(target / entry.name))
@@ -970,7 +978,7 @@ def prune_build_path_trees(target):
 def prepare(infosource, kind, name, version, arch, out_dir, keep, prune=(), ca_bundle=False,
             wrap_scripts_for=(), bundle_deps=(), move_to_bin_names=(), skip_deps=(),
             source="auto", cache=None, smoke=True, audit=True, os_name=None, graft=None,
-            strict_system_libs=True):
+            strict_system_libs=True, flatten=False):
     work = Path(tempfile.mkdtemp(prefix=f"prepare-{name}-"))
     try:
         stage = work / "stage"
@@ -994,7 +1002,7 @@ def prepare(infosource, kind, name, version, arch, out_dir, keep, prune=(), ca_b
             extract(payload, target,
                     payload_landing_name(payload.name, upstream_name,
                                          bin_name_of(infosource, current_name)))
-            stretched = flatten_wrapper(target)
+            stretched = flatten_wrapper(target, force=flatten)
             if stretched:
                 print(f"🌊 unpacked the wrapper directory {stretched}/ into the "
                       f"version root")
@@ -1347,6 +1355,11 @@ def main():
                              "the interpreter at this tree's own lib/ plus the interpreter "
                              "from the dependency tree (this is how exiftool gets its "
                              "Image::ExifTool and its perl)")
+    parser.add_argument("--flatten", action="store_true",
+                        help="unpack the archive's single top directory into the version "
+                             "root even when it is named like a content directory "
+                             "(python-build-standalone's install_only ships python/). "
+                             "Without this flag such a directory is left alone")
     parser.add_argument("--prune", default="",
                         help="comma separated globs deleted from the package tree before "
                              "relocation (e.g. 'lib-dynload/_tkinter*,lib-dynload/_zstd*'); "
@@ -1383,7 +1396,8 @@ def main():
             move_to_bin_names=move_names, skip_deps=skip_deps,
             source=args.source, graft=graft,
             cache=cache, smoke=not args.no_smoke, audit=not args.no_audit, os_name=args.os,
-            strict_system_libs=not args.allow_apple_third_party)
+            strict_system_libs=not args.allow_apple_third_party,
+            flatten=args.flatten)
     return 0
 
 
