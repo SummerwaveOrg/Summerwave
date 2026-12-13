@@ -409,6 +409,69 @@ else
 fi
 
 echo ""
+echo "========== 单文件产物的落盘名（jq 那句警告的根因） =========="
+# 客户端按 `<根>/Shore/<名>/<版本>/<bin_name>` 认程序。按上游名（jq-macos-arm64）
+# 落地就会每次安装都警告 "No file named 'jq' found" —— 产物看着像坏的，其实是我们
+# 自己打包时用错了名字。
+"$PYTHON" - "$SCRIPT_DIR" "$WORK" <<'PYEOF'
+import importlib.util, pathlib, sys
+script_dir, work = sys.argv[1], pathlib.Path(sys.argv[2])
+spec = importlib.util.spec_from_file_location("pb", f"{script_dir}/prepare_bottle.py")
+pb = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(pb)
+
+ok = True
+
+def want(label, got, expect):
+    global ok
+    if got == expect:
+        print(f"  ok   {label}: {got}")
+    else:
+        ok = False
+        print(f"  FAIL {label}: 期望 {expect}，实际 {got}")
+
+# 裸二进制（jq 的真实形状）：缓存名是 <名>@<版本>.<arch>-<上游名>
+want("裸二进制落成 bin_name",
+     pb.payload_landing_name("jq@1.8.2.arm64-jq-macos-arm64", "jq-macos-arm64", "jq"), "jq")
+# 单文件压缩：同上（解出来的名字从 bin_name 来）
+want("单文件 .gz 落成 bin_name",
+     pb.payload_landing_name("ffmpeg@7.1.amd64-ffmpeg-darwin-x86_64.gz",
+                             "ffmpeg-darwin-x86_64.gz", "ffmpeg"), "ffmpeg")
+# 压缩包：成员名由归档决定，上游名无害（而且 extract 会忽略它）
+for suffix in (".tar.bz2", ".tar.gz", ".tgz", ".tar.zst", ".tzst", ".zip", ".conda", ".tar"):
+    want(f"压缩包 {suffix} 保留上游名",
+         pb.payload_landing_name(f"x@1.0.arm64-up{suffix}", f"up{suffix}", "x"),
+         f"up{suffix}")
+# bin_name 读不到就退回包名（不能让名字变空）
+want("bin_name 缺失时退回包名",
+     pb.payload_landing_name("x@1.0.arm64-up", "up", ""), "up")
+
+# bin_name_of：从 _<名>@common 读，读不到退回目录名
+index = work / "index"
+(index / "jq").mkdir(parents=True, exist_ok=True)
+(index / "jq" / "_jq@common").write_text('kind: "pkg"\nbin_name: "jq"\n', encoding="utf-8")
+(index / "bare").mkdir(parents=True, exist_ok=True)          # 没有 common
+want("从 common 读 bin_name", pb.bin_name_of(index, "jq"), "jq")
+want("没有 common 时退回目录名", pb.bin_name_of(index, "bare"), "bare")
+
+# 真的解一次：裸二进制按算出来的名字落盘。这条是给上面那两行兜底的 ——
+# 单纯测「名字算得对」不保证 extract() 真用了它。
+raw = work / "jq@1.8.2.arm64-jq-macos-arm64"
+raw.write_bytes(b"\xcf\xfa\xed\xfe\x07\x00\x00\x01")
+landed = work / "landed"
+landed.mkdir()
+pb.extract(raw, landed, pb.payload_landing_name(raw.name, "jq-macos-arm64", "jq"))
+want("extract 落盘用的是 bin_name", sorted(p.name for p in landed.iterdir()), ["jq"])
+
+sys.exit(0 if ok else 1)
+PYEOF
+if [[ $? -eq 0 ]]; then
+    pass "单文件产物按 bin_name 落盘，压缩包不受影响"
+else
+    fail "单文件产物的落盘名不对 —— 客户端的 'No file named' 警告会回来"
+fi
+
+echo ""
 echo "=========================================="
 echo "🌊 Passed: $PASSED"
 echo -e "🌊 Failed: ${RED_BOLD}$FAILED${RESET}"

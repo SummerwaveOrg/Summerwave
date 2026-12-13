@@ -343,10 +343,48 @@ def restore_zip_modes(path, dest):
                 continue
 
 
+# 会产生「一棵树」的产物后缀。其余的（裸二进制、单文件压缩）都是一个文件，
+# 落盘名要按 bin_name 来 —— 见 payload_landing_name()。
+ARCHIVE_SUFFIXES = (".tar.zst", ".tzst", ".tar", ".tar.xz", ".tar.bz2", ".tar.gz",
+                    ".tgz", ".tbz2", ".txz", ".zip", ".conda")
+
+
+def payload_landing_name(payload_name, upstream_name, bin_name):
+    """单文件产物落盘时该叫什么。
+
+    **压缩包用上游名，单文件用 bin_name。** 上游名（记录里的 `file:`）对压缩包是
+    "有什么意义都没有"（成员名由归档决定），对单文件却是错的：客户端按
+    `<根>/Shore/<名>/<版本>/<bin_name>` 认程序（depsmanager.sh 挑程序的第一条规则），
+    按上游名落地（jq 是 `jq-macos-arm64`）就会在**每次**安装时打一句
+
+        Warning: No file named 'jq' found, using jq-macos-arm64.
+
+    明明是我们自己的产物，看着却像包装缺陷 —— 2026-12-13 用户在 macOS 与 Linux
+    两台机器上各看到一次。
+    """
+    if payload_name.endswith(ARCHIVE_SUFFIXES):
+        return upstream_name
+    return bin_name or upstream_name
+
+
+def bin_name_of(infosource, name):
+    """索引里这条包对外暴露的命令名。
+
+    `bin_name` 只在 `_<名>@common` 里，版本记录里没有。读不到就退回包名 ——
+    索引里 227/227 都是同名，但客户端认的是 bin_name，所以以它为准。
+    """
+    common = infosource / name / f"_{name}@common"
+    try:
+        fields = parse_fields(common.read_text(encoding="utf-8"))
+    except OSError:
+        return name
+    return fields.get("bin_name") or name
+
+
 def extract(path, dest, name_hint=None):
-    # name_hint 是记录里的 `file:`（上游发布名）。单文件产物必须按它落地：
-    # 下载缓存的临时名是 `<名>@<版本>.<arch>-<上游名>`，直接落盘会让用户看到
-    # `Shore/jq/1.8.2/jq@1.8.2.arm64-jq-linux-arm64` 这种东西。
+    # name_hint 是产物落盘时用的名字（见 payload_landing_name）。单文件产物必须给
+    # 它一个名字：下载缓存的临时名是 `<名>@<版本>.<arch>-<上游名>`，直接落盘会让
+    # 用户看到 `Shore/jq/1.8.2/jq@1.8.2.arm64-jq-linux-arm64` 这种东西。
     name = path.name
     # `.tgz` / `.tbz2` / `.txz` 是同一种东西的短写法，而 `tarfile` 按内容认格式、不看后缀，
     # 所以这里必须把后缀也列全：漏掉 `.tgz` 的后果是**整个压缩包被原样拷进 stage**，
@@ -953,7 +991,9 @@ def prepare(infosource, kind, name, version, arch, out_dir, keep, prune=(), ca_b
             payload, upstream_name = fetch(current_kind, current_name, current_version, arch,
                                            fields, work, source=source, cache=cache,
                                            os_name=os_name)
-            extract(payload, target, upstream_name)
+            extract(payload, target,
+                    payload_landing_name(payload.name, upstream_name,
+                                         bin_name_of(infosource, current_name)))
             stretched = flatten_wrapper(target)
             if stretched:
                 print(f"🌊 unpacked the wrapper directory {stretched}/ into the "
