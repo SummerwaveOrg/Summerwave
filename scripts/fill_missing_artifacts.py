@@ -105,7 +105,7 @@ def find_missing(infosource, assets, kinds):
     return sorted(set(missing))
 
 
-def build_one(item, out_dir, cache, tsv, log):
+def build_one(item, out_dir, cache, tsv, log, allow_apple_third_party=False):
     kind, os_name, arch, name, version, filename = item
     target = out_dir / filename
     if target.is_file():
@@ -122,10 +122,10 @@ def build_one(item, out_dir, cache, tsv, log):
            "--arch", arch, "--source", "auto", "--out", str(out_dir)]
     if cache:
         cmd += ["--cache", str(cache)]
-    if tsv:
-        cmd += ["--tsv", str(tsv)]
     if os_name != "macos":
         cmd += ["--os", os_name]
+    if allow_apple_third_party:
+        cmd += ["--allow-apple-third-party"]
     done = subprocess.run(cmd, capture_output=True, text=True)
     if done.returncode != 0:
         with lock:
@@ -133,6 +133,14 @@ def build_one(item, out_dir, cache, tsv, log):
                 handle.write(f"### {name}@{version} {os_name}-{arch}\n")
                 handle.write(done.stdout[-1500:] + "\n" + done.stderr[-1500:] + "\n")
         return False
+    # prepare_bottle 只在 --all 批处理里写 tsv，单条构建这条路不写 —— 这里自己补一行。
+    # 少了它，「产物已上传」与「索引还是旧 file/sha256」就会错位：客户端下到的字节与
+    # 索引里的校验值对不上，而索引本身看起来完全正常。
+    if tsv and target.is_file():
+        sha = hashlib.sha256(target.read_bytes()).hexdigest()
+        with lock:
+            with tsv.open("a", encoding="utf-8") as handle:
+                handle.write("\t".join((kind, name, version, arch, filename, sha)) + "\n")
     return True
 
 
@@ -173,6 +181,10 @@ def main():
     parser.add_argument("--apply", action="store_true",
                         help="真的打、上传、回填（默认只报告）")
     parser.add_argument("--no-upload", action="store_true")
+    parser.add_argument("--allow-apple-third-party", action="store_true",
+                        help="pass through to prepare_bottle: accept payloads that link an "
+                             "Apple system library (libiconv et al). Some upstream macOS "
+                             "builds do, and the static audit otherwise rejects them")
     args = parser.parse_args()
 
     infosource = pathlib.Path(args.infosource)
@@ -209,7 +221,8 @@ def main():
     print(f"\n🌊 building with {args.jobs} job(s) …", flush=True)
     with ThreadPoolExecutor(max_workers=args.jobs) as pool:
         results = list(pool.map(
-            lambda item: build_one(item, out_dir, args.cache, tsv, log), missing))
+            lambda item: build_one(item, out_dir, args.cache, tsv, log,
+                                          args.allow_apple_third_party), missing))
     failed = [item for item, ok in zip(missing, results) if not ok]
     print(f"🌊 built {len(missing) - len(failed)}, failed {len(failed)}")
     if failed:
