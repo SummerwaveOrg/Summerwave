@@ -19,6 +19,10 @@ import json
 import sys
 from pathlib import Path
 
+SCRIPT_DIR = Path(__file__).resolve().parent
+sys.path.insert(0, str(SCRIPT_DIR))
+import prune_payloads  # noqa: E402 —— 按包名例外的唯一一份在这里
+
 FILE_NAME = "mirror.json"
 
 
@@ -48,8 +52,11 @@ def main(argv=None):
         print("🌊 Error: --keep-versions must be at least 1", file=sys.stderr)
         return 2
 
+    overrides = dict(prune_payloads.KEEP_OVERRIDES)
     document = {
         "retention": {"versions": args.keep_versions},
+        # 按包名的例外（单件太大的包留得少）。跟 prune_payloads.py 是同一张表。
+        "package_overrides": overrides,
         "payloads": "pruned",
         "client_behaviour": ("a version whose payload was pruned still resolves from the "
                              "index; the client asks before fetching it from the upstream "

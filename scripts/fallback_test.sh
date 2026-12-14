@@ -180,6 +180,32 @@ check "keep-versions 1 时只留最新的那个" \
 check "keep-versions 0 被拒绝（0 表示不剪，由调用方跳过）" \
     "$("$PYTHON" "$SCRIPT_DIR/prune_payloads.py" --mirror "$MIRROR" --keep-versions 0 >/dev/null 2>&1; echo $?)" "2"
 
+echo "========== 4b. 按包名的例外（单件太大的包留得少）=========="
+
+BIGMIRROR="$WORK/mirror-big"
+mkdir -p "$BIGMIRROR/bottle/ollama" "$BIGMIRROR/bottle/jq"
+for v in 0.40.11 0.40.21 0.40.22; do
+    : > "$BIGMIRROR/bottle/ollama/ollama@$v.linux-amd64.tar.bz2"
+done
+for v in 1.7 1.8 1.9; do
+    : > "$BIGMIRROR/bottle/jq/jq@$v.macos-arm64.tar.bz2"
+done
+
+"$PYTHON" "$SCRIPT_DIR/prune_payloads.py" --mirror "$BIGMIRROR" --keep-versions 3 >/dev/null 2>&1
+check "ollama 只留最新的一个（1.9 GB 一件，留 3 个放不下）" \
+    "$(find "$BIGMIRROR/bottle/ollama" -type f -exec basename {} \; | tr -d '\n')" \
+    "ollama@0.40.22.linux-amd64.tar.bz2"
+check "同一个 --keep-versions 3 对别的包仍然生效" \
+    "$(find "$BIGMIRROR/bottle/jq" -type f -name '*.tar.bz2' | wc -l | tr -d ' ')" "3"
+check "--keep-package 能从命令行加例外" \
+    "$("$PYTHON" "$SCRIPT_DIR/prune_payloads.py" --mirror "$BIGMIRROR" --keep-versions 3 \
+         --keep-package jq=1 >/dev/null 2>&1; \
+       find "$BIGMIRROR/bottle/jq" -type f -exec basename {} \; | tr -d '\n')" \
+    "jq@1.9.macos-arm64.tar.bz2"
+check "--keep-package 格式不对要报错" \
+    "$("$PYTHON" "$SCRIPT_DIR/prune_payloads.py" --mirror "$BIGMIRROR" --keep-versions 3 \
+         --keep-package jq 2>/dev/null; echo $?)" "2"
+
 echo "========== 5. 策略文件 =========="
 
 "$PYTHON" "$SCRIPT_DIR/write_mirror_policy.py" --root "$MIRROR" --keep-versions 3 >/dev/null 2>&1
@@ -187,6 +213,9 @@ check "写出的 versions 与参数一致" \
     "$("$PYTHON" -c "import json,sys;print(json.load(open('$MIRROR/mirror.json'))['retention']['versions'])")" "3"
 "$PYTHON" "$SCRIPT_DIR/write_mirror_policy.py" --root "$MIRROR" --clear >/dev/null 2>&1
 check "--clear 会删掉策略文件" "$([[ -f "$MIRROR/mirror.json" ]] && echo yes || echo no)" "no"
+check "策略文件记下按包名的例外" \
+    "$("$PYTHON" "$SCRIPT_DIR/write_mirror_policy.py" --root "$MIRROR" --keep-versions 3 >/dev/null 2>&1; \
+       "$PYTHON" -c "import json;print(json.load(open('$MIRROR/mirror.json'))['package_overrides']['ollama'])")" "1"
 
 echo
 echo "=========================================="
