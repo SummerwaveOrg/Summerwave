@@ -38,6 +38,7 @@ import components  # noqa: E402
 components.add_to_sys_path()
 
 import domains  # noqa: E402  —— 命名规则只此一份，避免脚本与客户端各写一套
+import prune_payloads  # noqa: E402  —— 保留策略（含按包名例外）只那一份
 
 SHA_RE = re.compile(r'^sha256:\s*"([0-9a-f]{64})"\s*$', re.M)
 URL_RE = re.compile(r'^url:\s*"([^"]+)"\s*$', re.M)
@@ -180,6 +181,50 @@ def sync_one(job, out_dir, overwrite, source):
     return ("ok", str(destination))
 
 
+def retention_filter(jobs, keep_versions, overrides=None):
+    """Drop the versions the mirror's retention policy would prune right after.
+
+    Without this step 5 downloads old versions that step 5.5 deletes again (#15):
+    measured ~10 GB of download per run for zero net change, and the pruned list
+    grows with every index update.
+
+    Runs the very same selection as `prune_payloads.plan()` — per
+    (package, os, arch) group, newest `keep_versions` versions kept, with the
+    per-package overrides (`KEEP_OVERRIDES`) applied. Index records are never
+    touched: only *which payload to fetch* is trimmed.
+    """
+    if keep_versions <= 0:
+        return jobs
+    effective = dict(prune_payloads.KEEP_OVERRIDES)
+    if overrides:
+        effective.update(overrides)
+
+    groups = {}
+    for job in jobs:
+        _kind, os_name, arch, name, version, _path = job
+        groups.setdefault((name, os_name, arch), []).append(job)
+
+    kept = []
+    for key, items in groups.items():
+        keep = effective.get(key[0], keep_versions)
+        ordered = sorted(items,
+                         key=lambda job: prune_payloads.newest_first(job[4])(job[4]),
+                         reverse=True)
+        kept.extend(ordered[:keep])
+    return kept
+
+
+def parse_overrides(values):
+    """--keep-package NAME=N → {NAME: N}（与 prune_payloads 的约定一致）。"""
+    overrides = {}
+    for item in values:
+        name, sep, value = item.partition("=")
+        if not sep or not name or not value.isdigit() or int(value) < 1:
+            raise SystemExit(f"🌊 Error: --keep-package wants NAME=N (N >= 1), got {item!r}")
+        overrides[name] = int(value)
+    return overrides
+
+
 def main():
     parser = argparse.ArgumentParser(description="Fetch and lay out 4.0 payloads.")
     parser.add_argument("--infosource", required=True, type=Path,
@@ -195,6 +240,12 @@ def main():
     parser.add_argument("--jobs", type=int, default=8)
     parser.add_argument("--overwrite", action="store_true",
                         help="re-download even when the file is already correct")
+    parser.add_argument("--keep-versions", type=int, default=0,
+                        help="only fetch payloads within the newest N versions per "
+                             "(package, os, arch) — the mirror's retention policy. "
+                             "0 = fetch everything")
+    parser.add_argument("--keep-package", action="append", default=[], metavar="NAME=N",
+                        help="per-package override of --keep-versions (repeatable)")
     parser.add_argument("--source", choices=("upstream", "payload"), default="upstream",
                         help="upstream: fetch from the url recorded in the index (CI); "
                              "payload: fetch from our own Release/mirror (a mirror box)")
@@ -222,6 +273,13 @@ def main():
 
     if skipped:
         print(f"🌊 Skipping by request: {', '.join(skipped)}")
+
+    overrides = parse_overrides(args.keep_package)
+    before = len(jobs)
+    jobs = retention_filter(jobs, args.keep_versions, overrides)
+    if len(jobs) != before:
+        print(f"🌊 Retention: fetching {len(jobs)} of {before} artifact(s) "
+              f"(newest {args.keep_versions} per package/platform; the rest is pruned anyway)")
 
     if not jobs:
         print("🌊 Nothing to do: no matching records.")

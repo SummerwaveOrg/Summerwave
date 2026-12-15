@@ -206,6 +206,36 @@ check "--keep-package 格式不对要报错" \
     "$("$PYTHON" "$SCRIPT_DIR/prune_payloads.py" --mirror "$BIGMIRROR" --keep-versions 3 \
          --keep-package jq 2>/dev/null; echo $?)" "2"
 
+echo "========== 4c. 同步下载也知道保留策略（issue #15）=========="
+
+# 第 5 步（sync_payloads）如果照旧拉「索引里列出的每一个产物」，第 5.5 步刚剪掉的
+# 旧版本下一轮又会被拉回来。retention_filter 让它只拉保留策略会留下的那些。
+"$PYTHON" - "$SCRIPT_DIR" > "$WORK/sp_out.txt" 2>&1 <<'PYEOF'
+import importlib.util, pathlib, sys
+sd = pathlib.Path(sys.argv[1])
+spec = importlib.util.spec_from_file_location("sp", sd / "sync_payloads.py")
+sp = importlib.util.module_from_spec(spec); spec.loader.exec_module(sp)
+
+def job(name, os_name, arch, version):
+    return ("bottle", os_name, arch, name, version, pathlib.Path(f"/x/{name}@{version}"))
+
+jobs = [job("jq", "macos", "arm64", "1.7"), job("jq", "macos", "arm64", "1.8"),
+        job("jq", "macos", "arm64", "1.9"), job("ollama", "linux", "amd64", "0.40.11"),
+        job("ollama", "linux", "amd64", "0.40.21"), job("ollama", "linux", "amd64", "0.40.22")]
+
+kept = sp.retention_filter(jobs, 2)
+print("jq:", ",".join(sorted(j[4] for j in kept if j[3] == "jq")))
+print("ollama:", ",".join(sorted(j[4] for j in kept if j[3] == "ollama")))
+print("unlimited:", len(sp.retention_filter(jobs, 0)))
+PYEOF
+
+check "keep-versions 2 时 jq 只拉最新两个" \
+    "$(grep '^jq:' "$WORK/sp_out.txt" | awk '{print $2}')" "1.8,1.9"
+check "按包名的例外同样生效（ollama 只拉最新一个）" \
+    "$(grep '^ollama:' "$WORK/sp_out.txt" | awk '{print $2}')" "0.40.22"
+check "keep-versions 0 = 不限（全部拉）" \
+    "$(grep '^unlimited:' "$WORK/sp_out.txt" | awk '{print $2}')" "6"
+
 echo "========== 5. 策略文件 =========="
 
 "$PYTHON" "$SCRIPT_DIR/write_mirror_policy.py" --root "$MIRROR" --keep-versions 3 >/dev/null 2>&1
