@@ -254,6 +254,28 @@ PYEOF
     check "只剩外来 RPATH 可解析时拒绝出包" "$RP3_RC" "1"
     [[ "$RP3_OUT" == *"foreign LC_RPATH"* ]] \
         && pass "拒绝时说清了是外来 RPATH" || fail "没说清原因：$RP3_OUT"
+
+    # ---- 4c. 不带斜杠的 `@loader_path` 也是一条能解析的 RPATH ----
+    #
+    # 上游 ollama 的 CPU 后端 .so（libggml-cpu-*.so）写的是 `@loader_path`（没有尾斜杠），
+    # 旁边还挂着构建机的 `/Users/runner/…/llama-server-local/bin`。旧判据只认
+    # `@loader_path/`，于是认定「删掉外来那条就没人能解析 → 拒绝出包」。
+    mkdir -p "$WORK/rp4/Shore/rp4/1.0/lib"
+    cp "$WORK/rp/Shore/rp/1.0/lib/libfoo.dylib" "$WORK/rp4/Shore/rp4/1.0/lib/libfoo.dylib"
+    printf 'int foo(void);\nint quux(void){return foo();}\n' > "$WORK/rp4/m.c"
+    clang -arch arm64 -dynamiclib -install_name @rpath/libquux.dylib \
+        -Wl,-headerpad_max_install_names \
+        -Wl,-rpath,@loader_path -Wl,-rpath,/Users/runner/build/bin \
+        -L "$WORK/rp4/Shore/rp4/1.0/lib" -lfoo \
+        -o "$WORK/rp4/Shore/rp4/1.0/lib/libquux.dylib" "$WORK/rp4/m.c" 2>/dev/null
+    RP4_OUT="$("$PYTHON" "$REPO_DIR/scripts/relocate_rpath.py" "$WORK/rp4" 2>&1)"; RP4_RC=$?
+    check "裸 @loader_path 算能解析，不拒包" "$RP4_RC" "0"
+    RP4_LEFT="$(otool -l "$WORK/rp4/Shore/rp4/1.0/lib/libquux.dylib" 2>/dev/null \
+        | grep -A2 LC_RPATH | grep 'path /' | wc -l | tr -d ' ')"
+    check "那条外来 RPATH 被删掉" "$RP4_LEFT" "0"
+    RP4_KEPT="$(otool -l "$WORK/rp4/Shore/rp4/1.0/lib/libquux.dylib" 2>/dev/null \
+        | grep -A2 LC_RPATH | grep -c 'path @loader_path ')"
+    check "裸 @loader_path 留着" "$RP4_KEPT" "1"
 else
     echo "🌊 SKIP: 没有 clang，跳过编译类断言"
 fi
