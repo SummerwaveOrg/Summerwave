@@ -660,12 +660,17 @@ else
         note "没找到 known-bad-records.txt，坏记录会照常报错"
     fi
 
+    # --keep-versions：让第 5 步和第 5.5 步说同一件事。不给的话，这里会把上一轮
+    # 刚剪掉的旧版本再下载一遍（issue #15：每轮白下 ~10 GB）。
+    keep_args=()
+    (( KEEP_VERSIONS > 0 )) && keep_args=(--keep-versions "$KEEP_VERSIONS")
     out=$(python3 "$SRC/tools/scripts/sync_payloads.py" \
             --infosource "$DEST/sealane/HEAD" \
             --out "$MIRROR_ROOT" \
             --source payload \
             --skip "$skip" \
-            --jobs "$JOBS" 2>&1)
+            --jobs "$JOBS" \
+            ${keep_args[@]+"${keep_args[@]}"} 2>&1)
     rc=$?
     mw_say "$out" | tail -6
     if (( rc == 0 )); then
