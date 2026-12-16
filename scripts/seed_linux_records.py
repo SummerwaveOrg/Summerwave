@@ -3,7 +3,7 @@
 # seed_linux_records.py —— 把 probe_linux_assets.py 探到的 Linux 资产写进索引。
 #
 # 一条 Linux 记录比 macOS 的简单得多：没有 min_os（那是 macOS 的 SDK 地板）、
-# 没有 min_client_version（那是给 4.x 客户端设的闸门）、通常也没有 deps
+# 没有 min_client_version（那是给 MacWave 4.x 客户端设的闸门）、通常也没有 deps
 # （上游的 Linux 产物要么静态链接，要么依赖发行版自带的 glibc/libstdc++）。
 #
 # 用法：

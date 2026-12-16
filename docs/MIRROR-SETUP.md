@@ -373,7 +373,7 @@ location ~* \.(tar\.gz|tgz|zip|tar\.bz2|tar\.xz|conda)$ {
 curl: (56) The requested URL returned error: 404
 ```
 
-2026-11-24 发 4.6.0 时客户端就卡在这一个文件上（`info/LICENSE` 是 4.6 新加进安装树的）。
+2026-11-24 发 MacWave 4.6.0 时客户端就卡在这一个文件上（`info/LICENSE` 是 MacWave 4.6 新加进安装树的）。
 症状极具误导性：之前几十个文件都是 200，只有最后一个失败，看着像文件没同步。
 
 放行 `core` 树（**必须用正则 location，且写在按文件名规则之前** —— 正则 location 按
@@ -600,7 +600,7 @@ wave install jq
 echo "${SUMMERWAVE_BOTTLE_DOMAIN:-(未设置 → 用官方地址)}"
 ```
 
-**一个变量都不设 = 与 3.x 完全相同的地址。** 这就是默认值仍指向官方源的原因：不设就是原样。
+**一个变量都不设 = 与 MacWave 3.x 完全相同的地址。** 这就是默认值仍指向官方源的原因：不设就是原样。
 
 **可以只镜像一部分。** 三个变量互相独立，没设的那个继续用官方地址。例如只镜像二进制、自更新仍走官方：
 
@@ -874,7 +874,7 @@ def python_archive_url(version, filename):
 | **nginx 的「敏感文件」规则会误杀 `core` 树** | 宝塔自带的规则按 basename 一律 404（`LICENSE`、`README.md`、`pyproject.toml`…），而 `core/<分支>/` 是整棵源码树，更新清单里就有 `info/LICENSE`。必须用正则 location 提前放行，见[第五步](#宝塔的敏感文件规则会误杀-core-树)。2026-11-24 发 4.6.0 时客户端就死在这一个文件上 |
 | **`versions` 不能跟着 `--delete` 消失** | 它是本地生成的，上游没有。rsync 里 `--exclude versions` 保它，第 5 步再重建 |
 | **`infosource/.git` 不该留在站点里** | 索引是 `git clone` 来的，`.git` 会一并被服务；nginx 的 `location ~ /\.` 挡住它，但没必要留。同步末尾直接删 |
-| **同步失败时不能清理旧分支目录** | 发布线刚切到 `4.5`、而 `4.5` 分支还没建时，清理会把仍在服务的 `4.1` 删掉 —— 一次上游打嗝变成镜像全站不可用。脚本里只要有一个 core 分支没同步成功就跳过清理 |
+| **同步失败时不能清理旧分支目录** | 发布线刚切到 MacWave `4.5`、而 `4.5` 分支还没建时，清理会把仍在服务的 `4.1` 删掉 —— 一次上游打嗝变成镜像全站不可用。脚本里只要有一个 core 分支没同步成功就跳过清理 |
 | **`pythondata/*.tar.gz` 必须排除在 `--delete` 之外** | 它们在仓库里不存在，rsync 的 `--delete` 会当成「上游删了」而清掉。实测确认：不排除时两个压缩包会被删，镜像从此装不了自带解释器 |
 | **`bottle/deps` 只增不删** | 上游删掉一个旧包时，镜像里已有的文件不该跟着消失：客户端的索引缓存可能还指着它 |
 | **代码树与产物树可以在两个根下** | 历史机器上出现过 `/www/…/Summerwave/bottle`（产物）+ `/srv/mirror/Summerwave/infosource`（代码树）。这时 `ROOT` 填代码树那个根，`MIRROR_ROOT` 指向有 `bottle/` 的那一层 |

@@ -28,7 +28,7 @@ mw_trusted_pub() {
     # 不去读安装树里的 Keys/macwave-rsa.pub.pem：那份和 latest.toml 走同一个
     # 下载通道，能换数据的人也能换公钥，拿它验等于自证。脚本内置的这份随脚本
     # 一起装进来，是「上一次可信安装」留下的锚点。
-    # 两个都没有就输出空串，调用方据此整段跳过（4.4 之前的行为）。
+    # 两个都没有就输出空串，调用方据此整段跳过（MacWave 4.4 之前的行为）。
     if [[ -n "${MACWAVE_RSA_PUB:-}" ]]; then
         printf '%s' "$MACWAVE_RSA_PUB"
         return 0
@@ -57,7 +57,7 @@ mw_verify_latest_signature() {
     pub="$(mw_trusted_pub)"
     if [[ -z "$pub" ]]; then
         # 连锚点都拿不到（临时目录建不出来）：无从验起，也解释不清，放行。
-        # 这不是「验过了」，是这个脚本本来就没有验签能力（4.4 之前的版本）。
+        # 这不是「验过了」，是这个脚本本来就没有验签能力（MacWave 4.4 之前的版本）。
         return 0
     fi
 

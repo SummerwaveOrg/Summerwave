@@ -52,7 +52,7 @@ SURFBOARD_DIR = PREFIX / "surfboard"
 
 # 顺序与 scripts/components.txt 一致。逆序 insert 才会得到那个顺序：每次 insert(0)
 # 都插在最前面，所以最后插入的排在首位。cli/ 与 config/ 因此压在 lib/ 之上 ——
-# 从 4.3.x 升级上来的树里还留着 lib/help.py 之类的旧副本，不能让它们盖住新模块。
+# 从 MacWave 4.3.x 升级上来的树里还留着 lib/help.py 之类的旧副本，不能让它们盖住新模块。
 for _component in (SURFBOARD_DIR, PKG_DIR, NET_DIR, LIB_DIR, CONFIG_DIR, CLI_DIR):
     sys.path.insert(0, str(_component))
 del _component

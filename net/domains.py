@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 
 # domains.py
-# Summerwave 4.0 起，所有对外地址都由环境变量决定，代码里不再出现字面量。
+# MacWave 4.0 起，所有对外地址都由环境变量决定，代码里不再出现字面量。
 #
 # 为什么：以前每个软件包只有一条指向上游的 URL，下载压力与可用性都押在别人的
-# 服务器上。4.0 把这些内容搬到自己管理的仓库（Bottle / Deps），于是「从哪儿取」
+# 服务器上。MacWave 4.0 把这些内容搬到自己管理的仓库（Bottle / Deps），于是「从哪儿取」
 # 变成一件需要能整体替换的事 —— 换镜像、换存储后端、换 CDN 都只改环境变量。
 #
 #   | 变量                          | 含义                                     |
@@ -17,7 +17,7 @@
 #   | SUMMERWAVE_SELFUPDATE_DOMAIN     | 自更新信息（版本号、文件清单、迁移脚本）   |
 #
 # 名字与默认值**不在这里**，在 config/envvar.py —— 那是唯一一处。
-# 默认值仍是 3.x 在用的地址，所以一个都不设时行为与 3.x 完全一致。
+# 默认值仍是 MacWave 3.x 在用的地址，所以一个都不设时行为与 MacWave 3.x 完全一致。
 
 import json
 import sys
@@ -151,8 +151,8 @@ def index_list_url(package_name=None):
     #   <api>/<包名>/versions        → 一行一个版本号
     # 0.1.0 起索引是**单一命名空间放在仓库根**：包与依赖不分开，平台与架构编进记录名
     # （_<名>@<版本>.<os>-<arch>）。
-    # 没设时仍用 GitHub API，行为与 3.x 一致。
-    # 4.0 的索引协议定稿后，这里改成只读镜像那一份。
+    # 没设时仍用 GitHub API，行为与 MacWave 3.x 一致。
+    # MacWave 4.0 的索引协议定稿后，这里改成只读镜像那一份。
     # 索引是单一命名空间、就在仓库根：列软件包读 <api>/versions，列版本读 <api>/<名>/versions
     suffix = f"/{package_name}" if package_name else ""
 
@@ -208,7 +208,7 @@ def listing_names(text, dirs_only=False):
 
 # -------------------- 二进制包（Bottle / Deps） --------------------
 #
-# 4.0 的二进制不再取自上游，而是取自我们自己的存储。存储形态的选择标准只有一条：
+# MacWave 4.0 的二进制不再取自上游，而是取自我们自己的存储。存储形态的选择标准只有一条：
 # **国内镜像站要能用 rsync + nginx 原样提供**（清华 / 中科大 / 阿里镜像的都是普通文件树），
 # 这是「国内连 GitHub 慢」的唯一实际解法。
 #
@@ -234,7 +234,7 @@ def listing_names(text, dirs_only=False):
 #   · 记录的 sha256 是**我们自己算的**，不是上游那个（上游 sha256 只用于取件时确认
 #     上游没被换，见 Builds 的 census）；
 #   · 压缩格式统一成 .tar.bz2（`repack()` 只出 bz2），扩展名不再来自上游文件名；
-#   · 因此也不能直接拿官方 SHA256 当校验值 —— 4.x 那句「原样搬运」已经作废。
+#   · 因此也不能直接拿官方 SHA256 当校验值 —— MacWave 4.x 那句「原样搬运」已经作废。
 #
 # 架构必须写进文件名：arm64 与 amd64 是两条同名同版本的索引记录，去掉架构就会撞名。
 
@@ -249,7 +249,7 @@ def require_domain(kind):
     value = domain(kind)
     if not value:
         print(f"{RED_BOLD}🌊 Error: {envvar.name(kind)} is not set.{RESET}")
-        print(f"{RED_BOLD}🌊 Summerwave 4.0 downloads {envvar.description(kind)} from its own mirror; "
+        print(f"{RED_BOLD}🌊 Summerwave downloads {envvar.description(kind)} from its own mirror; "
               f"set {envvar.name(kind)} to that address.{RESET}")
         sys.exit(1)
     return value
@@ -317,7 +317,7 @@ def resolve_payload(kind, name, version, arch, upstream_filename, upstream_url="
     #
     # 为什么回退要单独放行：我们统一重打包过，**上游字节与索引里的 sha256 不是同一份**，
     # 所以回退路径上无法做完整性校验。让它默认关闭、每次都要人点头，
-    # 才不会变成一条悄悄绕开校验的路（3.x 的 --install-from-source 就是那么没的）。
+    # 才不会变成一条悄悄绕开校验的路（MacWave 3.x 的 --install-from-source 就是那么没的）。
     if not upstream_filename:
         print(f"{RED_BOLD}🌊 Error: No file field for {name}@{version}.{RESET}")
         print(f"{RED_BOLD}🌊 The index must name the upstream file so we can tell zip from "

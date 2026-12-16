@@ -313,7 +313,7 @@ def remove_package_links(name):
 
 
 def remove_versioned_links(name, version):
-    """摘掉 `bin/{链接名}@{版本}` 这一类链接 —— 旧布局（4.x）安装时留下的。
+    """摘掉 `bin/{链接名}@{版本}` 这一类链接 —— 旧布局（MacWave 4.x）安装时留下的。
 
     整树包的每个可执行文件各有一条（`git-upload-pack@2.56.1`），链接名不等于包名，
     只能靠目标路径里的 `{包名}@{版本}` 段认领。卸载只删主命令那一条会留下这些，

@@ -15,7 +15,7 @@
 #   2. **退出码 = 发现的问题数**，0 表示全绿。可以进脚本、进 CI。
 #   3. **拿不准就说拿不准**。唯一需要外部工具的判断记成 note，不当成坏包。
 #
-# 位置无关性（4.x 的 `wave transfer` / `transfer.sh --check`）不再检查：0.1.0 起
+# 位置无关性（MacWave 4.x 的 `wave transfer` / `transfer.sh --check`）不再检查：0.1.0 起
 # 重定位只在打包时做（scripts/relocate_rpath.py），运行时没有可查的偏差来源。
 
 import os
@@ -319,7 +319,7 @@ def check_arch():
     要么直接 `Bad CPU type in executable`。症状离原因很远，所以在这里点出来。
 
     收据（Note）里记着装的时候的架构（pkg/receipt.py 的 write_note），比看 Mach-O
-    头省事，也不需要 otool。没有收据的老条目跳过：那是 1.0 之前留下的树，不归这条管。
+    头省事，也不需要 otool。没有收据的老条目跳过：那是 MacWave 1.0 之前留下的树，不归这条管。
     """
     from platforminfo import arch_of
 

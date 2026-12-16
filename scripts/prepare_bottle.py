@@ -110,7 +110,7 @@ def domain(kind):
 
 
 def legacy_stored_name(name, version, arch, filename):
-    """4.x 时代存在 Bottle/Deps Release 里的名字：<名>@<版本>.<架构><扩展名>。
+    """MacWave 4.x 时代存在 Bottle/Deps Release 里的名字：<名>@<版本>.<架构><扩展名>。
 
     0.1.0 的产物名换了（带完整瓶子标签），但**旧资产还在**能被这里取件 ——
     重编不依赖任何人先改名。
@@ -632,7 +632,7 @@ def audit_archive(out_file, roots):
 def repack(version_dir, out_file):
     # 以版本目录的内容为根打包：客户端解包后就是 <版本目录>/bin/...、<版本目录>/lib/...
     #
-    # `_RELOCATED` 不进产物。它原本是给 4.x 客户端看的「这棵树已经重定位过」的标记，
+    # `_RELOCATED` 不进产物。它原本是给 MacWave 4.x 客户端看的「这棵树已经重定位过」的标记，
     # 而 0.1.0 的客户端只做「下载 + 解包」，从不读它；留着反而有害：sorted() 让下划线
     # 排在字母前面，于是单文件产物里它成了 tar 的第一个成员，而客户端在找不到与
     # bin_name 同名的文件时会「用第一个」—— 那个「第一个」就是这行 13 字节的文本。

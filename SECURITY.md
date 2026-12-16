@@ -119,7 +119,7 @@ The threat is two-sided, and both halves matter:
 | Point a link at a private file (`~/.ssh/id_rsa`, `~/Library/Messages/…`) and ship a binary that reads through it | Exfiltrates data the user never granted access to |
 | Point a link at a path MacWave later **writes** through — the `install_name_tool` rewrite in `surfboard/transfer.sh`, the `.part` → `mv` rename, an uninstall `rm -rf` | Writes or deletes files outside the install tree, as the user |
 
-**Status: two layers, enforced from 4.2 onward (hard links added later).**
+**Status: two layers, enforced from MacWave 4.2 onward (hard links added later).**
 
 1. **During extraction** (`pkg/unarchive.sh` → `tar_guard()`), for the two Python paths
    (`.conda`, `.tar.zst`): every link member is checked before it is written. A rejected
@@ -240,11 +240,11 @@ crossing a major version requires reinstalling from
 
 | Version | Supported |
 | --- | --- |
-| 4.3.x | ✅ |
-| 4.2.x | ❌ |
-| 4.1.x | ❌ |
-| 4.0.x | ❌ |
-| 3.x and older | ❌ |
+| MacWave 4.3.x | ✅ |
+| MacWave 4.2.x | ❌ |
+| MacWave 4.1.x | ❌ |
+| MacWave 4.0.x | ❌ |
+| MacWave 3.x and older | ❌ |
 
 ## For maintainers
 

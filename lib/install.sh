@@ -312,12 +312,12 @@ mw_plan() {
 
 
 # ==========================================
-# 域名（4.0：每个对外地址都能用环境变量换掉）
+# 域名（MacWave 4.0：每个对外地址都能用环境变量换掉）
 # ==========================================
 #
 # 与 lib/domains.py 是同一张表，一份给 Python、一份给 shell：install.sh 是
 # `curl | bash` 直接执行的，没有本地文件可以 source，只能在这里重复一遍。
-# 默认值仍是 3.x 在用的地址，一个变量都不设时行为与 3.x 完全一致。
+# 默认值仍是 MacWave 3.x 在用的地址，一个变量都不设时行为与 MacWave 3.x 完全一致。
 #
 # 这一段必须与 lib/selfupdate.sh 逐字一致 —— scripts/domains_test.sh 有断言。
 
@@ -393,7 +393,7 @@ OPENSSL_VERSION="3.5.10"
 # scripts/build_installer.py 注入（数据来自 config/portable_python.toml），
 # 运行时只有一次 api.github.com 请求。见 portable_python_asset / ensure_portable_python。
 
-# 用户协议所在页面。4.7 起安装器只在开头把地址念一遍（不记录同意、结尾也不问），
+# 用户协议所在页面。MacWave 4.7 起安装器只在开头把地址念一遍（不记录同意、结尾也不问），
 # 所以它纯粹是给人看的一个链接。站点在 summerwave.org。
 AGREEMENT_URL="${MACWAVE_AGREEMENT_URL:-https://summerwave.org}"
 
@@ -1126,7 +1126,7 @@ DISPLAY_DIR=$(home_to_tilde "$PREFIX")
 # Summerwave 是一个新软件，不是 MacWave / LinuxWave 的升级版：它不猜旧版本装在
 # 哪里，不迁移旧目录，也不为旧版本留兼容分支。装到写死的位置，用新布局重来。
 #
-# 曾经这里有一段「发现 2.x/3.x/4.x 就拒绝安装」的判定。删掉的理由：4.6 允许
+# 曾经这里有一段「发现 MacWave 2.x/3.x/4.x 就拒绝安装」的判定。删掉的理由：MacWave 4.6 允许
 # `--dir-option=N=DIR` 装到任意目录，写死几个候选位置永远扫不全，而扫不到的后果
 # 就是「以为拦住了、其实两套并行」。既然没有存量用户，这一整类问题不值得维护。
 
@@ -1314,7 +1314,7 @@ CURRENT_USER=$(whoami)
 #   管理员组（admin）   可写（wave install / 升级**不需要 sudo**）
 #   其他人              只读
 #
-# 4.3.0 / 4.3.1 用的是 755（只有 root 可写），代价是每次装包都要 `sudo wave
+# MacWave 4.3.0 / 4.3.1 用的是 755（只有 root 可写），代价是每次装包都要 `sudo wave
 # install`。那条路要求用户亲手提权，而且 `sudo` 有自己的 PATH、HOME 也变成
 # /var/root；对一个「系统级共享安装」来说，摩擦与收益不成比例。
 #
@@ -1582,7 +1582,7 @@ lend_tree_to_user() {
     # Python 只打一句「可能是网络」，venv 只打一句警告，最后依赖被 pip --user
     # 装进安装者自己的 site-packages，别的用户就用不了这套安装。
     #
-    # 4.3.0 之前这两处是 `chown -R "$CURRENT_USER"`，语义正确；改成本函数之前
+    # MacWave 4.3.0 之前这两处是 `chown -R "$CURRENT_USER"`，语义正确；改成本函数之前
     # 请确认「还有没有以用户身份写树的步骤」，否则会重演上面那次退化。
     local dir="$1"
     [[ "$NEED_SUDO" == "true" ]] || return 0
@@ -1768,7 +1768,7 @@ fi
 
 # 以 root 身份跑（`sudo bash install.sh`、容器里的 `--ci`）时 NEED_SUDO 为假 ——
 # 但系统级安装仍要把属主/权限收尾成 root:<管理员组> 775，否则别的管理员就不能
-# `wave install` 了（那正是 4.3.2 起采用的共享安装模型）。
+# `wave install` 了（那正是 MacWave 4.3.2 起采用的共享安装模型）。
 IS_ROOT=false
 [[ "$(id -u)" == "0" ]] && IS_ROOT=true
 
@@ -1898,7 +1898,7 @@ prepare_manifest() {
     mw_detail "🌊 Manifest: $MANIFEST_COUNT file(s)" "🌊 清单：${MANIFEST_COUNT} 个文件"
 }
 
-# -------------------- 新轨（4.7 起）--------------------
+# -------------------- 新轨（MacWave 4.7 起）--------------------
 
 CORE_TREE=""
 
@@ -2137,7 +2137,7 @@ fi
 # 创建目录
 # ==========================================
 
-# 0.1.0 起：bin/ 只放无版本号的软链接（4.x 的 links/ 并进来了），
+# 0.1.0 起：bin/ 只放无版本号的软链接（MacWave 4.x 的 links/ 并进来了），
 # 解开的包与依赖都在 Shore/<名>/<版本>/，靠 Note 区分。
 INSTALL_DIR="$PREFIX/bin"
 LINKS_DIR="$INSTALL_DIR"
@@ -2207,7 +2207,7 @@ prepare_linux_shared_account
 
 # 一次建齐。mkdir -p 是幂等的，拆成十五条命令只会让 --verbose 的命令清单变长；
 # 而 $LINKS_DIR 与 $INSTALL_DIR、$DEPS_DIR 与 $SHORE_DIR 本来就是同一个目录
-# （1.0 把 links/、deps/ 并掉了），原先那两条重复的 mkdir 只是历史的残留。
+# （MacWave 1.0 把 links/、deps/ 并掉了），原先那两条重复的 mkdir 只是历史的残留。
 mw_plan "🌊 Dry run: would create the installation tree under $DISPLAY_DIR (--verbose lists every directory)." \
     "🌊 试运行：将在 ${DISPLAY_DIR} 下建出安装树（--verbose 会列出每个目录）。"
 run_cmd mkdir -p "$INSTALL_DIR" "$SHORE_DIR" "$REPO_DIR" "$SURFBOARD_DIR" "$LIB_DIR" \
@@ -2414,7 +2414,7 @@ fi
 # 为什么不用 PATH 上的 python3 直接当入口：
 #   macOS 上 `python3` 可能指向 Homebrew 管理的版本，升级一次就换了路径，
 #   而第三方依赖仍留在旧版本的 site-packages 里。入口写死 `#!/usr/bin/env python3`
-#   就会在升级后全线报错（3.0.5 之前真实发生过）。
+#   就会在升级后全线报错（MacWave 3.0.5 之前真实发生过）。
 #
 # 做法：
 #   1. 在安装根目录建私有 venv，把 requests / packaging / rich 装进去；
@@ -2433,7 +2433,7 @@ fi
 # ==========================================
 #
 # 为什么自带：用户机器上的 python3 由 Homebrew / pyenv / 系统自带的版本轮流接管，
-# 升级一次就可能换掉解释器，而第三方依赖仍留在旧版本里 —— 3.0.5 之前真实发生过
+# 升级一次就可能换掉解释器，而第三方依赖仍留在旧版本里 —— MacWave 3.0.5 之前真实发生过
 # 一次「系统 Python 从 3.14 升到 3.15，所有命令都报模块缺失」。
 #
 # 自带之后，「用哪个解释器」由 Summerwave 自己决定，报错也就能稳定复现。
@@ -2909,7 +2909,7 @@ PATH_LINE="export PATH=\"$INSTALL_DIR:$LINKS_DIR:$LIB_DIR:\$PATH\""
 # 家目录写成 ~（安装到 $HOME/.local/macwave 时）。`$( )` 里是新的引号上下文，
 # 所以 `eval "$(~/…/wave shellenv)"` 里的 ~ 会正常展开；写成 `"~/…"` 则不会。
 #
-# 去掉 4.3 之前的 `test -r ... &&` 守卫：代价是安装目录被删掉后每次登录报一次
+# 去掉 MacWave 4.3 之前的 `test -r ... &&` 守卫：代价是安装目录被删掉后每次登录报一次
 # "no such file or directory"，Homebrew 一直如此，换来的是用户只需照抄一行。
 #
 # csh/tcsh 走另一条分支：它们没有 `$(...)`，也没有 POSIX 的 case…esac，

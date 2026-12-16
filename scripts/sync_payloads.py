@@ -226,7 +226,7 @@ def parse_overrides(values):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Fetch and lay out 4.0 payloads.")
+    parser = argparse.ArgumentParser(description="Fetch and lay out MacWave 4.0 payloads.")
     parser.add_argument("--infosource", required=True, type=Path,
                         help="path to a checkout of SummerwaveOrg/SeaLane")
     parser.add_argument("--out", required=True, type=Path,

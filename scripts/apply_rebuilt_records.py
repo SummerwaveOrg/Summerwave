@@ -111,7 +111,7 @@ def main():
     problems_early = []
 
     # 0.1.0 的索引是单一扁平命名空间：<名>/_<名>@<版本>.<os>-<arch>。
-    # 这里以前检查 pkg/pkginfo/（4.x 的布局），迁移之后那个目录根本不存在。
+    # 这里以前检查 pkg/pkginfo/（MacWave 4.x 的布局），迁移之后那个目录根本不存在。
     if not any(args.infosource.glob("*/_*@*.macos-*")) \
        and not any(args.infosource.glob("*/_*@*.linux-*")):
         print(f"🌊 Error: {args.infosource} does not look like a Summerwave index "

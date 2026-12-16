@@ -4,7 +4,7 @@
 >
 > 配套阅读：`docs/TECHNICAL-GUIDE.md` 讲「为什么这样设计」，本文件讲「东西在哪、归谁管」。
 >
-> 适用版本：4.2.0
+> 适用版本：MacWave 4.2.0
 
 ---
 
@@ -76,7 +76,7 @@
 | `help.py` | 三套文本：总帮助、版本信息、子命令帮助 | 子命令帮助只列该命令真正接受的旗标，不承诺做不到的事。新增旗标时必须同步这里，否则模糊测试会把它当「未知选项」而预测错 |
 | `silent.py` | `-s` / `-S` 的**全部实现**，分两段：A 段参数层（`SILENT_COMMANDS` / `strip()` / `apply()`），B 段运行期闸门（`say` / `ask` / `show` / `silence_everything` / `machine_readable`） | 两段共用同一份状态与同一张命令清单，所以合在一个文件里（原名 `quiet.py` 的那半已并入）。**A 段只被 `wave.py` 调用**，必须在分发前跑完：哪些命令能静默（只读命令给 `-s` 要报错而不是静默）、怎么剥掉旗标（`-sX`、`-CsX` 也认）、剥完落到状态。**B 段被 `pkg/` 与 `surfboard/` 调用**：`-s` 在 fd 层把 1、2 指向 `/dev/null`，子进程一起闭嘴；`-sS` 只剥行首 🌊；**错误不走这里**，静默只压噪音。`SILENT_COMMANDS` 是**权威**，`flags.COMMAND_FLAGS` 里那份只用来生成提示文案（`flags.describe("-s")`），两边由 `flags_test.sh` 比对 |
 | `progressjson.py` | `--json-progress` 的**全部实现**：`enable()` 把真正的 stdout dup 一份私有 fd，再把 fd 1 指向 `/dev/null`；`event()` 及其包装函数往私有 fd 写一行一个 JSON 对象 | 给图形界面（WaveUI）与脚本消费安装过程。**stdout 上只允许 NDJSON**，人读输出整体丢弃；stderr 不动，意外 traceback 仍可直接显示。事件种类：plan / step / progress / package / status / summary / done / error —— 失败一律经 `steplog.fail()` 发 error 事件，退出码仍是结论。只接受 `install` / `reinstall` / `upgrade`（`silent.JSON_PROGRESS_COMMANDS`），其余命令给这个旗标会被拒绝；离线契约测试见 `scripts/json_progress_test.sh` |
-| `commands.py` | **子命令元数据的唯一来源**：每条命令的 `name` / `module` / `handler` / `takes_input` / `listed` / `summary` / `usage` / `desc` / `flags` / `examples` | 一张表同时喂 `wave.py` 的分发、`wave -h` 的 Commands 一节、`wave <cmd> --help` 与 man/info 的生成。以前这三处各写一遍，删命令时漏一处就会留下「帮助里有、敲下去 unknown command」的僵尸条目（`wave -h` 从 1.x 一直挂到 2.3.1 才被发现）。加命令只改这里；`scripts/commands_test.sh` 验证模块/函数存在、帮助旗标在 `flags.ALL` 里、README 的命令表与它一致 |
+| `commands.py` | **子命令元数据的唯一来源**：每条命令的 `name` / `module` / `handler` / `takes_input` / `listed` / `summary` / `usage` / `desc` / `flags` / `examples` | 一张表同时喂 `wave.py` 的分发、`wave -h` 的 Commands 一节、`wave <cmd> --help` 与 man/info 的生成。以前这三处各写一遍，删命令时漏一处就会留下「帮助里有、敲下去 unknown command」的僵尸条目（`wave -h` 从 MacWave 1.x 一直挂到 MacWave 2.3.1 才被发现）。加命令只改这里；`scripts/commands_test.sh` 验证模块/函数存在、帮助旗标在 `flags.ALL` 里、README 的命令表与它一致 |
 | `common.py` | **公共旗标的唯一解析入口**：`parse()` 返回 `Options`（`verbose` / `resume` / `skip_ssl` / `install_python_from_source` / `proxy` / `limit_rate` / `timeout_raws` / `timeouts`），外加 `value()`（只有某条命令认识的取值旗标）与 `apply_proxy()`（把 `--proxy` 写进 `*_PROXY` 环境变量） | `cli/flags.py` 管词法、`net/timeouts.py` 管时长语义，**值抠出来与校验（协议前缀、限速、三档超时）只在这里**，报错文案与退出码因此全命令一致。以前 `--proxy` 在 `install` 里校验、在 `selfupdate` 里被静默忽略，同一个旗标两条命令行为不同；`pkginstaller.parse_timeout`、`pkginfohelper._budget`、`latest.resolve_timeout`、`selfupdate.timeouts_from`、`depsinstaller.request_timeout` 也都并到这里。白名单校验仍归各命令自己 |
 | `flags.py` | **argv 拆解的唯一实现**（`flag_name` / `split` / `tokens` / `short_cluster` / `remove_short`），外加「全部旗标」的诊断清单 | 下半部分全是纯函数：不打印、不退出、不读配置，所以 `pkg/` 与 `lib/` 都能直接用。`--name=value` 归一化、`-abc` 拆开、`-sX` 里拿掉 `s`、单独 `-` 终止，这四条规则以前在 `pkginstaller.parse_flags`、`silent.strip`、`upgrader.split_input`、`latest.split_arguments` 各写一遍。清单那一半**只用于诊断**，校验仍归各命令的白名单，`scripts/flags_test.sh` 盯着两边不走散 |
 | `suggest.py` | 两类「你是不是想敲……」：`command()`（命令名）、`closest_name()` / `name_examples()`（包名） | 命令名先查 `MISTYPED` 语义表再按拼写猜，两个阈值（0.7 / 0.83）是穷举 4670 种单字母错误测出来的；包名用编辑距离 + 相似度，install 与 latest **共用这一份**，别再各写一个 |
@@ -105,7 +105,7 @@
 
 这一层只负责「把用户的话翻译成某条命令的调用」，以及「MacWave 自身怎么装、怎么更、
 怎么卸」。**所有对外请求都在 `net/`（见 2.5）**，这里不直接拼地址、不碰证书、不管超时。
-4.4.0 起，命令行文本与旗标拆去了 `cli/`（见 2.2），安装位置解析拆去了 `config/`（见 2.3）；
+MacWave 4.4.0 起，命令行文本与旗标拆去了 `cli/`（见 2.2），安装位置解析拆去了 `config/`（见 2.3）；
 `lib/` 留下入口、步骤追踪、两个只读命令与四个安装/自更新脚本。
 
 | 文件 | 职责 | 关键点 |
@@ -118,7 +118,7 @@
 | `uninstall.sh` | 卸载器 | 确认从终端设备读，标准输入为空时**不能**当作同意；退出码 0 完成 / 1 用法错误或无终端 / 2 权限不足 / 3 部分失败 |
 | `selfupdate.py` | 自更新第一层：判断有没有新版、触发更新、复核结果 | 复核不可省，见技术手册 8.1。`--max-time` 从这里经 `MACWAVE_MAX_TIME` 原样传给脚本，由脚本自己再解析一次；公共旗标统一走 `cli/common.py`。`--dry-run` 在问协议之前停：打印当前→目标版本、分支、协议会不会问、超时与总超时，退 0，不下载、不写 `AGREEMENT.json`、不跑脚本 |
 | `selfupdate.sh` | 自更新第二层：按清单逐文件更新 | 自带清单解析器，因为解析器本身不能依赖「还没下载的文件」。所有下载都走 `fetch_to_file`（超时 + 重试 + 先写分片再 mv），超时值由 `mw_seconds` 把 `40s`/`1min20s`/`2h` 折算成秒 |
-| `versioncompare.py` | **全项目版本号解析、比较、排序的唯一实现** | 序走 PEP 440，于是 `4.4.0-beta1` 排在 `4.4.0` **之下**（按数字段比会得到相反的结论，装过 beta 的人就永远等不到正式版）。软件包的社区后缀（`procursus` / `macwaveteam` / `Xteam`）先归一化成 `X.Y.Z.N` 再比；两段与三段等价；读不出来的串退化成数字段而不是抛异常。自身版本、包版本、依赖版本全走这一份 —— 分成两份迟早给出相反的结论，表现为「指针说已最新、客户端说该升级」 |
+| `versioncompare.py` | **全项目版本号解析、比较、排序的唯一实现** | 序走 PEP 440，于是 MacWave `4.4.0-beta1` 排在 MacWave `4.4.0` **之下**（按数字段比会得到相反的结论，装过 beta 的人就永远等不到正式版）。软件包的社区后缀（`procursus` / `macwaveteam` / `Xteam`）先归一化成 `X.Y.Z.N` 再比；两段与三段等价；读不出来的串退化成数字段而不是抛异常。自身版本、包版本、依赖版本全走这一份 —— 分成两份迟早给出相反的结论，表现为「指针说已最新、客户端说该升级」 |
 | `steplog.py` | 安装流程的步骤追踪（`-v` 时启用） | 失败一律走 `fail()`，一次打出「停在哪一步、请求了哪个 URL、服务器答了什么、下一步该试什么」。没有 `-v` 时只多打这两行诊断，进度输出保持原样 —— 排查不该依赖重跑一次带 `-v` 的安装 |
 
 **`install.sh` 内部的分段结构**（按执行顺序）：
@@ -166,13 +166,13 @@
 
 | 文件 | 职责 | 关键点 |
 | --- | --- | --- |
-| `domains.py` | **所有对外地址的校验与拼装**。名字与默认值在 `config/envvar.py`，这里只做协议校验、边界归一化与拼 URL | 边界归一化：`rstrip("/")` 去掉末尾斜杠，于是 13 处拼接点可以无条件写 `f"{domain}/…"`。默认值仍是 3.x 的地址，不设变量即行为不变。与两份 shell 脚本的同名块由 `scripts/check_domain_defaults.py` 比对（表驱动，也查名字与 pip 索引），漂移会失败 |
+| `domains.py` | **所有对外地址的校验与拼装**。名字与默认值在 `config/envvar.py`，这里只做协议校验、边界归一化与拼 URL | 边界归一化：`rstrip("/")` 去掉末尾斜杠，于是 13 处拼接点可以无条件写 `f"{domain}/…"`。默认值仍是 MacWave 3.x 的地址，不设变量即行为不变。与两份 shell 脚本的同名块由 `scripts/check_domain_defaults.py` 比对（表驱动，也查名字与 pip 索引），漂移会失败 |
 | `tls.py` | `--skip-ssl`、`MACWAVE_CACERT` 与**证书失败分诊**的唯一实现：模块级状态 + `configure()` / `request_kwargs()` / `urlopen_kwargs()` / `curl_flags()`（是否要求跳过校验由 `cli/common.py` 解析后传进来） | 分「请求」与「授权」两段：`install`/`upgrade` 先弹安全询问，答否时 `revoke()`，避免询问形同虚设。**任何发请求的地方都必须带它的返回值**。`MACWAVE_CACERT` 是另一种选择：设了就把它当额外的信任根（requests 走 `verify=<pem>`、urllib 走 `cafile=`、curl 走 `--cacert`），**仍然校验证书链与主机名**；设了却不可读就报错退 1，不静默忽略。优先级 `--skip-ssl` > `MACWAVE_CACERT` > 系统证书库。另提供 `explain()` / `hints()`：把 requests / urllib3 / curl 的失败文本归成「过期 / 自签或私有 CA / 链不完整 / 主机名不匹配 / 纯网络问题」五类，各给各的下一步（过期找镜像维护者、自签找网管要根证书、主机名不匹配**不许**用 `--skip-ssl` 绕过、连不上根本不是 TLS 问题）。分诊只在确定是证书问题时做一次不校验的握手，读对端证书的 notAfter 与 SAN（同一主机只做一次），读不到就跳过 |
 | `signature.py` | **GPG 验签的唯一实现**，也是「签名相关的东西放哪」的唯一定义：`SUMS_NAME` / `SIG_NAME`、`PINNED_FINGERPRINTS`、`keys_dir()` / `public_keys()` / `fingerprints_of()`、`verify_detached()`、结果常量（`ok` / `no-signature` / `no-keys` / `no-gpg` / `bad-signature`） | 公钥在仓库 `Keys/`、安装树 `<prefix>/Keys/`，同一份；`Keys/` 在 `scripts/assets.txt` 里，随安装清单下发，所以装过的人本地就有信任根。轮换期间目录里可能有**两把**钥匙，**任意一把验通即可**。验签用临时 `GNUPGHOME`，不碰用户钥匙环、不弹 pinentry。**当前只做预留**：2026-12-01 之前的 Release 没有 `SHA256SUMS.asc`，这时强制验签会把历史版本全判成失败，所以还没接进下载路径；`scripts/signature_test.sh` 钉住语义 |
 | `timeouts.py` | 三档超时（连接 / 读数据 / 总时长）的解析与折算 | 唯一来源是 `FLAG_FIELDS`；命令行文本原样下传到 shell 层，由 `curl` 自己再解析一次 —— 两层各自取值是为了让「Python 等得住、curl 也知道」 |
 
 **这一层的契约是可执行的**：`scripts/net_policy_test.sh` 用 AST 检查每个 `requests` /
-`urlopen` / `curl` 调用点，缺 `**tls.request_kwargs()` 之类就红。4.1.5 一次修了三处
+`urlopen` / `curl` 调用点，缺 `**tls.request_kwargs()` 之类就红。MacWave 4.1.5 一次修了三处
 「解析了但没生效」，这类错误读代码看不出来，只有真的拿自签证书去试才暴露。
 
 ### 2.6 `pkg/` —— 软件包层
@@ -225,15 +225,15 @@
 | `audit_deps.py` | 数据审计：检查数据完整性，或把已装产物的实际动态库引用与声明对比 |
 | `LOCAL-cache_probe.py` | 开发机排障，不参与 CI（`LOCAL-` 前缀的文件只在本机，被 `.gitignore` 忽略）：探测 DeepSeek 前缀缓存是否生效，四条已知形状的请求把「缓存命中率掉了」分清是平台侧还是 agent 客户端（头部注入动态内容 / 自动摘要 / 中途改规则）。key 只从 `DEEPSEEK_API_KEY` 读 |
 | `linksafety_test.sh` | 产物里的符号链接：树内与系统位置放行、越界拒绝（绝对路径 / 相对爬出 / 指向目录 / 悬空但指向外面）、真实漏斗拒绝且不留半成品、合法产物不被误杀 |
-| `minos_test.sh` | `min_os`（实验性，4.3 转正）：版本串解析（位数不同也比）、低于声明才提醒、字段缺失必须静默、非交互往安全侧倒、`--force` 越过、info 三种格式里没有声明时不出现、回填脚本幂等。离线 |
+| `minos_test.sh` | `min_os`（实验性，MacWave 4.3 转正）：版本串解析（位数不同也比）、低于声明才提醒、字段缺失必须静默、非交互往安全侧倒、`--force` 越过、info 三种格式里没有声明时不出现、回填脚本幂等。离线 |
 | `structure_test.sh` | 项目结构自检：`scripts/components.txt` 里的每个组件，`wave.py` 都建了 sys.path、`install.sh` 都建了目录、CI 都覆盖；并且脚本与 CI 里不许再手写一份「lib pkg surfboard」 |
 | `net_policy_test.sh` | 传输层契约（AST，不是 grep）：每个 `requests` 调用都带 `**tls.request_kwargs()`、每个 `urlopen` 都带 `**tls.urlopen_kwargs()`、每个 `curl` 都有超时且 SSL 旗标只来自 `tls.curl_flags()`、SSL 开关只出现在 `net/tls.py` |
 | `domains_test.sh` | 地址层：默认值、环境变量覆盖与校验、`url` 从不被读（`--install-from-source` 已在 0.1.0 彻底删除）、两份 shell 脚本的域名块与 `domains.py` 是否一致。纯离线，所以放在需联网的测试之前 |
 | `check_domain_defaults.py` | 只做一件事：比对 `config/envvar.py` 与两份 shell 脚本里的域名默认值 + pip 索引。shell 那两份是被 curl 下来直接执行的，没法 source，只能内联；三处同源靠脚本盯着。扫的是 `envvar.DOMAINS` 这张表，所以改名 / 加项不用改脚本；shell 里冒出表上没有的 `MACWAVE_*_DOMAIN` 也会红 |
-| `sync_payloads.py` | 把索引里登记的产物取回本地并按 4.0 的命名摆好，落盘前核对索引里的 sha256。`--source payload` 时从我们自己的 Release 取（给镜像站同步用） |
+| `sync_payloads.py` | 把索引里登记的产物取回本地并按 MacWave 4.0 的命名摆好，落盘前核对索引里的 sha256。`--source payload` 时从我们自己的 Release 取（给镜像站同步用） |
 | `publish_payloads.py` | 把上一步的结果发布到 `Bottle` / `Deps` 的 Release：tag 是包名，只增不删，同名同大小跳过 |
-| `backfill_file_field.py` | 数据迁移：给 3.x 的版本记录补上 4.0 需要的 `file` 字段（取 `url` 末段，与 3.x 实际用过的名字一致）。幂等 |
-| `build_update_commands.py` | 生成 `Selfupdate/macwavedata/<版本>/update_commands.sh`。**发版必跑**：漏一个文件，升级后的安装就找不到自己的命令。清单来源两条路（`--files` 或 `--ref` 读仓库树），**过滤统一在 `sanitize()` 里做**，不管走哪条都挡掉 `__pycache__` / `.pyc` / `EXCLUDED` / 不在 `scripts/components.txt` 列出的组件目录之下的路径 —— 4.1.1 曾因为 `--files pkg/*` 把 `pkg/__pycache__` 与 `lib/install.sh` 写进清单，客户端对前者 404、对后者覆盖了安装目录里的副本。`--delta` 过滤后为空要硬失败，否则升级会「成功」但一个文件都不换 |
+| `backfill_file_field.py` | 数据迁移：给 MacWave 3.x 的版本记录补上 MacWave 4.0 需要的 `file` 字段（取 `url` 末段，与 MacWave 3.x 实际用过的名字一致）。幂等 |
+| `build_update_commands.py` | 生成 `Selfupdate/macwavedata/<版本>/update_commands.sh`。**发版必跑**：漏一个文件，升级后的安装就找不到自己的命令。清单来源两条路（`--files` 或 `--ref` 读仓库树），**过滤统一在 `sanitize()` 里做**，不管走哪条都挡掉 `__pycache__` / `.pyc` / `EXCLUDED` / 不在 `scripts/components.txt` 列出的组件目录之下的路径 —— MacWave 4.1.1 曾因为 `--files pkg/*` 把 `pkg/__pycache__` 与 `lib/install.sh` 写进清单，客户端对前者 404、对后者覆盖了安装目录里的副本。`--delta` 过滤后为空要硬失败，否则升级会「成功」但一个文件都不换 |
 | `update_commands.template.sh` | 升级脚本的模板。`want` 失败一律 `exit 1`（不是 `return`）—— 调用方是一串裸的 `want`，脚本没有 `set -e`、也不看返回值，`return` 会让「有文件没下到」被当成成功。`mv` 就位、`chmod +x` 同样要检查。报错里的地址过 `redact_url`，用镜像时不会把密码打进终端 |
 | `update_commands_test.sh` | 上面两件的回归（37 条）：脏清单过滤、`--delta` 空集拒绝、可执行位、报错打码的四种输入、404 必须让整次失败、`mv` 覆盖失败（用 `chflags uchg` 制造）也必须失败 |
 | `update_commands.template.sh` | 上面那份生成脚本的模板，改清单结构时改这里（失败语义与地址打码的细节见上一行） |
@@ -254,7 +254,7 @@
 
 | 文件 | 作用 |
 | --- | --- |
-| `format-test.yml` | 在多个 Python 版本上跑格式与回归；分支列表里包含若干历史分支。除原有的格式/依赖/链接/升级/自更新之外，4.1 又加了三个**纯离线**步骤（`message`、`latest`、`info format`），它们排在需要联网的步骤之前 —— 报错文本和输出格式坏了，没必要再等网络超时 |
+| `format-test.yml` | 在多个 Python 版本上跑格式与回归；分支列表里包含若干历史分支。除原有的格式/依赖/链接/升级/自更新之外，MacWave 4.1 又加了三个**纯离线**步骤（`message`、`latest`、`info format`），它们排在需要联网的步骤之前 —— 报错文本和输出格式坏了，没必要再等网络超时 |
 | `sync-release-branch.yml` | 主分支与发布分支的自动镜像，只做快进，分叉即报错 |
 | `portable-python.yml` | 上游有了新的 CPython 时更新 `Python` 仓库的 `pythondata/<版本>/python_url.toml` 与 `pythondata/latest.toml`：下载、算 sha256、确认压缩包里真有解释器 |
 | `sync-payloads.yml` | 抓上游产物 → 核对索引里的 sha256 → 发布到 `Bottle` / `Deps` 的 Release，再回读比对。**必须跑在 GitHub 托管的 Runner 上**：从大陆访问 `github.com` 实测三次里两次连 TCP 都建不起来 |
@@ -280,8 +280,8 @@ MacWave 装完之后，机器上会有两类目录：**代码树**（安装根�
 | --- | --- | --- |
 | `Shore/` | 解开的东西本体：`Shore/<名>/<版本>/`，软件包与依赖同构，每个版本目录里有一份 `Note` 收据 | 安装核心、安装编排 |
 | `bin/` | **所有命令入口的软链接**：`<名>@<版本>` 每条一个，外加不带版本号的那条。**已在 PATH 上** | 安装核心、链接模块 |
-| `venv/` | **私有 Python 虚拟环境**（3.0.6 起）：`requests` / `packaging` / `rich` 装在这里，与系统 Python 升级解耦 | 安装器、自更新 |
-| `python/` | **自带的便携 CPython**（3.0.6 起）：`<版本>/` + `current` 符号链接。入口默认用它，因此用户机器上的 `python3` 由谁接管都不影响运行 | 安装器、自更新 |
+| `venv/` | **私有 Python 虚拟环境**（MacWave 3.0.6 起）：`requests` / `packaging` / `rich` 装在这里，与系统 Python 升级解耦 | 安装器、自更新 |
+| `python/` | **自带的便携 CPython**（MacWave 3.0.6 起）：`<版本>/` + `current` 符号链接。入口默认用它，因此用户机器上的 `python3` 由谁接管都不影响运行 | 安装器、自更新 |
 | `lib/` | 入口、步骤追踪、`latest` / `mirror`、安装与自更新脚本 | 安装器、自更新 |
 | `cli/` | 命令行层：帮助、旗标与 argv 拆解、拼写建议、`-s`/`-S` | 安装器、自更新 |
 | `config/` | 安装位置层：配置目录解析、启动自检 | 安装器、自更新 |
@@ -290,7 +290,7 @@ MacWave 装完之后，机器上会有两类目录：**代码树**（安装根�
 | `surfboard/` | 依赖处理与路径重写模块 | 安装器、自更新 |
 | `downloads/tmp/` | 下载缓存与断点续传文件 | 下载器 |
 
-**为什么 `bin/` 里只放链接。** 真实文件都在 `Shore/<名>/<版本>/` 里（目录名带版本号），直接放进 PATH 也能用，但用户就得敲带版本号的命令。所以每个可执行文件在 `bin/` 里有一条带版本号的链接，`wave link` 再加一条不带版本号的。「带版本号精确调用」与「不带版本号跟随默认」就统一在同一层解决 —— 4.x 为此单开过 `links/`，1.0 把它并进了 `bin/`。
+**为什么 `bin/` 里只放链接。** 真实文件都在 `Shore/<名>/<版本>/` 里（目录名带版本号），直接放进 PATH 也能用，但用户就得敲带版本号的命令。所以每个可执行文件在 `bin/` 里有一条带版本号的链接，`wave link` 再加一条不带版本号的。「带版本号精确调用」与「不带版本号跟随默认」就统一在同一层解决 —— MacWave 4.x 为此单开过 `links/`，MacWave 1.0 把它并进了 `bin/`。
 
 ### 3.2 包目录内部
 
@@ -312,7 +312,7 @@ MacWave 装完之后，机器上会有两类目录：**代码树**（安装根�
 
 **读取规则是系统级优先，且带容错**：系统级文件存在但内容损坏、或缺少安装根目录字段时，同样回落到用户级。
 
-这个规则是历史遗留，也是 2.8 之前那个经典故障的成因 —— 残留的旧系统级配置会永久遮蔽新写的用户级配置。今天迁移逻辑会自动处理，但手工排查时仍要**两处都看**。
+这个规则是历史遗留，也是 MacWave 2.8 之前那个经典故障的成因 —— 残留的旧系统级配置会永久遮蔽新写的用户级配置。今天迁移逻辑会自动处理，但手工排查时仍要**两处都看**。
 
 ### 3.4 已安装包数据库
 
@@ -330,10 +330,10 @@ MacWave 装完之后，机器上会有两类目录：**代码树**（安装根�
 
 ## 四、数据仓库
 
-数据仓库分两代：**3.x 用 `configdata` 一个仓库**，**4.0 拆成 `Selfupdate` + `Python`**。
+数据仓库分两代：**MacWave 3.x 用 `configdata` 一个仓库**，**MacWave 4.0 拆成 `Selfupdate` + `Python`**。
 确切的文件树、命名与发布规则见 [DATA-LAYER.md](DATA-LAYER.md)，这里只讲「谁在哪」。
 
-### 4.0 的布局
+### MacWave 4.0 的布局
 
 | 仓库 | 路径 | 作用 |
 | --- | --- | --- |
@@ -347,18 +347,18 @@ MacWave 装完之后，机器上会有两类目录：**代码树**（安装根�
 两者分开是因为体积与发布节奏不同：一个几十字节，一个每架构约 26 MB。
 内置运行时（自带 curl）用 `SUMMERWAVE_RUNTIME_DOMAIN`；它不是软件包，单独仓库发布。
 
-`update_commands.sh` 同时取代了 3.x 的 `files_info`（缩进树清单）与 `updatedata/`
+`update_commands.sh` 同时取代了 MacWave 3.x 的 `files_info`（缩进树清单）与 `updatedata/`
 （迁移开关与脚本）：它自己知道该下哪些文件，所以能只列变动的那些；目录结构变更的迁移
 也写在同一个脚本里。
 
-### 3.x 的 `configdata`
+### MacWave 3.x 的 `configdata`
 
 这个仓库只有三样东西，但每一样都直接影响安装与升级。
 
 ### 4.1 目录结构
 
-> 下表是 **3.x** 的布局。4.0 不再读写这些路径，但 `configdata` 仍保留一份
-> 「4.0 锚点」，让 3.x 用户能被跨大版本守卫拦到官网去重装。
+> 下表是 **MacWave 3.x** 的布局。MacWave 4.0 不再读写这些路径，但 `configdata` 仍保留一份
+> 「MacWave 4.0 锚点」，让 MacWave 3.x 用户能被跨大版本守卫拦到官网去重装。
 
 | 路径 | 作用 |
 | --- | --- |
@@ -370,7 +370,7 @@ MacWave 装完之后，机器上会有两类目录：**代码树**（安装根�
 
 ### 4.2 约定
 
-**版本号目录必须逐个补齐。** 查找只按「正在安装的完整版本号」进行，所以 3.0 的迁移脚本要在 3.0、3.0.1、3.0.2、3.0.3、3.0.4 各放一份。脚本本身幂等，重复放置无副作用。
+**版本号目录必须逐个补齐。** 查找只按「正在安装的完整版本号」进行，所以 MacWave 3.0 的迁移脚本要在 3.0、3.0.1、3.0.2、3.0.3、3.0.4 各放一份。脚本本身幂等，重复放置无副作用。
 
 **标记文件的三种状态要分清**：存在且为真 → 执行迁移；拉不到或不存在 → 按「没改」静默跳过；标记为真但脚本拉不到 → 报错退出。最后一条是为了避免半迁移状态。
 
@@ -518,13 +518,13 @@ MacWave 装完之后，机器上会有两类目录：**代码树**（安装根�
 | `.Pseudocode/` | 废弃 | 早期伪代码，与现有实现不一致，不要作为参考 |
 | `infosource/fill_deps.py` | 不可运行 | 内含写死的旧本地路径，仅记录当年的填充方式 |
 | `configdata/versiondata/latest_test_version` | 空文件 | 占位，测试流程读取 |
-| 历史分支上的旧实现 | 只读参考 | 1.x 是单文件、2.x 是平铺文本索引，与现在完全不同 |
+| 历史分支上的旧实现 | 只读参考 | MacWave 1.x 是单文件、MacWave 2.x 是平铺文本索引，与现在完全不同 |
 | `docs/CI-AND-PITFALLS_20261012.md` | 归档快照 | 与主文档并存，内容是某一时点的踩坑记录 |
 | `.codex/`、`.pycharm/`、`.vscode/` | 编辑器配置 | 与运行无关 |
 
 **另外两条不要动的东西**：
 
-旧数据分支（`legacy-infosource`、`legacy-configdata`）已被改名，3.0 之前的客户端会因此取不到数据。这是有意的行为，不要「修复」它。
+旧数据分支（`legacy-infosource`、`legacy-configdata`）已被改名，MacWave 3.0 之前的客户端会因此取不到数据。这是有意的行为，不要「修复」它。
 
 `.templates/` 里的占位文件不参与执行。修改它们不会影响任何行为 —— 如果发现代码读了它们，那是 bug。
 
@@ -548,7 +548,7 @@ MacWave 装完之后，机器上会有两类目录：**代码树**（安装根�
 
 *本文件与 `docs/TECHNICAL-GUIDE.md` 配套：前者讲文件与约定，后者讲原理与排查。*
 
-> 已知不一致：本文件已跟到 **0.1.0**，而 `docs/TECHNICAL-GUIDE.md` 的正文仍以 **3.0.4** 为基准
-> （0.1.0 只复核了它的第四章「安装与运行时目录」，其余章节是 4.x 及更早的叙述）。
-> 查当前行为时以本文件、`docs/PROJECT_CONTEXT.md` 和源码为准；技术手册的 1.x/2.x/3.x
+> 已知不一致：本文件已跟到 **0.1.0**，而 `docs/TECHNICAL-GUIDE.md` 的正文仍以 **MacWave 3.0.4** 为基准
+> （0.1.0 只复核了它的第四章「安装与运行时目录」，其余章节是 MacWave 4.x 及更早的叙述）。
+> 查当前行为时以本文件、`docs/PROJECT_CONTEXT.md` 和源码为准；技术手册的 MacWave 1.x/2.x/3.x
 > 章节仍然可靠 —— 那些是历史，不会再变。

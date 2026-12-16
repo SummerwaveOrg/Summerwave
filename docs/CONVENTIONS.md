@@ -5,7 +5,7 @@
 
 - 新约定先写进这里，再改代码；
 - 代码与本文冲突时，以本文为准，并当场修代码；
-- 4.x 的历史约定不在这里（见 `docs/RELEASE-4.*.md` 与 `docs/BRANCH-HISTORY.md`）。
+- MacWave 4.x 的历史约定不在这里（见 `docs/RELEASE-4.*.md` 与 `docs/BRANCH-HISTORY.md`）。
 
 ---
 
@@ -39,7 +39,7 @@ v<版本>[-<渠道>.<序号>][@<构建时刻>]
 
 ## 二、自更新：没有 `Selfupdate` 仓库
 
-4.x 的自更新要读 `MacWaveOrg/Selfupdate` 里的 `macwavedata/latest.toml`（版本指针）、
+MacWave 4.x 的自更新要读 `MacWaveOrg/Selfupdate` 里的 `macwavedata/latest.toml`（版本指针）、
 `<版本>/files.txt`（文件清单）、`<版本>/update_commands.sh`（要被 bash 执行的脚本）。
 **0.1.0 全部取消**：
 
@@ -69,8 +69,8 @@ v<版本>[-<渠道>.<序号>][@<构建时刻>]
   `config/platforminfo.py` 的 `bottle_tag`）。一个目录放所有平台的记录。
 - 客户端默认地址：`raw.githubusercontent.com/SummerwaveOrg/SeaLane/HEAD`。
 
-4.x 的索引 `MacWaveOrg/infosource`（`pkg/pkginfo_<arch>/…`）**冻结保留**，
-只为让现存 4.x 机器继续工作。
+MacWave 4.x 的索引 `MacWaveOrg/infosource`（`pkg/pkginfo_<arch>/…`）**冻结保留**，
+只为让现存 MacWave 4.x 机器继续工作。
 
 ---
 
@@ -82,7 +82,7 @@ v<版本>[-<渠道>.<序号>][@<构建时刻>]
 - 客户端默认地址：
   `SUMMERWAVE_BOTTLE_DOMAIN` 与 `SUMMERWAVE_DEPS_DOMAIN` 都指向
   `https://github.com/SummerwaveOrg/Bottle/releases/download`。
-- 4.x 的 `MacWaveOrg/Bottle`、`MacWaveOrg/Deps` 冻结保留。
+- MacWave 4.x 的 `MacWaveOrg/Bottle`、`MacWaveOrg/Deps` 冻结保留。
 
 ---
 

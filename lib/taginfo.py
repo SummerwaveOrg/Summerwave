@@ -31,7 +31,7 @@ from typing import NamedTuple
 
 CHANNELS = ("rc", "beta")
 
-# 版本段允许 1.2 / 1.2.3 / 1.2.3.4，以及 4.x 时代的「特殊版本」（例如 2.1.5-procursus）。
+# 版本段允许 1.2 / 1.2.3 / 1.2.3.4，以及 MacWave 4.x 时代的「特殊版本」（例如 2.1.5-procursus）。
 # 版本号本身也可能是时间戳（0.1.0 起就是 `2026.11.26-15:52:43`），所以冒号也算合法字符
 _VERSION = r"[0-9][0-9A-Za-z.+_:\-]*"
 _STAMP = r"\d{4}-\d{2}-\d{2}T\d{4}Z"
@@ -72,7 +72,7 @@ def parse(tag: str) -> TagInfo:
     version = match.group("version") or ""
     if not version:
         raise ValueError(f"release tag has no version: {tag!r}")
-    # 版本号里允许 `-`（4.x 有 2.1.5-procursus 这类），但那让「未知渠道」也能混进来：
+    # 版本号里允许 `-`（MacWave 4.x 有 2.1.5-procursus 这类），但那让「未知渠道」也能混进来：
     # `v1.2.3-dev.1` 会被当成版本号 1.2.3-dev.1。凡是 `<词>.<数字>` 结尾的，
     # 只认 rc / beta，其余一律拒绝 —— 猜错了会挑错版本，而且不报错。
     if re.search(r"-[A-Za-z][A-Za-z0-9_]*\.\d+$", version):

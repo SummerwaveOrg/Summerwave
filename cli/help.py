@@ -135,7 +135,7 @@ GLOBAL_FLAGS = [
 OVERVIEW = [
     {
         # 命令这一节**从 cli/commands.py 生成**，不再手写：手写的那份曾经把
-        # 一条 1.x 就删掉的命令一直列到 2.3.1。枚举 registry 就不会有僵尸条目 ——
+        # 一条 MacWave 1.x 就删掉的命令一直列到 MacWave 2.3.1。枚举 registry 就不会有僵尸条目 ——
         # 删命令只删一处，帮助、手册、分发同时消失。
         "id": "commands",
         "title": "Commands",

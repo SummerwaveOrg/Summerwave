@@ -85,7 +85,7 @@ shell 侧（`install.sh`、`selfupdate.sh`）有一份逐字对应的副本，�
                                                    （记录名去掉前导下划线，镜像生成）
 ```
 
-记录是 `field: "value"` 的平铺文本。4.0 起新增 `file` 字段（上游那份文件的名字）：
+记录是 `field: "value"` 的平铺文本。MacWave 4.0 起新增 `file` 字段（上游那份文件的名字）：
 
 ```
 package: "jq"
@@ -96,12 +96,12 @@ sha256: "..."
 ```
 
 - `file` 决定落盘名里的扩展名，**必填**（`resolve_payload()` 缺它会报数据缺陷）。
-- `url` **不读**。它只是给人和审计看的上游线索。3.x 的 `--install-from-source`
-  （读 `url` 直接回上游装）自 4.4 起从 CLI 下线，0.1.0 把下层的 `from_source` 分支
+- `url` **不读**。它只是给人和审计看的上游线索。MacWave 3.x 的 `--install-from-source`
+  （读 `url` 直接回上游装）自 MacWave 4.4 起从 CLI 下线，0.1.0 把下层的 `from_source` 分支
   也删了 —— 一条绕开自有存储的路只要还在代码里，早晚会被重新接上。
-- 3.x 不认 `file`，会忽略，所以这次改动对 3.x 是安全的。
+- MacWave 3.x 不认 `file`，会忽略，所以这次改动对 MacWave 3.x 是安全的。
 
-4.2 起多了一个**可选**字段 `min_os`（实验性，4.3 转正）：
+MacWave 4.2 起多了一个**可选**字段 `min_os`（实验性，MacWave 4.3 转正）：
 
 ```
 min_os: "12.1"
@@ -186,7 +186,7 @@ branch = "1.0"
 为什么分两个文件：`latest.toml` 每次发版都变，`update_commands.sh` 按版本冻结。混在一起
 就没法让装了旧版本的用户继续用他们那份说明——而旧版本仍在运行。
 
-`update_commands.sh` 取代了 3.x 的 `files_info`（缩进树清单）与 `updatedata/`（迁移开关），
+`update_commands.sh` 取代了 MacWave 3.x 的 `files_info`（缩进树清单）与 `updatedata/`（迁移开关），
 同时承担两件事：**下载哪些文件**、**目录结构变更时怎么迁移**。它由
 `scripts/build_update_commands.py` 生成，通过环境变量与客户端交互：
 
@@ -242,7 +242,7 @@ amd64_sha256 = "600c..."
 <SUMMERWAVE_CORE_DOMAIN>/<分支>/<仓库内路径>
 ```
 
-3.x 与 4.0 相同的 22 个文件：`lib/` 7 个、`pkg/` 8 个、`surfboard/` 7 个。
+MacWave 3.x 与 MacWave 4.0 相同的 22 个文件：`lib/` 7 个、`pkg/` 8 个、`surfboard/` 7 个。
 `update_commands.sh` 里的 `want <路径> <是否 +x>` 逐条列出。
 
 ## 四、客户端取值顺序

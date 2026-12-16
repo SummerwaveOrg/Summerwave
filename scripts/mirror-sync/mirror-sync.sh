@@ -276,7 +276,7 @@ CUR=""
 # 所以镜像必须按 tag 铺目录 —— 按分支铺的话路径永远对不上，取核心本体必 404。
 #
 # tag 列表从 GitHub 的发布接口取（api.github.com，校园网实测成功率最高）。
-# 不读 configdata：它 2026-11-28 已归档，读出来的是 4.x 时期的 branch: 4.1。
+# 不读 configdata：它 2026-11-28 已归档，读出来的是 MacWave 4.x 时期的 branch: 4.1。
 if (( DRY_RUN )); then
     note "演练模式：仍会向 GitHub 查询发布 tag 列表"
 fi

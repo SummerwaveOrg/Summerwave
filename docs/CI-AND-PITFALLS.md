@@ -138,7 +138,7 @@ Warning: 1 library reference(s) exist in this installation but could not be link
 
 ### 5. 依赖数据：`--ver` / 版本 / 路径全链路
 
-- 依赖产物 URL 曾经在 `surfboard/depsinfo_<arch>/` 下，3.0 起搬到独立仓库
+- 依赖产物 URL 曾经在 `surfboard/depsinfo_<arch>/` 下，MacWave 3.0 起搬到独立仓库
   `SummerwaveOrg/SeaLane` 的 `deps/depsinfo/`（0.1.0 起不再按架构分目录）。
   **改数据前先确认改的是哪个仓库** ——
   我在这上面推错过一次（MacWave 仓库里还留着一个旧结构的 `SeaLane` 分支镜像）。
@@ -202,7 +202,7 @@ CI 传 145 分钟，step timeout 165 分钟只当兜底。
 （**只发给 api.github.com**），CI 里已经传了 `GITHUB_TOKEN`。
 回归脚本会把限流/403 识别成 **SKIP**（环境问题），而不是 FAIL。
 
-### 10. 升级「成功」了，但两个 404 和一次覆盖都没被当成失败（4.1.1）
+### 10. 升级「成功」了，但两个 404 和一次覆盖都没被当成失败（MacWave 4.1.1）
 
 **现象**：`wave selfupdate` 从 4.1.0 升 4.1.1，终端里是这样：
 

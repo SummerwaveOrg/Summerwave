@@ -24,7 +24,7 @@
 set -u
 
 # ==========================================
-# 迁移：旧版外部配置目录（4.7）
+# 迁移：旧版外部配置目录（MacWave 4.7）
 # ==========================================
 #
 : "${MACWAVE_INSTALL_DIR:?MACWAVE_INSTALL_DIR is required}"
@@ -60,9 +60,9 @@ mw_say_err() {
 #
 # 为什么闸门在这里，而不是在客户端：判据必须是**目标版本**的协议，而运行中的
 # 客户端的 lib/selfupdate.py 属于它自己那一版，常量永远是旧的。2026-11-24 的
-# 实测形态：4.5.2 升 4.6.0，跑的是 4.5.2 的 selfupdate.py，读到的是
-# ID=2026-11-17 / INTRODUCED_IN=4.4.0，于是「记录里就是这一版」直接放行 ——
-# 4.6.0 换成 Apache-2.0 之后重新落款的新协议一次都没被问到。
+# 实测形态：MacWave 4.5.2 升 MacWave 4.6.0，跑的是 MacWave 4.5.2 的 selfupdate.py，读到的是
+# ID=2026-11-17 / INTRODUCED_IN=MacWave 4.4.0，于是「记录里就是这一版」直接放行 ——
+# MacWave 4.6.0 换成 Apache-2.0 之后重新落款的新协议一次都没被问到。
 #
 # 本脚本由客户端从**目标分支**拉下来执行，还被 latest.toml 里的
 # update_commands_sha256 钉住，常量与本版一致 —— 所以任何年龄的客户端都会在
@@ -72,7 +72,7 @@ mw_say_err() {
 # 两边都问会连问两次。判据是 MACWAVE_CURRENT_VERSION 是否为空 —— install.sh
 # 一律传空，selfupdate.sh 传的是本机已装版本。
 
-# 4.7 起不再有协议闸门：用户按下 y 就是同意（install.sh 问过那一次），
+# MacWave 4.7 起不再有协议闸门：用户按下 y 就是同意（install.sh 问过那一次），
 # 升级时执行 `wave selfupdate` 本身就是选择继续。以前这里是「按版本冻结的一份
 # 脚本 + 一个记录文件」，两者都要跟 lib/selfupdate.py 里的常量保持一致 ——
 # 而那个「记录到没到这一版」的推断从来就不可靠。协议地址仍然印出来，仅此而已。
@@ -170,7 +170,7 @@ file_sha256() {
 verify_hash() {
     # verify_hash <仓库内路径> <已下载的文件> <期望哈希>
     #
-    # 4.4 是**实验期**：默认只警告，装还是照装。理由是老客户端拿不到这份判断
+    # MacWave 4.4 是**实验期**：默认只警告，装还是照装。理由是老客户端拿不到这份判断
     # （它们跑的是自己那份老脚本），真正的强制要等客户端版本铺开。开关：
     #   MACWAVE_WANT_HASHES=1   客户端要求校验（由 install.sh / selfupdate.sh 置）
     #   MACWAVE_STRICT_HASHES=1 不符即失败（未来的默认，现在不设）
@@ -208,7 +208,7 @@ want() {
         echo "🌊   $(redact_url "$url")" >&2
         # 404 有两种完全不同的原因：单个文件被删了，或者整棵 core/<分支>/ 压根没同步。
         # 后者是新分支上线当天的常态（镜像一天只跑一次），而且症状看起来一模一样 ——
-        # 2026-11-19 装 4.4.0 时就被这条绕了：日志里只说某一个文件下不到。
+        # 2026-11-19 装 MacWave 4.4.0 时就被这条绕了：日志里只说某一个文件下不到。
         mw_say_err "🌊 If every file fails like this, the mirror has not synced branch $MACWAVE_BRANCH yet." \
                    "🌊 如果每个文件都这样，说明镜像还没同步 ${MACWAVE_BRANCH} 这个分支。"
         mw_say_err "🌊 Run scripts/mirror-sync/mirror-sync.sh on the mirror (see docs/MIRROR-SETUP.md)." \
@@ -217,8 +217,8 @@ want() {
         # `want ...`，没有 `|| exit`，脚本也没有 set -e。用 return 1 的话
         # 调用方不看返回值，于是「有文件没下到」会被当成更新成功，客户端照旧
         # 写 var/config.sh —— 安装树缺文件但版本号已经前进了，这种状态最难查。
-        # 2026-10-30 的 4.1.1 就是这样：两个 __pycache__ 路径 404 之后，
-        # 那一步仍然打印了 "MacWave has been updated to 4.1.1!"。
+        # 2026-10-30 的 MacWave 4.1.1 就是这样：两个 __pycache__ 路径 404 之后，
+        # 那一步仍然打印了 "MacWave has been updated to 4.1.1!"（那一版就是 MacWave 4.1.1）。
         exit 1
     fi
     # 校验放在 chmod 之前：先确认字节对不对，再决定要不要给它执行位
@@ -256,9 +256,9 @@ tree_complete() {
     #
     # 为什么不能只看 lib/wave.py 在不在：那种判据会把三种坏树当成好树 ——
     #   1. 上一版留下的一半升级（下到第 20 个文件时断网 / Ctrl-C）
-    #   2. 跨版本跳级升级：4.1.0 直接升 4.3.3，delta 只含 4.3.2→4.3.3 的差异
-    #   3. 文件被手工删过（2026-11-15 就出现过：4.4 的迁移删掉 lib/configerror.py，
-    #      但 lib/wave.py 还是 4.3.x 的，于是 wave 连启动都做不到）
+    #   2. 跨版本跳级升级：MacWave 4.1.0 直接升 4.3.3，delta 只含 4.3.2→4.3.3 的差异
+    #   3. 文件被手工删过（2026-11-15 就出现过：MacWave 4.4 的迁移删掉 lib/configerror.py，
+    #      但 lib/wave.py 还是 MacWave 4.3.x 的，于是 wave 连启动都做不到）
     # 缺一个就走全量，代价是多重下几个文件，换的是「永远能自愈」。
     local path
     for path in $FULL_FILES; do
@@ -305,7 +305,7 @@ main() {
     # 约束：以当前用户身份执行，需要管理员权限时自己 sudo，失败要 exit 非零，
     # 且必须幂等。
 
-    # 4.1.6：传输层从 lib/ 搬到 net/。新位置的三个文件已由 install_delta 下好
+    # MacWave 4.1.6：传输层从 lib/ 搬到 net/。新位置的三个文件已由 install_delta 下好
     # （发版时用 --new 把它们排在 delta 最前面），这里只清掉旧位置的同名文件。
     # 不删其实也能跑 —— 没有代码再 import 它们 —— 但留着会让「安装树里到底有哪份
     # tls.py」变成两说，下次改策略时容易改到没人用的那一份。
@@ -317,17 +317,17 @@ main() {
         fi
     done
 
-    # 4.4.0：配置解析与命令行层从 lib/ 搬到了 config/ 与 cli/。新位置的文件已经由
+    # MacWave 4.4.0：配置解析与命令行层从 lib/ 搬到了 config/ 与 cli/。新位置的文件已经由
     # 上面的 install_fresh / install_delta 下好（`want` 会先 mkdir -p，所以这两个
     # 目录在旧安装树里也会被建出来），这里清掉 lib/ 下的平铺副本。
     #
-    # 这一条比 4.1.6 那条**更**不能省：4.1.6 的旧文件已经没有代码 import，留着只是
+    # 这一条比 MacWave 4.1.6 那条**更**不能省：MacWave 4.1.6 的旧文件已经没有代码 import，留着只是
     # 说不清；而这里 lib/ 仍在 sys.path 上，留着 lib/help.py 就等于「同一个模块有
     # 两份，哪份生效看路径顺序」—— wave.py 把 cli/ 排在 lib/ 之前，于是跑的是新的，
     # 但下一次有人调整顺序就会悄悄退回旧代码。删掉才没有第二种可能。
     #
-    # lib/quiet.py 是漏过一次的：4.1.4 起它一直在清单里，4.4 把它并进了
-    # cli/silent.py，但它没被列进这份删除名单 —— 于是从 4.1.4~4.3.3 升上来的树里
+    # lib/quiet.py 是漏过一次的：MacWave 4.1.4 起它一直在清单里，MacWave 4.4 把它并进了
+    # cli/silent.py，但它没被列进这份删除名单 —— 于是从 MacWave 4.1.4~4.3.3 升上来的树里
     # 会永久留一份没人 import 的 quiet.py。查出来时是 2026-11-15。
     for stale in "$MACWAVE_INSTALL_DIR/lib/configpaths.py" \
                  "$MACWAVE_INSTALL_DIR/lib/configerror.py" \
@@ -341,12 +341,12 @@ main() {
         fi
     done
 
-    # 4.4.0：版本逻辑三份合成一份（lib/versioncompare.py）。pkg/pkgversionparser.py 与
+    # MacWave 4.4.0：版本逻辑三份合成一份（lib/versioncompare.py）。pkg/pkgversionparser.py 与
     # surfboard/depsversionparser.py 已并进去，旧树里留着的那两份没有任何代码 import，
     # 所以删不删都跑得动 —— 但留着就是两套「差不多」的比较器躺在安装树里，下次改
     # 版本规则时很容易改到没人用的那一份。quiet.py 漏过一次，这里不重复。
     #
-    # lib/versioncmp.py 是同一个模块的旧名字（4.4.0-beta1 起叫这个）。改成
+    # lib/versioncmp.py 是同一个模块的旧名字（MacWave 4.4.0-beta1 起叫这个）。改成
     # versioncompare 之后旧文件没人 import 了，但留在 lib/ 里就是「同一个模块有两个
     # 名字」—— 与 help.py 那条同理，路径顺序一变就会悄悄跑旧代码。
     for stale in "$MACWAVE_INSTALL_DIR/pkg/pkgversionparser.py" \

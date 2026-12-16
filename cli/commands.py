@@ -13,7 +13,7 @@
 #
 # 为什么合成一处：这几份以前各写一遍，删掉一条命令要记得改两个字典 + 一条
 # if/elif 分支，漏一处的症状又各不相同 —— 帮助里挂着一条敲下去是 unknown
-# command 的僵尸命令（`wave -h` 从 1.x 一直残留到 2.3.1 才被发现），或者命令
+# command 的僵尸命令（`wave -h` 从 MacWave 1.x 一直残留到 MacWave 2.3.1 才被发现），或者命令
 # 能分发但没有任何帮助。现在删除即删除：一张表里没有，四个地方都没有。
 #
 # 加一条命令要动的只有这里 + 处理函数本身。scripts/commands_test.sh 盯三件事：
@@ -161,7 +161,7 @@ COMMANDS = (
         summary="Reinstall the version(s) you already have",
         usage="wave reinstall <package>[@<version>] [, ...] | wave reinstall --all",
         desc="Download and install the same version again, replacing what is on disk. "
-             "Useful when a package was rebuilt under the same version number (4.6 "
+             "Useful when a package was rebuilt under the same version number (MacWave 4.6 "
              "relocated Mach-O files to @loader_path), when files were damaged, or to "
              "pin a package back to the version already installed instead of upgrading.",
         flags=[

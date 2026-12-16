@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 
 # backfill_file_field.py
-# 给 infosource 的版本记录补上 4.0 需要的 file 字段。
+# 给 infosource 的版本记录补上 MacWave 4.0 需要的 file 字段。
 #
-# 4.0 只从 Bottle / Deps 取二进制，文件名因此由索引给出（见 docs/TECHNICAL-GUIDE.md
-# 的 5.2.1）。3.x 的记录只有 url，没有 file，于是这里把 url 的最后一段取出来当文件名 ——
-# 这也是 3.x 客户端原本就在用的那个名字，所以补出来的值与过去的实际行为一致。
+# MacWave 4.0 只从 Bottle / Deps 取二进制，文件名因此由索引给出（见 docs/TECHNICAL-GUIDE.md
+# 的 5.2.1）。MacWave 3.x 的记录只有 url，没有 file，于是这里把 url 的最后一段取出来当文件名 ——
+# 这也是 MacWave 3.x 客户端原本就在用的那个名字，所以补出来的值与过去的实际行为一致。
 #
 # 用法：
 #   python3 scripts/backfill_file_field.py --data-dir <infosource>           只报告，不改
@@ -78,7 +78,7 @@ def backfill(path, write):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Add the file field 4.0 needs to index records.")
+    parser = argparse.ArgumentParser(description="Add the file field MacWave 4.0 needs to index records.")
     parser.add_argument("--data-dir", required=True, type=Path,
                         help="path to a checkout of SummerwaveOrg/SeaLane")
     parser.add_argument("--write", action="store_true",

@@ -2,7 +2,7 @@
 
 # migrate_index_layout.py
 #
-# 把 infosource 的旧索引布局（4.x）搬到 0.1.0 的布局上。
+# 把 infosource 的旧索引布局（MacWave 4.x）搬到 0.1.0 的布局上。
 #
 #   旧：pkg/pkginfo_arm64/<包名>/_<包名>@<版本>          （每个架构一个目录）
 #       deps/depsinfo_amd64/<依赖名>/_<依赖名>@<版本>
@@ -18,7 +18,7 @@
 #   ① 索引记录搬家 —— 纯文件操作，本脚本 --apply 一次搞定。
 #   ② 产物改名   —— GitHub Release 的资产不能改名，只能「下载 → 按新名上传 → 删旧的」。
 #                    本脚本只打印计划（或写成一个脚本），真的跑要人盯着：几百个文件，
-#                    大的单个 172MB，而且旧名字删太早会让 4.x 用户装不上。
+#                    大的单个 172MB，而且旧名字删太早会让 MacWave 4.x 用户装不上。
 #
 # 用法：
 #   # 只看计划（默认，什么都不改）
@@ -27,7 +27,7 @@
 #   # 真的搬索引记录（产物改名仍然只打印）
 #   python3 scripts/migrate_index_layout.py --infosource … --apply
 #
-#   # 顺便生成产物改名脚本（默认保留旧资产，避免打断 4.x）
+#   # 顺便生成产物改名脚本（默认保留旧资产，避免打断 MacWave 4.x）
 #   python3 scripts/migrate_index_layout.py --infosource … --emit-gh-script /tmp/rename-assets.sh
 #
 # 搬完之后还要做两件事（本脚本会提醒）：
@@ -216,7 +216,7 @@ def dedupe_common(moves, prefer=None):
 def plan_payloads(infosource, os_name):
     """返回 (改名计划, 冲突)。改名计划每项是 (kind, 名字, 旧资产名, 新资产名)。
 
-    旧资产名从记录的 `file:` 字段推出来：4.x 用的是 `<名>@<版本>.<arch><扩展名>`。
+    旧资产名从记录的 `file:` 字段推出来：MacWave 4.x 用的是 `<名>@<版本>.<arch><扩展名>`。
     `file:` 缺失的记录推不出来（那是数据缺陷，先跑 backfill_file_field.py）。
     """
     plan, conflicts = [], []
@@ -278,13 +278,13 @@ def apply_moves(moves, root, rewrites=None):
 
 def emit_gh_script(path, plan, keep_old):
     # 资产不能改名：只能下载 → 改名上传 → （可选）删旧的。
-    # 默认 keep_old=True：4.x 用户还在用旧名字，删早了等于把他们踢下线。
+    # 默认 keep_old=True：MacWave 4.x 用户还在用旧名字，删早了等于把他们踢下线。
     lines = [
         "#!/bin/bash",
         "# 由 scripts/migrate_index_layout.py 生成 —— 产物改名计划。",
         "#",
         "# 每个资产：下载 → 本地改名 → 按新名字上传 → " +
-        ("保留旧名字（4.x 用户仍需要它）。" if keep_old else "删掉旧名字。"),
+        ("保留旧名字（MacWave 4.x 用户仍需要它）。" if keep_old else "删掉旧名字。"),
         "# 跑之前确认 gh 已登录（gh auth status），并留足磁盘：大文件单个 172MB。",
         "set -euo pipefail",
         "",
@@ -335,7 +335,7 @@ def main():
     parser.add_argument("--emit-gh-script", type=Path, default=None,
                         help="write the payload rename plan as a gh script")
     parser.add_argument("--delete-old-assets", action="store_true",
-                        help="in the emitted script, delete the old asset names (breaks 4.x clients)")
+                        help="in the emitted script, delete the old asset names (breaks MacWave 4.x clients)")
     args = parser.parse_args()
 
     infosource = args.infosource.resolve()

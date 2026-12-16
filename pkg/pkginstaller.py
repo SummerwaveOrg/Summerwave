@@ -214,7 +214,7 @@ def current_macos_version():
 def confirm_min_os(record_text, pkg_name, pkg_version, force=False):
     """版本记录声明了 min_os 且本机低于它时，警告并问一句。返回是否继续安装。
 
-    **实验性，4.3 转正。** 这是兼容性提示，不是安全边界：声明偏保守与声明准确
+    **实验性，MacWave 4.3 转正。** 这是兼容性提示，不是安全边界：声明偏保守与声明准确
     两种情况都有 —— jq@1.8.2 声明 14.0 却在 12.7.6 上实测照常输出 jq-1.8.2，
     pandoc@3.13 声明 15.0 则可能真用到新 API。客户端分辨不了，所以把选择交给
     用户：只有明确答复 y/Y 才继续，其它一律中止。
@@ -279,7 +279,7 @@ def confirm_skip_ssl(flags):
     若只在 handle_install 里问，那一次请求就享受不到这个旗标。已经授权过就不再问，
     批量升级因此只问一次。
 
-    **拒绝 = 中止整个命令，不是「照装一份带校验的」。** 这一条 4.4 才改对：以前
+    **拒绝 = 中止整个命令，不是「照装一份带校验的」。** 这一条 MacWave 4.4 才改对：以前
     答 n 会继续安装（只是不跳过校验），结果是用户明明写了 --skip-ssl 却拿到一个
     SSL 错误 —— 看起来像旗标没生效，实际是他自己刚拒绝过。语义与 `min_os` 那道
     询问一致：只有明确答复 y/Y 才继续。
@@ -596,7 +596,7 @@ def handle_download_args(input_string):
         "ciphers": options.ciphers,
         "tls13_ciphers": options.tls13_ciphers,
         "transport": "curl" if options.uses_curl() else "requests",
-        # 4.0 只从 Bottle 存储取二进制，url 字段平时不读。
+        # MacWave 4.0 只从 Bottle 存储取二进制，url 字段平时不读。
         #
         # `--install-from-source` 暂时下线（旗标不再接受，见 ALLOWED_FLAGS）：
         # 它绕开自有存储直接回上游取，而这条路径的失败模式把用户指向了错的
@@ -1825,7 +1825,7 @@ def _install_single_locked(input_string):
 
     # 5.1.0 「这份产物构建时就重定位好了」的声明，只在版本记录里写
     #   relocated: "loader_path"。
-    # 产物里的 _RELOCATED 标记文件**不认**：它是 4.x 客户端读的东西，0.1.0 起
+    # 产物里的 _RELOCATED 标记文件**不认**：它是 MacWave 4.x 客户端读的东西，0.1.0 起
     # 打包时就被 scripts/prepare_bottle.py 的 repack() 排除掉了。留着「也认标记」
     # 这条路的后果很具体：单文件产物的归档根里躺着那个 13 字节的标记时，
     # 老客户端会把它当程序装上去（`@loader_path: command not found`）。
@@ -1872,7 +1872,7 @@ def _install_single_locked(input_string):
                   "its binary and sbin link must be owned by root:wheel"],
                 code=errorcode.PERMISSION)
 
-    # 5.2 实验性：版本记录可以声明 min_os，低于它时警告并问一句（4.3 转正）。
+    # 5.2 实验性：版本记录可以声明 min_os，低于它时警告并问一句（MacWave 4.3 转正）。
     # 放在下载之前：答复是「不装」时不该先花带宽。
     if not confirm_min_os(resp.text, ParsePkgName, ParsePkgVersion, config["force"]):
         steplog.fail(
@@ -1886,7 +1886,7 @@ def _install_single_locked(input_string):
 
     # 6. 从哪儿取、文件叫什么，交给 domains.resolve_payload 决定。
     #
-    #    4.0 从 GHCR 取（一个包一个仓库名，版本即 tag，架构在 OCI index 里）。
+    #    MacWave 4.0 从 GHCR 取（一个包一个仓库名，版本即 tag，架构在 OCI index 里）。
     #    索引里的 url 字段只在「镜像上没有这个产物」时作为回退地址，且要用户点头
     #    （见 confirm_upstream_fallback）。
     steplog.begin("choose payload")

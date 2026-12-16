@@ -330,7 +330,7 @@ The same credentials go into each of the seven paths when you want the full set 
 | `SUMMERWAVE_CORE_DOMAIN` | Summerwave's own files | `Summerwave` on raw.githubusercontent |
 | `MACWAVE_PIP_INDEX` | `pip`'s index (only the three Python deps) | `https://pypi.org/simple` |
 
-A variable's value is the part **before** the package name: the client appends `/<package>/<package>@<version>.<os>-<arch><ext>` to the bottle and deps prefixes, `/<name>/versions` to the index, and `/<tag>/<path>` to the core. 1.0 has no self-update data to point at: the installer is a release asset and the version is its tag.
+A variable's value is the part **before** the package name: the client appends `/<package>/<package>@<version>.<os>-<arch><ext>` to the bottle and deps prefixes, `/<name>/versions` to the index, and `/<tag>/<path>` to the core. Summerwave has no self-update data to point at: the installer is a release asset and the version is its tag.
 
 The exact tree and naming rules for each kind of data are in [docs/DATA-LAYER.md](docs/DATA-LAYER.md). Trailing slashes are stripped, so either form works.
 
@@ -372,7 +372,7 @@ The unversioned link always points at the highest installed version, and is re-p
 
 ## 🌊 Symlink Management
 
-Since Summerwave 2.4, once a versionless link exists, Summerwave keeps it pointing at the right version on its own:
+Since MacWave 2.4, once a versionless link exists, Summerwave keeps it pointing at the right version on its own:
 
 1. If the highest version is uninstalled, the versionless link moves to the highest version that remains, and the uninstalled version's own link goes with it.
 2. An install re-points the versionless link at the version it just installed; add `--no-link` to that install to skip this.

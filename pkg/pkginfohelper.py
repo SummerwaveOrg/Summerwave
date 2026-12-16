@@ -689,7 +689,7 @@ def handle_info(pkg_name, output_format=None, budget=None):
         for ver in available_versions[1:]:
             print(f"                       {ver}")
 
-    # 实验性（4.3 转正）：只在索引真的声明了才打印，缺字段的包与以前一致
+    # 实验性（MacWave 4.3 转正）：只在索引真的声明了才打印，缺字段的包与以前一致
     if min_os:
         print(f"🌊 Requires macOS:     {min_os} or later")
 

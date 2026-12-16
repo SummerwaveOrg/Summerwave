@@ -20,7 +20,7 @@
 #      会让上传在中途 422 `ReleaseAsset.name already exists`，而 Release 不会建出来。
 #      所以这里拍平、给重名加目录前缀，并在上传前再自检一次。
 #   2. **清单必须在提交之后生成**：清单取自 git 树，未提交的新文件会被漏掉
-#      （4.6.0 第一次生成时 License/NOTICE 就不在里面）。这里用 git archive 同一个
+#      （MacWave 4.6.0 第一次生成时 License/NOTICE 就不在里面）。这里用 git archive 同一个
 #      提交，天然一致。
 #   3. **签完名不能改清单**：所以 --sign 排在生成清单之后，且提示任何改动都要重签。
 

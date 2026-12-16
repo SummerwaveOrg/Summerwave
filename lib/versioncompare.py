@@ -121,7 +121,7 @@ def handle_pre_release(value):
 # 分不出新旧。时刻在 tag 里，排序即时间排序。
 #
 # 排序实现：映射成带 **epoch 99** 的 PEP 440 版本。epoch 让任何发布标志都大于任何
-# 老式版本号（`4.7.0` 的 epoch 是 0），于是「从老版本升上来」天然单向；同时仍然
+# 老式版本号（MacWave `4.7.0` 的 epoch 是 0），于是「从老版本升上来」天然单向；同时仍然
 # 复用 packaging 的比较，不自造第二套排序。
 #
 # `<版本>@<时刻>` 的归一是 `<epoch>!<版本段>.<时刻数字>`：
@@ -181,7 +181,7 @@ def _version_stamp_key(text):
 def client_key(value):
     """客户端版本的可比较键。
 
-    发布标志（两种写法）→ epoch 99；其它（老的 `4.7.0`、空的）→ 普通 PEP 440
+    发布标志（两种写法）→ epoch 99；其它（老的 MacWave `4.7.0`、空的）→ 普通 PEP 440
     （epoch 0），所以任何发布标志都排在任何老版本号之后。
     """
     text = str(value or "").strip()
@@ -333,7 +333,7 @@ def newer_release(probe_version, probe_build, current_version, current_build):
 def stamped(version, build):
     """把「版本 + 构建号」拼成 `<版本>@<时刻>`；拼不出来就原样返回版本。
 
-    构建号只在它本身是 `<YYYY-MM-DDTHHMMZ>` 时才拼 —— 4.x 的 `323R1250` 那种
+    构建号只在它本身是 `<YYYY-MM-DDTHHMMZ>` 时才拼 —— MacWave 4.x 的 `323R1250` 那种
     周次编号拼上去谁也解析不了，那种情况保持原样（它本来就该靠 build_key 比）。
     """
     text = str(version or "").strip()

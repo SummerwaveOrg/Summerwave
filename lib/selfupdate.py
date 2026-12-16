@@ -497,8 +497,8 @@ def run_installer(tag, environment, overall_timeout):
 
 
 def version_data(text):
-    # 4.0 的版本数据是 macwavedata/latest.toml，平铺的 key = "value"。
-    # 3.x 那种「冒号 + 可选 update_command 块」的格式随 files_info 一起退休了。
+    # MacWave 4.0 的版本数据是 macwavedata/latest.toml，平铺的 key = "value"。
+    # MacWave 3.x 那种「冒号 + 可选 update_command 块」的格式随 files_info 一起退休了。
     try:
         return domains.parse_simple_toml(text)
     except ValueError as error:
@@ -508,7 +508,7 @@ def version_data(text):
 
 # -------------------- 用户协议 --------------------
 #
-# 4.7 起**不再询问、也不再记录**同意：
+# MacWave 4.7 起**不再询问、也不再记录**同意：
 #
 #   * 全新安装时 install.sh 会问一次「Have you read and agreed …?」——
 #     用户按下 y、程序继续，这本身就是同意。再把它写进磁盘读回来，只是给自己
@@ -613,7 +613,7 @@ def report_dry_run(current, latest, data, options, overall_timeout,
              + " — run the installer instead")
     if data.get("branch"):
         line("branch", data["branch"])
-    # 4.7 起不问也不记：安装时按过一次 y 就算同意，升级是用户主动执行的动作。
+    # MacWave 4.7 起不问也不记：安装时按过一次 y 就算同意，升级是用户主动执行的动作。
     line("agreement", f"not asked (notice only): {AGREEMENT_URL}")
     line("skip-ssl", "on" if tls.enabled() else "off")
     raws = ", ".join(f"{flag} {value}" for flag, value in options.timeout_raws.items())

@@ -20,7 +20,7 @@
 
 **剩下的。**
 1. 解决 1 处真冲突（`test_001` 两个架构的 `@common` 内容不同 —— 留哪份是人的决定）
-2. 跑 682 个产物的改名（下载 → 新名上传 → 默认保留旧名，避免打断 4.x）
+2. 跑 682 个产物的改名（下载 → 新名上传 → 默认保留旧名，避免打断 MacWave 4.x）
 3. `build_versions_index.py` 重生成镜像的 `versions` 清单
 4. 端到端装一次验证
 
@@ -33,7 +33,7 @@
 验签是强制的（`.sig` 缺失或不对 → 拒绝安装），而私钥带口令，脚本代签不了。
 
 **要做的。** 建 `prerelease/latest.toml` + 用 `~/MD/密钥/private/macwave-rsa.key` 签一份
-`latest.toml.sig`；`rcdata/` 要么删掉，要么在 README 里注明只服务 4.x 客户端。
+`latest.toml.sig`；`rcdata/` 要么删掉，要么在 README 里注明只服务 MacWave 4.x 客户端。
 
 ### `selfupdate = "blocked"` 还没有真实样本
 

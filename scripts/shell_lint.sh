@@ -228,7 +228,7 @@ BARE_BASH=$(cd "$REPO_DIR" && grep -rnE '(^[[:space:]]*|&&[[:space:]]*|\|\|[[:sp
     | grep -vE ':[0-9]+:[[:space:]]*[a-z0-9._+-]+[[:space:]]{2,}by[[:space:]]' \
     || true)
 # 曾经这里要排除 platform/linux/ —— 那一整棵树是原封不动搬进来的 LinuxWave 副本。
-# 2026-11-27 它被删掉了：安装器已经原生支持 Linux，留着那套 4.6 代码只会让人以为
+# 2026-11-27 它被删掉了：安装器已经原生支持 Linux，留着那套 MacWave 4.6 代码只会让人以为
 # 「Linux 支持在那里」。现在整仓只有一棵树，例外一个都不需要。
 
 if [[ -z "$BARE_BASH" ]]; then

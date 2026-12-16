@@ -155,7 +155,7 @@ lib/innocent.dylib -> /Users/someone/.ssh/id_rsa
 其余一律不例外：`/Users`、`/Applications`、`/Library` 里 `Apple/` 以外的部分、`/private`、
 `/opt`、`/etc`、`/var` —— 都有用户数据，且大多不受 SIP 保护。
 
-### 实现位置（4.2 起生效）
+### 实现位置（MacWave 4.2 起生效）
 
 解压工具自己不做这件事，所以检查放在**解压之后、落盘之前**：
 
@@ -198,7 +198,7 @@ lib/innocent.dylib -> /Users/someone/.ssh/id_rsa
 细则与命令见 [`docs/RELEASE-CHECKLIST.md`](./docs/RELEASE-CHECKLIST.md) 第 7 步，
 样板是 [`docs/RELEASE-4.2.0.md`](./docs/RELEASE-4.2.0.md) 第一节。
 
-## 包级元数据：`min_os`（实验性，4.3 转正）
+## 包级元数据：`min_os`（实验性，MacWave 4.3 转正）
 
 索引的版本记录可以带 `min_os: "12.1"`，声明这个包要求的 macOS 下限。
 
@@ -206,7 +206,7 @@ lib/innocent.dylib -> /Users/someone/.ssh/id_rsa
 真实 API 需求：`jq@1.8.2` 声明 14.0，在 12.7.6 上实测照常运行；`pandoc@3.13`
 声明 15.0 则可能真的调到新符号。客户端分辨不了这两种情况，所以把决定权交给用户。
 
-行为矩阵（4.3 之前保持这个形状，不要单方面改成硬拦截）：
+行为矩阵（MacWave 4.3 之前保持这个形状，不要单方面改成硬拦截）：
 
 | 情况 | 行为 |
 | --- | --- |
@@ -247,7 +247,7 @@ lib/innocent.dylib -> /Users/someone/.ssh/id_rsa
 | 数据回填 | `SeaLane` 仓库两个脚本：`backfill_min_os.py` 取本机已装的树（快，只覆盖装过的）；`backfill_min_os_from_bottle.py` 按包下载 release 资产（能覆盖全库两架构）。都取整包最大值 |
 | 回归 | [`scripts/minos_test.sh`](./scripts/minos_test.sh)，双 CI 都跑 |
 
-4.3 转正要做什么，见 [`docs/RELEASE-CHECKLIST.md`](./docs/RELEASE-CHECKLIST.md)。
+MacWave 4.3 转正要做什么，见 [`docs/RELEASE-CHECKLIST.md`](./docs/RELEASE-CHECKLIST.md)。
 
 ## 代码风格
 

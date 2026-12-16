@@ -427,7 +427,7 @@ def _uninstall_spec(spec, keep_link, all_versions, force=False):
               f"or wave uninstall {pkg_name} -a to remove every version.{RESET}")
         sys.exit(1)
 
-    # `@all` 是 4.5 起的主写法；`@*` 是它以前的名字，继续认。
+    # `@all` 是 MacWave 4.5 起的主写法；`@*` 是它以前的名字，继续认。
     if all(version in ("all", "*") for version in raw_versions):
         versions = find_installed_versions(pkg_name)
         if not versions:

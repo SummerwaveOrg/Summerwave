@@ -220,7 +220,7 @@ GitHub 那 45 个走 `gh api -H "Accept: application/octet-stream"` 取，实测
 
 - **`core` 必须按分支铺目录**：`install.sh` 是 `BASE_URL="$CORE_URL/$BRANCH"`，分支名是一层真实目录。
   `BRANCH` 取自 `versiondata/latest_version` 的 `branch` 字段，所以**换发布线就等于换目录名** ——
-  3.1 与 main 都要有，否则切分支那一刻 404。
+  MacWave 3.1 与 main 都要有，否则切分支那一刻 404。
 - **`selfupdate` 与 `python` 可以指同一个目录**：客户端这两个默认值本来就都指 `configdata`，
   一棵树同时满足 `versiondata/` 与 `pythondata/`，不必镜像两份。
 - **版本清单必须带 `_包名@` 前缀**。客户端是 `fname.split("@")[1]` 取版本号、并跳过 `@common`，

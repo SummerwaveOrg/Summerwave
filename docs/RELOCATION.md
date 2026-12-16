@@ -8,7 +8,7 @@ Applies to MacWave 4.6 and later. Linux side: see the same subject under
 > no longer needs to relocate anything at install time: the install root is fixed,
 > `wave transfer` is gone, and `wave prefix --set` was removed. The relocation
 > work now lives entirely in the build. The sections below describe the
-> 4.6-era client behaviour and are kept as history.
+> MacWave 4.6-era client behaviour and are kept as history.
 
 ---
 
@@ -22,7 +22,7 @@ $ otool -L ~/.local/macwave/bin/aria2c@1.37.0/aria2c
 	/usr/lib/libSystem.B.dylib
 ```
 
-The first line is an ordinary absolute path. Before 4.6 that was what every artifact
+The first line is an ordinary absolute path. Before MacWave 4.6 that was what every artifact
 contained, so after unpacking MacWave had to rewrite it to the user's `prefix` and
 re-sign the file. Three consequences:
 
@@ -32,7 +32,7 @@ re-sign the file. Three consequences:
 | The tree cannot be moved | every path names one specific directory |
 | "Install" means "bytes differ per user" | sha256 only describes what was downloaded, not what ends up on disk |
 
-`RELOCATION` is about removing all three. In 4.x that left the tree movable but the
+`RELOCATION` is about removing all three. In MacWave 4.x that left the tree movable but the
 install root still user-chosen; 0.1.0 goes further and fixes the root, so the whole
 "relocate at install time" machinery is gone rather than generalised.
 
@@ -71,7 +71,7 @@ id — every reference is explicit — so the id is advisory.
 | Stage | Tool | Action |
 |---|---|---|
 | Build (CI) | `scripts/prepare_bottle.py` → `scripts/relocate_rpath.py` | rewrite references to `@loader_path/...`, ids to `@rpath/...`, ad-hoc sign, then **mark the artifact as prebuilt** |
-| Install (4.x) | `surfboard/transfer.sh` | prebuilt artifacts: **nothing at all**. Unmarked artifacts: rewrite to relative, re-sign. **Deleted in 0.1.0** — the client now only downloads and unpacks |
+| Install (MacWave 4.x) | `surfboard/transfer.sh` | prebuilt artifacts: **nothing at all**. Unmarked artifacts: rewrite to relative, re-sign. **Deleted in 0.1.0** — the client now only downloads and unpacks |
 | Migrate an old tree | — | removed in 0.1.0: `wave transfer` is gone, and `apply_migrations` only moves the old directories into `Shore/` |
 | Move the tree | — | impossible: the install root is fixed at `/opt/macwave`, and `wave prefix --set` was removed |
 
@@ -84,7 +84,7 @@ Two channels, because not every payload can carry a file:
 | tree / archive payload | `_RELOCATED` file inside `Shore/<name>/<version>/` | `prepare_bottle.py`, after `relocate_rpath.py --check` passes |
 | single-file payload | `relocated: "loader_path"` in the version record | whoever publishes the index record |
 
-Both mark the same thing. In 4.x they meant `transfer.sh` returned immediately and the
+Both mark the same thing. In MacWave 4.x they meant `transfer.sh` returned immediately and the
 install tail did not count the artifact in its "Checking Mach-O files" line. In 0.1.0 the
 marker only exists so a later rebuild can skip work — nothing on the client reads it.
 
@@ -115,7 +115,7 @@ layout the numbers are wrong. This is the same constraint as MacPorts `destroot`
 
 One judgement — "is this artifact position-independent?" — is implemented once, in
 `scripts/relocate_rpath.py` (the read-only `--check` mode does not build a dependency
-index). The 4.x client-side twin, `transfer.sh --check`, was deleted with `transfer.sh`.
+index). The MacWave 4.x client-side twin, `transfer.sh --check`, was deleted with `transfer.sh`.
 
 ---
 

@@ -264,10 +264,10 @@ for DIR in "${PREFIXES[@]}"; do
 done
 
 # 清理 PATH 配置。要处理四种写法：
-#   1. 4.2.x 及更早：`# MacWave` 注释行 + 紧随其后的 export PATH
+#   1. MacWave 4.2.x 及更早：`# MacWave` 注释行 + 紧随其后的 export PATH
 #   2. 更早的版本：只有一行 export PATH，没有注释行
-#   3. 4.3 起推荐给 POSIX shell 的：`eval "$(.../lib/wave shellenv)"`
-#   4. 4.3 起推荐给 csh / tcsh 的：`if ( "$PATH" !~ *".../lib"* ) setenv PATH ...`
+#   3. MacWave 4.3 起推荐给 POSIX shell 的：`eval "$(.../lib/wave shellenv)"`
+#   4. MacWave 4.3 起推荐给 csh / tcsh 的：`if ( "$PATH" !~ *".../lib"* ) setenv PATH ...`
 #
 # 判据只有一条：**这一行必须指向本机 Summerwave 安装目录**。别人的配置一句都不动 ——
 # 以前的 sed 兜底是 `/export PATH=".*macwave\//d`，任何含「macwave/」的行都会删，

@@ -91,7 +91,7 @@ def sanitize(paths, source):
 
     必须在这里过滤，而不是只在上游的 files_from_git 里 —— 发版时用 `--files`
     传入一份 `find` 的结果是常见做法，而 find 会把工作区里的 __pycache__ 也列
-    进来（git 里其实没有这些目录）。2026-10-30 的 4.1.1 就是这么发的：清单里混进
+    进来（git 里其实没有这些目录）。2026-10-30 的 MacWave 4.1.1 就是这么发的：清单里混进
     了 pkg/__pycache__ 与 surfboard/__pycache__，客户端更新时对两个不存在的路径
     各重试 3 次再报 404，用户看到一堆红字才更新完成。
 
@@ -116,7 +116,7 @@ def sanitize(paths, source):
             dropped.append((path, "运行时由客户端生成或不该自装"))
             continue
         # 资源目录里的 README.md / description.md 是写给**仓库读者**的说明，装进
-        # 安装树没人读，但它一缺就会让整个安装失败 —— 2026-11-19 装 4.4.0 时，
+        # 安装树没人读，但它一缺就会让整个安装失败 —— 2026-11-19 装 MacWave 4.4.0 时，
         # Keys/README.md 的 404 直接把「镜像还没同步 core/4.4」变成了一个看起来像
         # 单文件问题的事故。
         #
@@ -136,7 +136,7 @@ def sanitize(paths, source):
 def want_lines(paths, digests=None):
     """生成 `want <路径> <0|1> <sha256>` 三列。
 
-    第三列是 4.4 起的实验性签名：哈希写进清单，客户端据此判断「下到的字节是不是
+    第三列是 MacWave 4.4 起的实验性签名：哈希写进清单，客户端据此判断「下到的字节是不是
     发布时那一份」。列缺失或为空时客户端退回旧行为（只靠 TLS），所以老版本客户端
     看到三列也只是忽略第三列 —— 这一列是**纯加法**。
     """
@@ -175,8 +175,8 @@ def file_digests(paths, repo, ref=None):
 def manifest_lines(paths, digests=None):
     """生成 files.txt 的一行：`<仓库内路径> <0|1> <sha256>`（空白分隔，无 shell 语法）。
 
-    这是 4.7 起的**数据形态**清单：逻辑全在 lib/install.sh 里，这里只描述
-    「这一版的安装树应该长什么样」。与 4.6 及更早的 update_commands.sh 相比：
+    这是 MacWave 4.7 起的**数据形态**清单：逻辑全在 lib/install.sh 里，这里只描述
+    「这一版的安装树应该长什么样」。与 MacWave 4.6 及更早的 update_commands.sh 相比：
 
       * 不再是可执行脚本 —— 没有人会去 bash 它，也就不存在「执行了什么」的疑问；
       * 不再区分 full / delta —— 客户端拿本地的 sha256 与清单逐条比对，

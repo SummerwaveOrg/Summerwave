@@ -1,6 +1,6 @@
 # 发布流程（0.2.0 起，含 .pkg）
 
-> 4.x 的历史流程见 [`RELEASE-CHECKLIST.md`](./RELEASE-CHECKLIST.md)；那份文档里的
+> MacWave 4.x 的历史流程见 [`RELEASE-CHECKLIST.md`](./RELEASE-CHECKLIST.md)；那份文档里的
 > Selfupdate 指针、`update_commands.sh` 和 `SHA256SUMS` 不再适用于 0.2.0 之后的
 > 时间戳版本。本文只写现在实际要做的步骤。
 
@@ -147,8 +147,8 @@ gh release create "$TAG" \
     --notes-file "docs/RELEASE-$VERSION.md"
 ```
 
-0.2.0 起的 tag 带 `@时间戳`，不会触发 4.x 的 `release-assets-check.yml`
-（它只匹配 `vX.Y.Z`），所以不需要再补 4.x 那种扁平源码资产与 `SHA256SUMS`。
+0.2.0 起的 tag 带 `@时间戳`，不会触发 MacWave 4.x 的 `release-assets-check.yml`
+（它只匹配 `vX.Y.Z`），所以不需要再补 MacWave 4.x 那种扁平源码资产与 `SHA256SUMS`。
 
 ## 7. 官网版本号
 

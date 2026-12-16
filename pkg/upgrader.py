@@ -45,7 +45,7 @@ ALL_SHORT = "a"
 REJECTED_FLAGS = {
     "--ver": "Use 'wave install <package>@<version>' to install a specific version",
     "--no-link": "Run 'wave link <package>@<version>' afterwards to choose the linked version",
-    # 4.0 的旧名，同样拒绝；提示里给的是规范写法
+    # MacWave 4.0 的旧名，同样拒绝；提示里给的是规范写法
     "--unlink": "Run 'wave link <package>@<version>' afterwards to choose the linked version",
 }
 

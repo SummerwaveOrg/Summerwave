@@ -295,7 +295,7 @@ NAME_CATEGORIES = frozenset({
 START_CATEGORIES = frozenset({'Lu', 'Ll', 'Lt', 'Lm', 'Lo', 'Nd', 'Nl', 'No'})
 
 ALLOWED_PUNCT = frozenset('._+-')
-# 4.0 的落盘名是「包名@版本.架构.扩展名」，所以文件名多放行一个 @。
+# MacWave 4.0 的落盘名是「包名@版本.架构.扩展名」，所以文件名多放行一个 @。
 # @ 在 shell 里无特殊含义（全程引号引用），进 URL 时由 payload_url 编码成 %40。
 ALLOWED_PUNCT_FILENAME = ALLOWED_PUNCT | {'@'}
 

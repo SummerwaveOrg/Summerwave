@@ -98,14 +98,14 @@ def is_position_independent(path, file_path=None):
     `@rpath/<名>` 不能无条件算数：conda 产物普遍是「引用写 @rpath/<名>、LC_RPATH
     指向 @loader_path/../lib」，那个 ../lib 是相对包自己的老布局；依赖实际装在
     Shore/<依赖>/<版本>/lib 下，必须由重定位改写才对得上。
-    客户端 4.6 就是因为「@rpath 一律放过」导致装完 Library not loaded
+    客户端 MacWave 4.6 就是因为「@rpath 一律放过」导致装完 Library not loaded
     （2026-11-24 的 htop / ncdu / tmux）。构建端必须用同一套判据，
     否则会给 conda 产物打上"已就位"的标记，客户端于是跳过改写，装完跑不起来。
     """
     if path == "@loader_path" or path.startswith("@loader_path/"):
         if file_path is None:
             return True
-        # 「相对」不等于「对得上」：4.x 的产物写的是
+        # 「相对」不等于「对得上」：MacWave 4.x 的产物写的是
         # @loader_path/../../../deps/ncurses/ncurses@6.6/lib/…，而 0.1.0 的依赖在
         # Shore/ncurses/6.6/lib/ 下 —— 前缀没错，但那棵树已经不存在了。
         # 旧瓶子重编时就是靠这一条才不会被当成「已经就位」放过。
@@ -274,7 +274,7 @@ def references(path):
 def package_root(path, root):
     """0.1.0 起只有一种：<根>/Shore/<名>/<版本>（包与依赖同构）。
 
-    4.x 的 bin/<名>@<版本> 与 deps/<名>/<名>@<版本> 也认，好让旧 bottle 还能跑
+    MacWave 4.x 的 bin/<名>@<版本> 与 deps/<名>/<名>@<版本> 也认，好让旧 bottle 还能跑
     一遍重定位；判据是路径开头那一段。
     """
     rel = os.path.relpath(path, root)

@@ -4,7 +4,7 @@
 > `--dir-option`；状态只有 `<base>/var/config.sh`；运行时布局是 `Shore/<名>/<版本>/`
 > 加 `bin/` 无版本软链；索引不再分架构，瓶子标签写进记录名；客户端只下载 + 解包，
 > 重定位在打包时做；渠道只有 `stable` / `preview`，客户端版本号是发布时刻。
-> 历史叙述（4.x 的做法）保留在 `docs/RELEASE-*.md` 与 `docs/BRANCH-HISTORY.md` 里。
+> 历史叙述（MacWave 4.x 的做法）保留在 `docs/RELEASE-*.md` 与 `docs/BRANCH-HISTORY.md` 里。
 
 面向 macOS / Linux 软件开发者的包管理器，主要托管软件开发者常用的软件包。
 技术栈：Python + Shell。
@@ -114,7 +114,7 @@ ChromeOS 一概不单独识别 —— 这些设备上装不装得成，由用户
 直接拒绝并说明下限（再往下连捆绑的便携 Python 都起不来），读不到版本号时不判。
 `MACWAVE_TEST` 下不判平台 —— 沙箱里宿主是 Linux 是常态。安装位置**只有一个**（写死的 `/opt/macwave`，无菜单、无 `--dir-option`、无自定义目录），协议与位置合成一次确认。`MACWAVE_VERSION` 与代码来源分支都从 Selfupdate 的探针（`macwavedata/latest.toml` 的 `version` / `branch`；`preview` 渠道是 `prerelease/latest.toml`，由 `MACWAVE_CHANNEL=preview` 选择）读取，不写死在脚本里，保证「下载的代码」与「写进 `var/config.sh` 的版本号」对应同一版本 |
 | `uninstall.sh` | 卸载 MacWave 本体：安装根写死（`configpaths.load_prefix()`，树不存在就退 0 当「没装」）、确认后删除安装目录、清掉 rc 文件里的 PATH 行、最后自删。确认从 **`/dev/tty`** 读，读不到就**中止并退 1**（删除不可逆，stdin 是 EOF 时不能当同意；无人值守请显式 `--force`）。自删有守卫：只有 `$0` 是**含本脚本标记的普通文件**时才删 —— 文档推荐的 `/bin/bash -c "$(curl ...)"` 下 `$0` 是解释器路径或 `--`，旧写法会把 `/bin/bash` 删掉。支持批量/脚本化卸载：`--force` 跳过确认、`--remove-user`（仅为与 LinuxWave 的参数兼容 —— MacWave 没有专用账号，实际不做任何事）、`-h/--help`。退出码有语义：`0` 完成（含「本来就没装」）、`1` 用法错误或无终端可确认、`2` 权限不足（sudo 跑不起来）、`3` 部分失败 —— 删除是「尽量多删、最后汇总」，单个目标删不掉不会中断后面的配置目录与 rc 清理，没删掉的清单写到 stderr |
-| `selfupdate.py` | `wave selfupdate`：渠道从 `var/config.sh` 的 `MACWAVE_CHANNEL` 读（只有 `stable` / `preview` 两支，`stable` 读 `macwavedata/latest.toml`、`preview` 读 `prerelease/latest.toml`），把探针里的 `version` 与本机版本按**发布时刻**比较（`lib/versioncompare.py` 的 `client_key()`：`2026.11.26-15:52:43` → `99!20261126.155243`，所以任何时间戳都大于任何 4.x 的 PEP 440 版本）——已是最新则直接返回（`--dry-run` 在**问协议之前**就打印「会从哪个版本更新到哪个版本、分支、渠道、协议会不会问、超时」然后退 0，不下载、不跑脚本）；`preview` 没有更新的版本而 `stable` 有时，置 `MACWAVE_FULL_INSTALL=1` **全量**换到另一支（增量会把两条线混进一棵树）。确定要更新后，先看探针的 `selfupdate = "blocked"` 标记（必带 `selfupdate_reason`），命中就解释原因并**退 0**、一个字节都不改；然后才把随安装树发布的 `lib/selfupdate.sh` 复制到临时文件执行（不能在原文件上跑：它会被本次更新覆盖），通过环境变量 `MACWAVE_UPDATE_VERSION` / `MACWAVE_UPDATE_BRANCH` / `MACWAVE_UPDATE_CHANNEL` 把目标传下去；执行完**回读 `var/config.sh` 复核**
+| `selfupdate.py` | `wave selfupdate`：渠道从 `var/config.sh` 的 `MACWAVE_CHANNEL` 读（只有 `stable` / `preview` 两支，`stable` 读 `macwavedata/latest.toml`、`preview` 读 `prerelease/latest.toml`），把探针里的 `version` 与本机版本按**发布时刻**比较（`lib/versioncompare.py` 的 `client_key()`：`2026.11.26-15:52:43` → `99!20261126.155243`，所以任何时间戳都大于任何 MacWave 4.x 的 PEP 440 版本）——已是最新则直接返回（`--dry-run` 在**问协议之前**就打印「会从哪个版本更新到哪个版本、分支、渠道、协议会不会问、超时」然后退 0，不下载、不跑脚本）；`preview` 没有更新的版本而 `stable` 有时，置 `MACWAVE_FULL_INSTALL=1` **全量**换到另一支（增量会把两条线混进一棵树）。确定要更新后，先看探针的 `selfupdate = "blocked"` 标记（必带 `selfupdate_reason`），命中就解释原因并**退 0**、一个字节都不改；然后才把随安装树发布的 `lib/selfupdate.sh` 复制到临时文件执行（不能在原文件上跑：它会被本次更新覆盖），通过环境变量 `MACWAVE_UPDATE_VERSION` / `MACWAVE_UPDATE_BRANCH` / `MACWAVE_UPDATE_CHANNEL` 把目标传下去；执行完**回读 `var/config.sh` 复核**
 | `selfupdate.sh` | 自更新脚本，由 `selfupdate.py` 拉起（也可 `bash lib/selfupdate.sh [分支]`）：直接用写死的 `PREFIX` → 取一次渠道对应的探针（验 `latest.toml.sig`、读出 `update_commands_sha256`）→ 取 `macwavedata/<版本>/update_commands.sh` 并**先比对哈希再 `bash -n`** → 执行它（那份脚本自己按 `want <路径> <0|1> <sha256>` 逐文件下载、建目录、复位可执行位、跑目录迁移）→ 清掉 `__pycache__` → `prune_tree` 删掉清单之外残留的运行时文件 → 重写 `var/config.sh`（含 `MACWAVE_CHANNEL`）。4.4 起哈希不符**只警告**，`MACWAVE_STRICT_HASHES=1` 才失败。**以后新增文件只改生成器与清单，不用再动本脚本**
 
 ### net/ —— 传输层
@@ -135,13 +135,13 @@ ChromeOS 一概不单独识别 —— 这些设备上装不装得成，由用户
 | 文件 | 作用 |
 | --- | --- |
 | `pkginstaller.py` | **软件包安装编排**。解析参数（包名取第一个非 flag 的 token，`--limit-rate` / `--proxy` 的值会被跳过）与架构 → 定版本（`@版本`、`--ver` 或远程取最高）→ 拉 `_包名@common` 取 `bin_name` → 拉版本文件取 `url` / `sha256` / `deps` → 下载（rich 进度条、断点续传、限速、代理、30 秒超时+重试询问）→ 调 `pkginstaller.sh` → 通过 `depsinstaller` 递归安装依赖 → 最后调 `linker.link_package()` 把不带版本号的软链接指到刚装好的版本（`--no-link` 可跳过） |
-| `pkginstaller.sh` | **软件包安装入口（binary 模式）**：组装长字符串，调用通用安装核心 `depsmanager.sh` 的 `mw_install_artifact`，输出安装结果。（4.6 起不再写 `installed.json`，见下） |
+| `pkginstaller.sh` | **软件包安装入口（binary 模式）**：组装长字符串，调用通用安装核心 `depsmanager.sh` 的 `mw_install_artifact`，输出安装结果。（MacWave 4.6 起不再写 `installed.json`，见下） |
 | `pkginfohelper.py` | `list`（扫描 `Shore/<包名>/<版本>/`）、`search`（远程匹配包名）、`info`（本地已装版本 + 远程可装版本 + `@common` 描述） |
 | `unarchive.sh` | 按扩展名解压：`zip` / `tar.gz` / `tar.bz2` / `tar.xz` / `tar.zst` / `tar` / `gz` / `bz2` / `xz` / `conda`。`.tar.zst` 先问自带 Python（3.14 起 `tarfile` 原生支持 zstd），再退回系统 `tar --zstd` / `zstd` —— 两者对 zstd 的支持在 macOS 与 Linux 上并不一致。裸 `xz` 用 Python 标准库 `lzma`（macOS 不自带 `xz` 命令）；**`.conda` 本质是个 zip，里装两个 zstd 压缩的 tar，只取 `pkg-*.tar.zst` 那个载荷**（`info-*.tar.zst` 是元数据），用 Python 3.14 的 `compression.zstd` 解（macOS 也不自带 `zstd`）—— **所以自带的 Python 必须是 3.14+**（3.1 起由 MacWave 自带，见 `pythondata`）；`extractall` 传 `filter='tar'`，因为 3.14 默认的 `data` 过滤器会拒掉 conda 包里的符号链接 |
 | `uninstaller.py` | **卸载**：扫描 `Shore/<包名>/` 找出该包所有版本；删除包目录与软链接；按 `_DEPS` 删除依赖标记，若某依赖已无任何标记，则连同它自己的依赖一起级联删除（递归时带 `visited` 集合，避免循环依赖 A→B→A 造成无限递归）。卸载完调 `linker` 同步不带版本号的软链接：还有别的版本就改指最高的，一个不剩就删掉；本来就没链接过的不重建（悬空链接也在这里被治好）。加 `--no-link` 则不动这个链接 —— **但如果被删的版本正好是链接当前指向的那个，会报错并拒绝执行**（绝不留下指向已卸载版本的坏链接） |
 | `linker.py` | **不带版本号的软链接**（仅限软件包，不碰依赖）：`link <名>[@latest]` / `link --all`（`-a`）建或改指链接，`unlink <名>` / `unlink --all` 删链接，`linkquery <名>` 看当前指向（输出形如 `🌊 ffmpeg@9.0`；未链接退 1，**指向已不存在的版本也报错退 1**）。`installed_versions` / `linked_version` / `is_dangling` 分别扫 `Shore/`、读 `bin/` 软链、判断是否悬空；重复 link 会报 `already linked` |
 
-### surfboard/ —— 依赖处理（2.2 新增）
+### surfboard/ —— 依赖处理（MacWave 2.2 新增）
 
 | 文件 | 作用 |
 | --- | --- |
@@ -149,7 +149,7 @@ ChromeOS 一概不单独识别 —— 这些设备上装不装得成，由用户
 | `depsinstaller.sh` | **依赖安装入口（tree 模式）**：`source depsmanager.sh` → 调 `mw_install_artifact` → 在依赖目录里创建 `.depped_pkg_*` / `.depped_dep_*` 标记 |
 | `depsmanager.sh` | **通用安装核心**（被 `pkginstaller.sh` 与 `depsinstaller.sh` source，不单独执行）：定位下载到的原文件、SHA256 校验、解压、落盘（`binary` / `tree` 两种形态，0.1.0 起两者都落在 `Shore/<名>/<版本>/`）、创建 `bin/` 软链接、写 `Note` 收据、标记文件辅助函数。`mw_extract_binary` 与 `mw_extract_all` 里各有一串扩展名，**加新格式时两处都得补**，漏一个就会出现“把压缩包当二进制装下去”的静默错误 |
 | `tagger.py` | `.depped_*` 标记文件原语：`create` / `delete` / `has_any`；Python 侧直接 import，depsmanager.sh 走 `python3 pkg/tagger.py <动作> …` |
-| *（`transfer.sh` 已于 0.1.0 删除）* | 运行时不再改字节：重定位改在**打包时**做，见 `scripts/relocate_rpath.py`（判据与 4.6 的 `transfer.sh --check` 同一套）。客户端只剩「下载 + 解包」 |
+| *（`transfer.sh` 已于 0.1.0 删除）* | 运行时不再改字节：重定位改在**打包时**做，见 `scripts/relocate_rpath.py`（判据与 MacWave 4.6 的 `transfer.sh --check` 同一套）。客户端只剩「下载 + 解包」 |
 | `querier.py` | 查询依赖是否已安装：`Shore/{引用名}/{版本号}/` 存在**且含 `Note` 收据**才算安装完成（避免中途失败留下的空目录被误判）；依赖引用解析（强制 `依赖名@版本号`，名字与版本都过路径白名单，如 `parse_dep_ref`）也在这里 |
 
 ### scripts/ 与 CI
@@ -182,7 +182,7 @@ macOS 是 `/opt/macwave`，Linux 是 `/home/linuxwave/.linuxwave`。
 `--dry-run` 承诺不写文件，因此只用静态判断。
 
 不需要 SIP / SSV 判定：`/opt` 从来不在 SIP 保护范围内。
-（4.x 那套判断存在的前提是「可能装到 `/usr`、`/System`」，这个前提已经消失。）
+（MacWave 4.x 那套判断存在的前提是「可能装到 `/usr`、`/System`」，这个前提已经消失。）
 
 ```
 PREFIX/Shore/<名>/<版本>/                   解开的软件包与依赖（同构）
@@ -196,7 +196,7 @@ PREFIX/{man,info,Keys}/                     手册、info、验签公钥
 PREFIX/var/config.sh                        已安装的版本与渠道（唯一的状态）
 ```
 
-4.x 的 `bin/<名>@<版本>/`、`deps/…`、`links/` 已经不存在；0.1.0 的 `apply_migrations`
+MacWave 4.x 的 `bin/<名>@<版本>/`、`deps/…`、`links/` 已经不存在；0.1.0 的 `apply_migrations`
 只做一件事：把这些旧目录搬进 `Shore/`。
 
 ## 四、数据源（`SummerwaveOrg/SeaLane` 仓库）
@@ -235,7 +235,7 @@ deps: "gettext@0.21.0"
 
 ## 五、目录迁移与自更新边界
 
-0.1.0 起**没有任何配置目录**，状态只有 `<base>/var/config.sh` 一份，于是 4.x 那套
+0.1.0 起**没有任何配置目录**，状态只有 `<base>/var/config.sh` 一份，于是 MacWave 4.x 那套
 「`updatedata/{版本}/dir_structure_change` + `transfer_commands`」的数据驱动迁移
 连同 `MACWAVE_INSTALL_DIR` 注入一起删掉了 —— 结构再变也只有一个方向：往新布局搬。
 
@@ -288,10 +288,10 @@ links/*           → bin/（无版本号的软链接）
 | 脚本 | 什么时候跑 |
 | --- | --- |
 | `lib/install.sh` | 全新安装 |
-| `lib/selfupdate.sh` | 4.7 → 4.8 及以后的升级（跑的是**已装那一版**） |
-| `scripts/update_commands.template.sh` → 生成的 `macwavedata/<版本>/update_commands.sh` | 4.6 → 4.7 的升级（旧客户端执行**新代码**，是那一路唯一能跑到的新逻辑） |
+| `lib/selfupdate.sh` | MacWave 4.7 → 4.8 及以后的升级（跑的是**已装那一版**） |
+| `scripts/update_commands.template.sh` → 生成的 `macwavedata/<版本>/update_commands.sh` | MacWave 4.6 → 4.7 的升级（旧客户端执行**新代码**，是那一路唯一能跑到的新逻辑） |
 
-同一段逻辑要在三处都成立（例如 4.7 的「清理旧版外部配置目录」），就只能各带一份副本。
+同一段逻辑要在三处都成立（例如 MacWave 4.7 的「清理旧版外部配置目录」），就只能各带一份副本。
 副本一定会漂移，而漂移的后果不是崩溃，是「某一条路径上少了半句判断」——
 
 - **正本**：`scripts/shared/<名字>.sh`，正文用 `# >>> SHARED: <名字>` / `# <<< SHARED` 包起来
@@ -323,7 +323,7 @@ links/*           → bin/（无版本号的软链接）
 | 6 | `pkg/pkginstaller.py` | `download_file()` 下载到 `downloads/tmp/`（rich 进度条、`.partial` + 断点续传、限速、代理、30 秒超时后询问重试），完成后去掉 `.partial` 后缀 |
 | 7 | `pkg/pkginstaller.py` → `pkg/pkginstaller.sh` | 传长字符串（含目标目录 `Shore/wget/1.25.0`）与依赖列表，`pkginstaller.sh` 用 `binary` 模式安装 wget 本体 |
 | 8 | `surfboard/depsmanager.sh` | `mw_install_artifact`：定位原文件 → SHA256 校验 → 解压 → 取一个可执行文件（同名优先，否则取第一个并打警告）→ `chmod 755` → 整目录落在 `Shore/wget/1.25.0/` → 建软链接 `bin/wget@1.25.0` → 写 `_DEPS` |
-| 9 | `pkg/pkginstaller.sh` | 打印安装结果（4.6 起不再维护 `installed.json`） |
+| 9 | `pkg/pkginstaller.sh` | 打印安装结果（MacWave 4.6 起不再维护 `installed.json`） |
 | 10 | `pkg/pkginstaller.py` | 调 `depsinstaller.install_dependencies()`，逐个安装 7 个依赖 |
 | 11 | `surfboard/depsinstaller.py` | 每个依赖 `ensure_dependency()`：校验引用格式 → `querier.is_installed()` 判断是否已装（`Shore/<依赖>/<版本>/` 存在且带 `Note` 收据） |
 | 12 | `surfboard/depsinstaller.py` | 未装时：拉 `_依赖名@common` 取 `dep_name`、拉 `_依赖名@<版本>.<标签>` 取 `url` / `sha256` / `deps`；找不到则报 `Dependency '…' not found in depsinfo.` 并退出 |
@@ -368,7 +368,7 @@ sequenceDiagram
 - **依赖先于收据**：`Note` 里的 `requested` 要写清「这个包为什么在这儿」，而只有依赖装完才知道自己是不是被牵连进来的
 - **`_DEPS` 先写**：它是卸载时清理依赖的唯一依据
 - **标记文件在最后打**：只有依赖真正装好了才记录"谁依赖了我"，避免中途失败留下错误标记
-- **不再需要统一改写路径**：4.x 因为「引用指向 `deps/…/lib` 里的真实文件、而声明顺序与实际库依赖顺序未必一致」才必须攒到最后一次性改写；这份工作现在在构建端完成，客户端没有这一步
+- **不再需要统一改写路径**：MacWave 4.x 因为「引用指向 `deps/…/lib` 里的真实文件、而声明顺序与实际库依赖顺序未必一致」才必须攒到最后一次性改写；这份工作现在在构建端完成，客户端没有这一步
 
 ### 这条命令跑完后的目录形态
 
@@ -386,9 +386,9 @@ PREFIX/bin/                     wget（不带版本号）与 wget@1.25.0，
 
 ---
 
-## 九、新增版本分支（如 `4.2`）时要改的地方
+## 九、新增版本分支（如 MacWave `4.2`）时要改的地方
 
-`main` 与「发布分支」互为镜像，而**发布分支由数据决定**：`MacWaveOrg/configdata` 的 `versiondata/latest_version` 里的 `branch` 字段（现为 `4.1`）。`.github/workflows/sync-release-branch.yml` 会随之把两边保持同步（只做快进，分叉则报错交给人工），**这个工作流本身不用改**。
+`main` 与「发布分支」互为镜像，而**发布分支由数据决定**：`MacWaveOrg/configdata` 的 `versiondata/latest_version` 里的 `branch` 字段（现为 MacWave `4.1`）。`.github/workflows/sync-release-branch.yml` 会随之把两边保持同步（只做快进，分叉则报错交给人工），**这个工作流本身不用改**。
 
 新开一个版本分支时只需要：
 
@@ -396,8 +396,8 @@ PREFIX/bin/                     wget（不带版本号）与 wget@1.25.0，
 | --- | --- | --- |
 | 1 | `MacWaveOrg/configdata` 的 `versiondata/latest_version` | `branch` 指向新分支（新分支成为发布线时），`version` / `release_date` 一并更新（0.1.0 起没有 `build_number`） |
 | 2 | `.github/workflows/format-test.yml` | 把新分支名加进 `on.push.branches` 与 `on.pull_request.branches` |
-| 3 | `docs/PROJECT_CONTEXT.md` 开头的「版本分支（当前的 `4.1`）」 | 改成新分支 |
+| 3 | `docs/PROJECT_CONTEXT.md` 开头的「版本分支（当前的 MacWave `4.1`）」 | 改成新分支 |
 | 4 | `README.md` / `README.zh-Hans.md` 的 `Latest Version` / `最新版本` | 正式发布时更新 |
 | 5 | 站点 `index.html`（`MacWaveOrg/Pages`） | 版本行的版本号 |
 
-镜像只认 configdata 声明的那一个发布分支，所以 `2.3` / `2.4` / `2.5` 这类历史分支不会被碰到。
+镜像只认 configdata 声明的那一个发布分支，所以 MacWave `2.3` / `2.4` / `2.5` 这类历史分支不会被碰到。

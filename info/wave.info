@@ -18,9 +18,9 @@ store; nothing is compiled on the user's machine.
         --remove-old-versions removes them in the same run.
 * reinstall::	Download and install the same version again, replacing what
         is on disk. Useful when a package was rebuilt under the same
-        version number (4.6 relocated Mach-O files to @loader_path),
-        when files were damaged, or to pin a package back to the
-        version already installed instead of upgrading.
+        version number (MacWave 4.6 relocated Mach-O files to
+        @loader_path), when files were damaged, or to pin a package
+        back to the version already installed instead of upgrading.
 * uninstall::	Uninstall a package version. Several packages can be given
         at once, separated by commas; a package may carry several
         @versions, or @all for every installed version. The
@@ -448,9 +448,9 @@ File: wave.info, Node: reinstall, Next: uninstall, Prev: upgrade, Up: Top
 
 
 Download and install the same version again, replacing what is on disk.
-Useful when a package was rebuilt under the same version number (4.6
-relocated Mach-O files to @loader_path), when files were damaged, or to
-pin a package back to the version already installed instead of
+Useful when a package was rebuilt under the same version number (MacWave
+4.6 relocated Mach-O files to @loader_path), when files were damaged, or
+to pin a package back to the version already installed instead of
 upgrading.
 
   -a, --all
