@@ -98,7 +98,9 @@ store; nothing is compiled on the user's machine.
         /opt/macwave on macOS and /home/linuxwave/.linuxwave on
         Linux, with no configuration file involved. A path under
         your home directory is shown with ~. With --raw it prints
-        the absolute path as-is and nothing else.
+        the absolute path as-is and nothing else. `wave --prefix` is
+        the Homebrew-style shorthand and always prints the bare
+        absolute path.
 * doctor::	Look for things that are already broken but rarely noticed:
         a version directory without its executable, a command a
         receipt records that is no longer linked (missed), a
@@ -985,7 +987,8 @@ Print Summerwave's install root, which is where the binaries, the links
 and the dependencies live. It is fixed: /opt/macwave on macOS and
 /home/linuxwave/.linuxwave on Linux, with no configuration file
 involved. A path under your home directory is shown with ~. With --raw
-it prints the absolute path as-is and nothing else.
+it prints the absolute path as-is and nothing else. `wave --prefix` is
+the Homebrew-style shorthand and always prints the bare absolute path.
 
   --raw
       Print the absolute path as-is, with no emoji or colour (for
@@ -995,7 +998,8 @@ Examples:
 
      wave prefix
      wave prefix --raw
-     cd "$(wave prefix --raw)"
+     wave --prefix
+     cd "$(wave --prefix)"
 
 
 File: wave.info, Node: doctor, Next: shellenv, Prev: prefix, Up: Top

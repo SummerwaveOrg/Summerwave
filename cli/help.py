@@ -148,6 +148,7 @@ OVERVIEW = [
         "rows": [
             ("flag", "-h, --help", "Show help for any command"),
             ("flag", "-V, --version", "Print version information"),
+            ("flag", "--prefix", "Print the bare install prefix (same as `wave prefix --raw`)"),
             ("flag", "-v, --verbose", "Enable verbose output (show detailed logs)"),
         ],
     },

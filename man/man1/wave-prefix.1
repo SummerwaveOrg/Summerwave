@@ -1,15 +1,16 @@
 .TH WAVE-PREFIX 1 "" "Summerwave" "Summerwave Manual"
 
 .SH NAME
-wave-prefix \- Print Summerwave's install root, which is where the binaries, the links and the dependencies live. It is fixed: /opt/macwave on macOS and /home/linuxwave/.linuxwave on Linux, with no configuration file involved. A path under your home directory is shown with ~. With --raw it prints the absolute path as-is and nothing else.
+wave-prefix \- Print Summerwave's install root, which is where the binaries, the links and the dependencies live. It is fixed: /opt/macwave on macOS and /home/linuxwave/.linuxwave on Linux, with no configuration file involved. A path under your home directory is shown with ~. With --raw it prints the absolute path as-is and nothing else. `wave --prefix` is the Homebrew-style shorthand and always prints the bare absolute path.
 .SH SYNOPSIS
-.B wave prefix [\-\-raw]
+.B wave prefix [\-\-raw] | wave \-\-prefix
 .SH DESCRIPTION
 Print Summerwave's install root, which is where the binaries, the links
 and the dependencies live. It is fixed: /opt/macwave on macOS and
 /home/linuxwave/.linuxwave on Linux, with no configuration file
 involved. A path under your home directory is shown with ~. With --raw
-it prints the absolute path as-is and nothing else.
+it prints the absolute path as-is and nothing else. `wave --prefix` is
+the Homebrew-style shorthand and always prints the bare absolute path.
 .SH OPTIONS
 .TP
 .B \-\-raw
@@ -19,7 +20,8 @@ Print the absolute path as-is, with no emoji or colour (for scripts)
 .nf
 wave prefix
 wave prefix --raw
-cd "$(wave prefix --raw)"
+wave --prefix
+cd "$(wave --prefix)"
 .fi
 .SH SEE ALSO
 wave(1)

@@ -417,6 +417,7 @@ Flags:
   -V, --version           Print version information
                           (--json adds protocol and capabilities: what this build
                           can do, so a GUI can tell an old CLI from a new one)
+      --prefix            Print the bare install prefix (like `brew --prefix`)
   -v, --verbose           Enable verbose output (show detailed logs)
 
 Global Flags (can be used with any command):

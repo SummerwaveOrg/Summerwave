@@ -155,7 +155,8 @@ COMMANDS_ZH = {
         "desc": "打印 Summerwave 的安装根目录，可执行文件、链接与依赖都在这棵树下。"
                 "这个路径是写死的（macOS 是 /opt/macwave，Linux 是"
                 " /home/linuxwave/.linuxwave），没有配置文件，也搬不动。"
-                "家目录下的路径写作 ~。加 --raw 只输出原样的绝对路径。",
+                "家目录下的路径写作 ~。加 --raw 只输出原样的绝对路径；"
+                "`wave --prefix` 是 Homebrew 风格的简写，总是输出裸的绝对路径。",
         "flags": {
             "--raw": "输出原样的绝对路径，不带 🌊 与颜色（给脚本用）",
         },
@@ -400,6 +401,7 @@ OVERVIEW_DESC = {
     "flags": {
         "-h, --help": "查看任意命令的帮助",
         "-V, --version": "打印版本信息",
+        "--prefix": "打印裸的安装前缀（等同 `wave prefix --raw`）",
         "-v, --verbose": "详细模式",
     },
     "special": {

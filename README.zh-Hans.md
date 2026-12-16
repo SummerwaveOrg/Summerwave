@@ -401,6 +401,7 @@ Flags:
   -V, --version           打印版本信息
                           （`--json` 另加协议号与 capabilities：这份 CLI 能做什么，
                           图形界面据此判断对面是老版本还是新版本）
+      --prefix            打印裸的安装前缀（对齐 `brew --prefix`）
   -v, --verbose           Enable verbose output (show detailed logs)
 
 Global Flags (can be used with any command):

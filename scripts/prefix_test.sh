@@ -1,12 +1,12 @@
 #!/bin/bash
 
 # prefix_test.sh
-# `wave prefix` 的四条不变量：
+# `wave prefix` / `wave --prefix` 的四条不变量：
 #
 #   1. 默认输出带 🌊，内容是写死的安装根（MACWAVE_TEST 下映射进测试根）；
-#   2. `--raw` 输出**原样**的绝对路径 —— 不折 ~、不带 🌊、不带颜色，
-#      因为 `~` 只在词首、未加引号时才展开，`cd "$(wave prefix --raw)"`
-#      会把它当字面量；
+#   2. `--raw` 与 Homebrew 风格的 `wave --prefix` 输出**原样**的绝对路径 ——
+#      不折 ~、不带 🌊、不带颜色，因为 `~` 只在词首、未加引号时才展开，
+#      `cd "$(wave --prefix)"` 会把它当字面量；
 #   3. `--set` 已经删除：路径写死，搬不动，命令必须明确报错而不是静默忽略；
 #   4. 未知旗标指向 --help；`-s/--silent` 不许用在 prefix 上（这条命令存在的
 #      意义就是输出，静默它等于把命令废掉）。
@@ -82,6 +82,19 @@ if [[ -d "$RAW_OUT" ]] && ( cd "$RAW_OUT" ); then
     pass "--raw 的路径可以直接 cd"
 else
     fail "--raw 的路径 cd 不进去：$RAW_OUT"
+fi
+
+FLAG_OUT="$(run_wave --prefix 2>&1)"
+if [[ "$FLAG_OUT" == "$BASE" ]]; then
+    pass "wave --prefix 输出原样的绝对路径"
+else
+    fail "wave --prefix 输出不对：$FLAG_OUT"
+fi
+
+if [[ "$FLAG_OUT" == *"🌊"* || "$FLAG_OUT" == *$'\033'* ]]; then
+    fail "wave --prefix 的输出里还有 🌊 或颜色码"
+else
+    pass "wave --prefix 不带 🌊、不带颜色"
 fi
 
 echo

@@ -75,6 +75,11 @@ if _first_word in ("-V", "--version"):
     print_version(" ".join(sys.argv[1:]))
     sys.exit(0)
 
+# `--prefix` 与 Homebrew 的 `brew --prefix` 对齐：由 prefix.py 直接处理并退出。
+if _first_word == "--prefix":
+    from prefix import handle_prefix
+    sys.exit(handle_prefix(" ".join(sys.argv[1:])))
+
 from configerror import check_dependencies
 check_dependencies()
 
