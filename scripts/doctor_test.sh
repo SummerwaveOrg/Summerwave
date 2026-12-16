@@ -178,10 +178,10 @@ echo "========== 6. --list-checks / 未知旗标 =========="
 
 doctor --list-checks
 [[ "$RC" -eq 0 ]] && pass "--list-checks 退出码 0" || fail "--list-checks 返回 ${RC}"
-for name in base-dir tree installed links dependencies arch downloads; do
+for name in base-dir tree installed missed links unwaved dependencies arch downloads runtime; do
     [[ "$OUT" == *"$name"* ]] || fail "--list-checks 少了 ${name}"
 done
-pass "--list-checks 列出了全部七项"
+pass "--list-checks 列出了全部十项"
 
 doctor --bogus
 [[ "$RC" -ne 0 ]] && pass "未知旗标被拒绝" || fail "未知旗标被放过了"
@@ -238,6 +238,61 @@ printf '{"schema": 1, "name": "yq", "version": "2.0", "requested": true, "arch":
 doctor
 [[ "$OUT" != *"different CPU"* ]] && pass "本机架构的包不误报" \
     || fail "本机架构的包被误报：$(printf '%.300s' "$OUT")"
+
+echo
+echo "========== 10. unwaved：不属于 Summerwave 的东西 =========="
+
+build_tree healthy
+printf '#!/bin/sh\ntrue\n' > "$BASE/bin/handmade"      # 用户手放进去的可执行文件
+chmod +x "$BASE/bin/handmade"
+ln -s /usr/bin/true "$BASE/bin/outside"                # 指向树外的链接
+mkdir -p "$BASE/Shore/foreign/1.0"                     # 手工解压的包，没有收据
+printf 'x' > "$BASE/Shore/foreign/1.0/foreign"
+doctor unwaved
+[[ "$RC" -eq 0 ]] && pass "unwaved 只是 note，不计入退出码" \
+    || fail "unwaved 被算成了问题（rc=${RC}）"
+[[ "$OUT" == *"not created by wave"*"bin/handmade"* ]] && pass "报出手工放进去的可执行文件" \
+    || fail "没报 bin/handmade：$(printf '%.300s' "$OUT")"
+[[ "$OUT" == *"bin/outside"* ]] && pass "报出指向树外的链接" \
+    || fail "没报 bin/outside：$(printf '%.300s' "$OUT")"
+[[ "$OUT" == *"without a receipt"*"Shore/foreign"* ]] && pass "报出没有收据的包目录" \
+    || fail "没报 Shore/foreign：$(printf '%.300s' "$OUT")"
+[[ "$OUT" != *"bin/jq"* && "$OUT" != *"bin/yq"* ]] && pass "wave 自己建的链接不误报" \
+    || fail "把 wave 的链接报成了外来物：$(printf '%.300s' "$OUT")"
+
+build_tree healthy
+doctor unwaved
+[[ "$OUT" != *"not created by wave"* && "$OUT" != *"without a receipt"* ]] \
+    && pass "健康树没有 unwaved" \
+    || fail "健康树报了 unwaved：$(printf '%.300s' "$OUT")"
+
+echo
+echo "========== 11. missed：收据记着、命令却不见了 =========="
+
+build_tree healthy
+printf '{"schema": 1, "name": "yq", "version": "2.0", "requested": true, "commands": ["yq"]}\n' \
+    > "$BASE/Shore/yq/2.0/Note"
+doctor missed
+[[ "$OUT" != *"records"* ]] && pass "链接都在时不报 missed" \
+    || fail "误报 missed：$(printf '%.300s' "$OUT")"
+
+rm -f "$BASE/bin/yq"
+doctor missed
+[[ "$RC" -eq 0 ]] && pass "missed 只是 note，不计入退出码" \
+    || fail "missed 被算成了问题（rc=${RC}）"
+[[ "$OUT" == *"yq@2.0 records 1 command gone from bin/"* ]] && pass "报出收据里的命令没了" \
+    || fail "没报 missed：$(printf '%.300s' "$OUT")"
+[[ "$OUT" == *"wave reinstall yq@2.0"* ]] && pass "并给出 wave reinstall" \
+    || fail "missed 没给修复命令"
+
+# 依赖树（requested=false）本来就不链接，不能按 missed 报
+build_tree healthy
+rm -f "$BASE/bin/yq"
+printf '{"schema": 1, "name": "gcc", "version": "13", "requested": false, "commands": ["gcc"]}\n' \
+    > "$BASE/Shore/gcc/13/Note"
+doctor missed
+[[ "$OUT" != *"gcc@13"* ]] && pass "依赖树的收据不按 missed 报" \
+    || fail "依赖树被报 missed：$(printf '%.300s' "$OUT")"
 
 echo
 echo "=========================================="
