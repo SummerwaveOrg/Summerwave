@@ -21,7 +21,7 @@ RESET = '\033[0m'
 from configpaths import (
     assert_inside,
     assert_inside_entry,
-    load_base_dir,
+    load_prefix,
     require_safe_token,
     to_tilde,
     bin_dir,
@@ -38,7 +38,7 @@ import common
 import tagger
 
 
-BASE_DIR = load_base_dir()
+PREFIX = load_prefix()
 # 0.1.0 起：PAYLOAD 是解开的包（<根>/Shore/<名>/<版本>），BIN_DIR 只放链接。
 PAYLOAD = payload_root()
 BIN_DIR = bin_dir()
@@ -272,7 +272,7 @@ def uninstall_versions(pkg_name, versions, keep_link=False, force=False):
                      for version in versions)
     if needs_root and os.geteuid() != 0:
         print(f"{RED_BOLD}🌊 Error: {pkg_name} is a sudo package; uninstall it as root.{RESET}")
-        print(f"{YELLOW}🌊   sudo {BASE_DIR}/bin/wave uninstall {pkg_name}{RESET}")
+        print(f"{YELLOW}🌊   sudo {PREFIX}/bin/wave uninstall {pkg_name}{RESET}")
         sys.exit(1)
 
     if keep_link:

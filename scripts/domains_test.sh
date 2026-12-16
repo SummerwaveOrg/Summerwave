@@ -251,11 +251,11 @@ import io
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
-# pkginstaller 顶层有 `BASE_DIR = load_base_dir()`，而 load_base_dir() 在找不到
+# pkginstaller 顶层有 `PREFIX = load_prefix()`，而 load_prefix() 在找不到
 # 配置时会直接 sys.exit(1)。这里只测纯函数，先把那个来源换成常量 ——
 # 否则这段测试只在「装过 MacWave 的机器」上能过，干净容器里必红。
 import configpaths
-configpaths.load_base_dir = lambda: Path("/nonexistent-base-dir")
+configpaths.load_prefix = lambda: Path("/nonexistent-prefix")
 
 import pkginstaller
 

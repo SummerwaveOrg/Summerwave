@@ -36,7 +36,7 @@ fail() { echo -e "  ${RED_BOLD}❌ $1${RESET}"; FAILED=$((FAILED + 1)); }
 skip() { echo -e "  ${YELLOW}⏭  $1${RESET}"; SKIPPED=$((SKIPPED + 1)); }
 YELLOW='\033[33m'
 
-echo "========== 1. 公钥放在哪：仓库 Keys/ 与安装树 <base_dir>/Keys/ =========="
+echo "========== 1. 公钥放在哪：仓库 Keys/ 与安装树 <prefix>/Keys/ =========="
 
 if [[ -d "$REPO_DIR/Keys" ]]; then
     pass "仓库里有 Keys/"
@@ -69,12 +69,12 @@ else
     fail "Keys/ 里有不认的文件：$STRAY"
 fi
 
-echo "========== 2. 安装器会准备 <base_dir>/Keys =========="
+echo "========== 2. 安装器会准备 <prefix>/Keys =========="
 
-if grep -q 'KEYS_DIR="\$BASE_DIR/Keys"' "$REPO_DIR/lib/install.sh"; then
-    pass "install.sh 定义了 KEYS_DIR=\$BASE_DIR/Keys"
+if grep -q 'KEYS_DIR="\$PREFIX/Keys"' "$REPO_DIR/lib/install.sh"; then
+    pass "install.sh 定义了 KEYS_DIR=\$PREFIX/Keys"
 else
-    fail "install.sh 没有定义 KEYS_DIR=\$BASE_DIR/Keys"
+    fail "install.sh 没有定义 KEYS_DIR=\$PREFIX/Keys"
 fi
 if grep -q 'mkdir -p "\$KEYS_DIR"' "$REPO_DIR/lib/install.sh"; then
     pass "install.sh 会建这个目录"
@@ -82,7 +82,7 @@ else
     fail "install.sh 没有建 Keys 目录"
 fi
 # 资源目录不该进 sys.path：Keys 里没有 .py，进了只会让 import 去翻它
-if grep -q 'BASE_DIR / "Keys"' "$REPO_DIR/lib/wave.py"; then
+if grep -q 'PREFIX / "Keys"' "$REPO_DIR/lib/wave.py"; then
     fail "lib/wave.py 把 Keys 加进了 sys.path（它是资源目录）"
 else
     pass "lib/wave.py 没有把 Keys 当成组件"

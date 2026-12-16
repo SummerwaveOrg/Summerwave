@@ -47,7 +47,7 @@ WORK="$(cd "$(mktemp -d)" && pwd -P)"
 trap 'rm -rf "$WORK"' EXIT
 
 ROOT="$WORK/root"
-BASE="$(sandbox_base_dir "$ROOT")"
+BASE="$(sandbox_prefix "$ROOT")"
 mkdir -p "$BASE/var"
 copy_components "$BASE/"
 printf "MACWAVE_VERSION='9.9.9@2026-01-01T0000Z'\n" > "$BASE/var/config.sh"
@@ -76,7 +76,7 @@ assert not missing, missing
 '
 json_ok "顺带给排查用的平台与安装根" "$doc" '
 assert doc["platform"].startswith(("macos-", "linux-")), doc["platform"]
-assert doc["base_dir"].endswith("/opt/macwave") or ".linuxwave" in doc["base_dir"], doc
+assert doc["prefix"].endswith("/opt/macwave") or ".linuxwave" in doc["prefix"], doc
 '
 
 echo "========== 2. capabilities 跟着命令表走 =========="

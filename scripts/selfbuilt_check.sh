@@ -179,13 +179,13 @@ fi
 # deps 索引里找到 ——
 # 后者意味着必须在索引记录里声明 deps，否则用户不会装那个依赖。
 # 安装根写死（见 config/platforminfo.py），本机装了就直接用那棵树。
-BASE_DIR="$(python3 -c '
+PREFIX="$(python3 -c '
 import sys
 sys.path.insert(0, sys.argv[1])
 import platforminfo
-print(platforminfo.DEFAULT_BASE_DIR)
+print(platforminfo.DEFAULT_PREFIX)
 ' "$REPO_DIR/config" 2>/dev/null)"
-[[ -d "$BASE_DIR" ]] || BASE_DIR=""
+[[ -d "$PREFIX" ]] || PREFIX=""
 
 printf '%s\n' "$WANT_DEPS" | tr ' ' '\n' > /tmp/selfbuilt_deps.$$
 trap 'rm -f /tmp/selfbuilt_deps.$$' EXIT
@@ -201,7 +201,7 @@ while IFS= read -r ref; do
     base="${ref##*/}"
 
     # 已经指向 MacWave 的 deps 树 → 用户装同样的依赖就有
-    if [[ -n "$BASE_DIR" && "$ref" == "$BASE_DIR"/Shore/* ]]; then
+    if [[ -n "$PREFIX" && "$ref" == "$PREFIX"/Shore/* ]]; then
         pass "依赖 $base → deps 树内"
         EXTERNAL=$((EXTERNAL + 1))
         continue
@@ -210,8 +210,8 @@ while IFS= read -r ref; do
     # 落在别处的绝对路径（构建机上的 Homebrew / MacPorts / 家目录）：
     # 只有声明了对应的依赖，安装时的路径改写才找得到它
     owner=""
-    if [[ -n "$BASE_DIR" ]]; then
-        for lib in "$BASE_DIR"/Shore/*/*/lib/"$base" "$BASE_DIR"/Shore/*/*/"$base"; do
+    if [[ -n "$PREFIX" ]]; then
+        for lib in "$PREFIX"/Shore/*/*/lib/"$base" "$PREFIX"/Shore/*/*/"$base"; do
             [[ -e "$lib" ]] || continue
             owner=$(basename "$(dirname "$(dirname "$lib")")")
             break

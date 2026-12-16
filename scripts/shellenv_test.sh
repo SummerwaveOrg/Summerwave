@@ -52,7 +52,7 @@ HOME_DIR="$WORK/home"
 
 # 安装根按平台写死，MACWAVE_TEST 把它映射进测试根：问客户端要，不自己拼。
 export MACWAVE_TEST="$TEST_ROOT"
-BASE="$(sandbox_base_dir "$TEST_ROOT")"
+BASE="$(sandbox_prefix "$TEST_ROOT")"
 mkdir -p "$HOME_DIR" "$BASE/var" "$BASE/bin" "$BASE/sbin"
 copy_components "$BASE/"
 printf "MACWAVE_VERSION='4.3.0'\n" > "$BASE/var/config.sh"
@@ -84,8 +84,8 @@ import os
 import sys
 sys.path[:0] = os.environ["MACWAVE_COMPONENT_PATHS"].split(os.pathsep)
 from shellenv import render
-from configpaths import load_base_dir
-sys.stdout.write(render(load_base_dir()))
+from configpaths import load_prefix
+sys.stdout.write(render(load_prefix()))
 PYEOF
 )"
 

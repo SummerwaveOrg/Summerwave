@@ -39,7 +39,7 @@ INFO_DIR = REPO_DIR / "info"
 # 会让下面 assert 直接失败 —— 加命令忘了改这里，比生成一份缺章节的手册好。
 ORDER = ["install", "upgrade", "reinstall", "uninstall", "list", "status", "search", "info",
          "selfupdate", "link", "unlink", "linkquery", "relink", "mirror", "catalog", "index",
-         "update", "latest", "outdated", "basedir", "doctor", "shellenv", "version", "manual"]
+         "update", "latest", "outdated", "prefix", "doctor", "shellenv", "version", "manual"]
 
 # 每个语言一份静态散文。放在这里而不是 help.py：这些句子只属于手册，
 # `wave -h` 里不出现，写进 help.py 只会让那个模块背着没人读的段落。
@@ -74,9 +74,9 @@ PROSE = {
             ("MACWAVE_TEST", "treat this directory as the filesystem root (for tests)"),
         ],
         "files_rows": [
-            ("<base_dir>/var/config.sh", "installed version and build (the only state)"),
-            ("<base_dir>/man/man1", "these man pages"),
-            ("<base_dir>/info", "the info manual (wave.info, wave-zh.info)"),
+            ("<prefix>/var/config.sh", "installed version and build (the only state)"),
+            ("<prefix>/man/man1", "these man pages"),
+            ("<prefix>/info", "the info manual (wave.info, wave-zh.info)"),
         ],
         "files_dir": "wave",
     },
@@ -108,9 +108,9 @@ PROSE = {
             ("MACWAVE_TEST", "把这个目录当作文件系统根（供测试用）"),
         ],
         "files_rows": [
-            ("<base_dir>/var/config.sh", "已安装的版本与构建号（唯一的状态）"),
-            ("<base_dir>/man/man1", "这些 man 页"),
-            ("<base_dir>/info", "info 手册（wave.info、wave-zh.info）"),
+            ("<prefix>/var/config.sh", "已安装的版本与构建号（唯一的状态）"),
+            ("<prefix>/man/man1", "这些 man 页"),
+            ("<prefix>/info", "info 手册（wave.info、wave-zh.info）"),
         ],
         "files_dir": "wave",
     },

@@ -3,7 +3,7 @@
 # audit_deps.py
 # 依赖数据审计。data 模式查 infosource 数据的引用格式与完整性（不需要安装）；
 # edges 模式查已安装依赖的实测动态库引用是否都被数据声明（需要本机已装依赖）。
-# 用法：python3 scripts/audit_deps.py [data|edges|all] [--data-dir 目录] [--base-dir 目录] [--arch arm64] [--check-urls]
+# 用法：python3 scripts/audit_deps.py [data|edges|all] [--data-dir 目录] [--prefix 目录] [--arch arm64] [--check-urls]
 # data 模式加 --check-urls 会联网确认每个 url 可访问（默认关闭，因为依赖网络）。
 
 import argparse
@@ -23,7 +23,7 @@ from urllib.parse import quote
 sys.path[:0] = [str(Path(__file__).resolve().parent.parent / name)
                 for name in ("config", "pkg")]
 from configpaths import PAYLOAD_ROOT_NAME  # noqa: E402
-from platforminfo import DEFAULT_BASE_DIR  # noqa: E402
+from platforminfo import DEFAULT_PREFIX  # noqa: E402
 from receipt import read_note              # noqa: E402
 
 
@@ -43,7 +43,7 @@ DATA_REPO = "SummerwaveOrg/SeaLane"
 BRANCH = "HEAD"
 RAW_BASE = f"https://raw.githubusercontent.com/{DATA_REPO}/{BRANCH}"
 TREE_API = f"https://api.github.com/repos/{DATA_REPO}/git/trees/{BRANCH}?recursive=1"
-# 安装根写死（见 config/platforminfo.py）；--base-dir 可以覆盖，方便审一棵沙箱树。
+# 安装根写死（见 config/platforminfo.py）；--prefix 可以覆盖，方便审一棵沙箱树。
 # 0.1.0 起索引是**单一扁平命名空间**：`<名>/_<名>@common` 与 `<名>/_<名>@<版本>.<os>-<arch>`，
 # 没有 pkg/pkginfo/、deps/depsinfo/ 两层目录。类型看 `@common` 里的 `kind` 字段
 # （`pkg` / `deps`）—— 目录名不再携带类型信息。
@@ -398,9 +398,9 @@ def audit_data(files, check_urls=False):
 
 # -------------------- edges 模式 --------------------
 
-def resolve_base_dir(base_dir):
+def resolve_prefix(prefix):
     # 安装根写死（config/platforminfo.py），不再从 config.json 里找。
-    root = Path(base_dir).expanduser() if base_dir else Path(DEFAULT_BASE_DIR)
+    root = Path(prefix).expanduser() if prefix else Path(DEFAULT_PREFIX)
     return root if root.is_dir() else None
 
 
@@ -419,8 +419,8 @@ def dependency_versions(deps_root):
             yield owner_dir, version_dir
 
 
-def audit_edges(files, base_dir, arch):
-    deps_root = base_dir / PAYLOAD_ROOT_NAME
+def audit_edges(files, prefix, arch):
+    deps_root = prefix / PAYLOAD_ROOT_NAME
     if not deps_root.is_dir():
         print(f"{YELLOW}🌊 No installed dependencies in {deps_root}, skipping the edge audit.{RESET}")
         return [], []
@@ -485,7 +485,7 @@ def main():
     parser.add_argument("mode", nargs="?", default="all", choices=["data", "edges", "all"],
                         help="data: 只查数据；edges: 只查本机依赖边；all: 两者都查（默认）")
     parser.add_argument("--data-dir", help="infosource 数据仓库检出的目录（默认：本地有就用，否则从 GitHub 拉取）")
-    parser.add_argument("--base-dir", help=f"MacWave 安装目录（默认写死的 {DEFAULT_BASE_DIR}）")
+    parser.add_argument("--prefix", help=f"MacWave 安装目录（默认写死的 {DEFAULT_PREFIX}）")
     parser.add_argument("--arch", choices=["arm64", "amd64"], help="目标架构（默认本机架构）")
     parser.add_argument("--check-urls", action="store_true",
                         help="联网确认每个 url 可访问（默认关闭；依赖网络，按需开启）")
@@ -506,12 +506,12 @@ def main():
         warnings += notes
 
     if args.mode in ("edges", "all"):
-        base_dir = resolve_base_dir(args.base_dir)
-        if base_dir is None:
+        prefix = resolve_prefix(args.prefix)
+        if prefix is None:
             if args.mode == "edges":
-                fail("MacWave is not installed. Use --base-dir to point at an installation.")
+                fail("MacWave is not installed. Use --prefix to point at an installation.")
         else:
-            found, notes = audit_edges(files, base_dir, arch)
+            found, notes = audit_edges(files, prefix, arch)
             problems += found
             warnings += notes
 

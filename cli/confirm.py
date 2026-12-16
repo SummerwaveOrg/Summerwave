@@ -2,7 +2,7 @@
 
 # confirm.py
 
-# 不可逆操作的三段式确认。目前没有调用方（`wave basedir --set` 已删除），但它是
+# 不可逆操作的三段式确认。目前没有调用方（`wave prefix --set` 已删除），但它是
 # 通用的：任何「搬走整棵树 / 删掉整棵树」这类动作都该走同一条路。
 #
 # 三段是**故意各自打一遍**的，不是一句 y/n：
@@ -193,10 +193,10 @@ def require_typed_sentence(target):
 
 def confirmation_sentence(new_path):
     """第 3 段要用户逐字打出的那句话。路径必须原样出现在里面。"""
-    return f"Yes, I confirm switching basedir to {new_path}."
+    return f"Yes, I confirm switching prefix to {new_path}."
 
 
-def confirm_basedir_switch(old_path, new_path):
+def confirm_prefix_switch(old_path, new_path):
     """三段确认一次跑完。任何一段没过都抛 NotConfirmed。"""
     require_exact_word("Yes", [
         "WARNING: you are about to copy the whole Summerwave install tree",

@@ -45,8 +45,8 @@ Warning: 1 library reference(s) exist in this installation but could not be link
 🌊 [索引] bin/btop@1.4.7              map=2  tree=9   deps_lib=0  _DEPS=yes
 ```
 
-**自相矛盾**：`tree=9` 说明 `"$BASE_DIR"/deps/*/*` 匹配到了 `libcxx@23.1.2`
-（2 个自己的文件 + 它的 7 个），可同一时刻 `"$BASE_DIR"/deps/*/*/lib` 是 **0 条**。
+**自相矛盾**：`tree=9` 说明 `"$PREFIX"/deps/*/*` 匹配到了 `libcxx@23.1.2`
+（2 个自己的文件 + 它的 7 个），可同一时刻 `"$PREFIX"/deps/*/*/lib` 是 **0 条**。
 
 答案在诊断输出的路径里（**注意 `libc++` 是文件名，不是 `lib/` 目录**）：
 
@@ -293,6 +293,6 @@ shell 逐个测 `[[ -f ]]`。Linux（GNU find）上可以用 `-xtype`，**移植
 9. **`find -xtype` 在 macOS 上不可用**（BSD find），Linux（GNU find）上可以 ——
    涉及"符号链接 + 目标类型"的筛选，两边写法要各写一份。
 10. **绝对路径重写 vs 相对引用是个前置决定**：MacWave 现在用绝对路径重写
-    （依赖装在 `$BASE_DIR/deps/...`，所以必须在用户机器上做）。如果 Linux 侧
+    （依赖装在 `$PREFIX/deps/...`，所以必须在用户机器上做）。如果 Linux 侧
     考虑做预编译产物，先想清楚是改用 `$ORIGIN`/RPATH 相对引用，还是放弃自定义安装目录 ——
     这个决定比实现本身更重要。

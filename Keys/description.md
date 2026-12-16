@@ -4,7 +4,7 @@
 
 ```
 仓库            Keys/*.asc   Keys/macwave-rsa.pub.pem
-安装树          <base_dir>/Keys/*.asc   <base_dir>/Keys/macwave-rsa.pub.pem
+安装树          <prefix>/Keys/*.asc   <prefix>/Keys/macwave-rsa.pub.pem
 ```
 
 `Keys/` 列在 `scripts/assets.txt` 里，所以它随安装清单一起下发 —— 装了 MacWave 的人
@@ -82,7 +82,7 @@ python3 scripts/embed_rsa_pub.py --check  # 只检查是否同步（signature_te
 `embed_rsa_pub.py` → 提交。
 
 验签时的公钥优先级（`mw_trusted_pub()`）：`MACWAVE_RSA_PUB`（一个 PEM 路径，运维/
-测试用）→ 脚本内嵌的那份。**故意不去读 `<base_dir>/Keys/`**：那份和 `latest.toml`
+测试用）→ 脚本内嵌的那份。**故意不去读 `<prefix>/Keys/`**：那份和 `latest.toml`
 走同一个下载通道，能换数据的人也能换公钥，拿它验等于自证。安装树里这份是给人和
 外部工具用的。
 

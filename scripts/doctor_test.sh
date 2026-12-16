@@ -24,7 +24,7 @@ RESET='\033[0m'
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(dirname "$SCRIPT_DIR")"
-# sandbox_base_dir（安装根按平台算）来自这里
+# sandbox_prefix（安装根按平台算）来自这里
 source "$SCRIPT_DIR/components.sh"
 PYTHON=${PYTHON:-python3}
 
@@ -38,7 +38,7 @@ pass() { echo -e "${GREEN}🌊 PASS: $1${RESET}"; PASSED=$((PASSED + 1)); }
 fail() { echo -e "${RED_BOLD}🌊 FAIL: $1${RESET}"; FAILED=$((FAILED + 1)); }
 
 SANDBOX="$WORK/sandbox"
-BASE="$(sandbox_base_dir "$SANDBOX")"
+BASE="$(sandbox_prefix "$SANDBOX")"
 mkdir -p "$BASE"/{bin,Shore,downloads/tmp,var}
 printf "MACWAVE_VERSION='4.99.0'\n" > "$BASE/var/config.sh"
 for component in cli config lib net pkg surfboard; do
@@ -170,15 +170,15 @@ doctor links
 [[ "$OUT" != *"Shore/old"* ]] && pass "没把别的检查项的结果带进来" \
     || fail "单跑 links 却报了依赖问题：$(printf '%.400s' "$OUT")"
 
-doctor base-dir
-[[ "$RC" -eq 0 ]] && pass "单跑 base-dir 全绿" || fail "base-dir 报了问题：$(printf '%.300s' "$OUT")"
+doctor prefix
+[[ "$RC" -eq 0 ]] && pass "单跑 prefix 全绿" || fail "prefix 报了问题：$(printf '%.300s' "$OUT")"
 
 echo
 echo "========== 6. --list-checks / 未知旗标 =========="
 
 doctor --list-checks
 [[ "$RC" -eq 0 ]] && pass "--list-checks 退出码 0" || fail "--list-checks 返回 ${RC}"
-for name in base-dir tree installed missed links unwaved dependencies arch downloads runtime; do
+for name in prefix tree installed missed links unwaved dependencies arch downloads runtime; do
     [[ "$OUT" == *"$name"* ]] || fail "--list-checks 少了 ${name}"
 done
 pass "--list-checks 列出了全部十项"

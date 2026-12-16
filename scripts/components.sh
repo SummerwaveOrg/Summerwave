@@ -77,8 +77,8 @@ export MACWAVE_COMPONENT_PATHS MACWAVE_COMPONENT_NAMES
 # 组件是**拷**进去的，不是软链：这些测试会往树里写文件，软链会把改动写回仓库。
 # 测试根下的安装根。规则只有一份，在 scripts/testlib.sh —— 这里只留一个沿用
 # 已久的名字，免得二十多个测试一起改名。
-sandbox_base_dir() {
-    test_base_dir "$1"
+sandbox_prefix() {
+    test_prefix "$1"
 }
 
 sandbox_install_tree() {
@@ -86,7 +86,7 @@ sandbox_install_tree() {
     # 以前写 1.0 会被包记录里的 4.5.0 拦住，deps_test 因此红过两条线
     # （2026-11-25：gwget 写了 4.5.0）。
     local root="$1" version="${2:-4.99.0}" component
-    SANDBOX_BASE="$(sandbox_base_dir "$root")"
+    SANDBOX_BASE="$(sandbox_prefix "$root")"
     SANDBOX_STATE_DIR="$SANDBOX_BASE/var"
     # 与 install.sh 建的那几个目录对齐：link / uninstall 之类的测试会直接往
     # bin/、Shore/、downloads/tmp 里放东西，缺一个就 "No such file or directory"。

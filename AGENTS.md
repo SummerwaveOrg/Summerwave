@@ -115,9 +115,9 @@ gh api repos/<owner>/<repo>/contents/<路径> -H "Accept: application/vnd.github
 详细判据见 [`docs/DATA-LAYER.md`](./docs/DATA-LAYER.md) 的「产物不得引用临时路径」，
 上线流程里的位置见 [`docs/ADD-PACKAGE-CHECKLIST.md`](./docs/ADD-PACKAGE-CHECKLIST.md) 第 ④ 道闸门。
 
-## 安全：符号链接不得跳出 base_dir
+## 安全：符号链接不得跳出 prefix
 
-**若一个软件包（payload）里含有符号链接，必须检测它是否跳转到 `base_dir` 之外。
+**若一个软件包（payload）里含有符号链接，必须检测它是否跳转到 `prefix` 之外。
 凡是解析后落在安装根目录外的链接，一律当作缺陷处理，不许跟随。**
 
 这条规则防两件事，缺一半都不成立：
@@ -170,7 +170,7 @@ lib/innocent.dylib -> /Users/someone/.ssh/id_rsa
 
 新增或修改解压、落盘、重定位、卸载这几条路径时，按这条规则处理链接：
 
-- 落点在 `base_dir` 内 → 放行；
+- 落点在 `prefix` 内 → 放行；
 - 落在上面那几处系统位置 → 放行；
 - 其它 → 拒绝，且报错要指出是哪个成员、指向哪里。
 
@@ -391,8 +391,8 @@ LC_ALL=en_US.UTF-8 LC_CTYPE=en_US.UTF-8 /bin/bash lib/install.sh --help --zh
 | `bash scripts/<name>_test.sh` | 回归脚本（清单以 `ls scripts/*_test.sh` 为准，别把这里写成数字）；按上面的判据决定要不要额外隔离 |
 | `bash scripts/structure_test.sh` | 项目结构自检：组件清单与 `wave.py` / `install.sh` / CI 是否一致。纯离线、秒级 |
 | `bash scripts/net_policy_test.sh` | 传输层契约：每个请求点是否都带策略。纯离线、秒级 |
-| `bash scripts/linksafety_test.sh` | 产物里的符号链接不得跳出 base_dir（系统库位置除外）。纯离线、秒级 |
-| `python3 scripts/random_test.py` | 随机化端到端，自建沙箱（随机 `HOME` + 随机 `base_dir`） |
+| `bash scripts/linksafety_test.sh` | 产物里的符号链接不得跳出 prefix（系统库位置除外）。纯离线、秒级 |
+| `python3 scripts/random_test.py` | 随机化端到端，自建沙箱（随机 `HOME` + 随机 `prefix`） |
 | `python3 scripts/random_test.py --dry-run` | 只选包与生成参数，不执行任何 `wave` 命令 |
 
 ### CI 两条都要绿

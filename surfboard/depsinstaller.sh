@@ -2,7 +2,7 @@
 
 # depsinstaller.sh
 # 依赖安装入口：接收 depsinstaller.py 传来的长字符串与依赖列表，
-# 把依赖安装到 BASE_DIR/Shore/{依赖引用名}/{版本号}/（与软件包同构），
+# 把依赖安装到 PREFIX/Shore/{依赖引用名}/{版本号}/（与软件包同构），
 # 创建软链接、写入 Note 收据，并记录“谁依赖了我”的标记文件。
 
 set -e

@@ -144,7 +144,7 @@ trap cleanup EXIT
 
 ROOT="$WORK/root"
 # 安装根写死成 /opt/macwave；MACWAVE_TEST 把它映射进这个测试根。
-BASE="$(sandbox_base_dir "$ROOT")"
+BASE="$(sandbox_prefix "$ROOT")"
 mkdir -p "$BASE/bin" "$BASE/Shore" "$BASE/var"
 printf "MACWAVE_VERSION='3.1.0'\n" > "$BASE/var/config.sh"
 
@@ -155,9 +155,9 @@ os.environ["MACWAVE_TEST"] = "$ROOT"
 sys.path[:0] = [p for p in "$(component_paths)".split(":") if p]
 
 import upgrader, pkginstaller
-from configpaths import load_base_dir
+from configpaths import load_prefix
 
-BASE = load_base_dir()
+BASE = load_prefix()
 
 
 def fake_install(command):
@@ -290,7 +290,7 @@ import upgrader, pkginstaller, latest
 
 def fake_install(command):
     name, version = [w for w in command.split() if "@" in w][0].split("@")
-    target = (pkginstaller.BASE_DIR / "Shore" / name / version)
+    target = (pkginstaller.PREFIX / "Shore" / name / version)
     target.mkdir(parents=True, exist_ok=True)
     (target / name).write_text("#!/bin/sh\n")
 

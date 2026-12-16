@@ -9,7 +9,7 @@
 # 客户端不能一上来就强制验 —— 那会把所有历史版本判成失败。所以这里先把「能不能验、
 # 拿什么验、怎么验」定下来，接入下载路径留到签名对普及之后。
 #
-# 公钥在哪：仓库 `Keys/`，安装树 `<base_dir>/Keys/`，同一份。`Keys/` 列在
+# 公钥在哪：仓库 `Keys/`，安装树 `<prefix>/Keys/`，同一份。`Keys/` 列在
 # scripts/assets.txt 里，随安装清单下发，所以装过 Summerwave 的机器本地就有公钥 ——
 # 验签不依赖「再去官网下载一个公钥」，那一步恰恰是最容易被换掉的。
 #
@@ -69,12 +69,12 @@ _HINT = {
 }
 
 
-def keys_dir(base_dir):
+def keys_dir(prefix):
     """安装树里的公钥目录（仓库里同名，见 Keys/description.md）。"""
-    return os.path.join(str(base_dir), KEYS_DIR_NAME)
+    return os.path.join(str(prefix), KEYS_DIR_NAME)
 
 
-def public_keys(base_dir):
+def public_keys(prefix):
     """`Keys/` 下**可信的**公钥文件，按名字排序。
 
     只认 .asc / .gpg / .pub：目录里的 README.md 是给人看的，不该被当成钥匙，
@@ -83,7 +83,7 @@ def public_keys(base_dir):
     `PINNED_FINGERPRINTS` 非空时，只返回指纹在白名单里的钥匙 —— 这是引导环节
     唯一的锚点：`Keys/` 本身是网络取回来的，不筛就等于没验。
     """
-    directory = keys_dir(base_dir)
+    directory = keys_dir(prefix)
     if not os.path.isdir(directory):
         return []
     found = []
@@ -135,11 +135,11 @@ def gpg_available():
     return shutil.which("gpg") is not None
 
 
-def verify_detached(data, signature, base_dir, timeout=30):
+def verify_detached(data, signature, prefix, timeout=30):
     """验一次 detached 签名。返回 (结果, 说明行列表)。
 
     data / signature 可以是 bytes（验下载到内存的内容），也可以是路径（验盘上的
-    文件）。公钥取自 `<base_dir>/Keys/`。
+    文件）。公钥取自 `<prefix>/Keys/`。
 
     **不抛异常**：验签失败是「这批字节不可信」，不是程序出错，调用方要能按结果
     决定是拒绝安装还是只警告。真正的编程错误（参数不对）才走 TypeError。
@@ -147,7 +147,7 @@ def verify_detached(data, signature, base_dir, timeout=30):
     if signature in (None, b"", ""):
         return NO_SIGNATURE, list(_HINT[NO_SIGNATURE])
 
-    keys = public_keys(base_dir)
+    keys = public_keys(prefix)
     if not keys:
         return NO_KEYS, list(_HINT[NO_KEYS])
     if not gpg_available():
@@ -212,9 +212,9 @@ def explain(result):
 
 
 if __name__ == "__main__":
-    # 手工验一次：python3 net/signature.py <数据文件> <签名文件> <base_dir>
+    # 手工验一次：python3 net/signature.py <数据文件> <签名文件> <prefix>
     if len(sys.argv) != 4:
-        print("usage: signature.py <data> <signature> <base_dir>", file=sys.stderr)
+        print("usage: signature.py <data> <signature> <prefix>", file=sys.stderr)
         raise SystemExit(2)
     outcome, lines = verify_detached(sys.argv[1], sys.argv[2], sys.argv[3])
     print(f"🌊 {explain(outcome)}")

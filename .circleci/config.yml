@@ -97,7 +97,7 @@ jobs:
           command: |
             /bin/bash scripts/flags_test.sh
             /bin/bash scripts/suggest_test.sh
-            /bin/bash scripts/basedir_test.sh
+            /bin/bash scripts/prefix_test.sh
             /bin/bash scripts/multi_install_test.sh
             /bin/bash scripts/multi_uninstall_test.sh
             /bin/bash scripts/list_format_test.sh
@@ -143,7 +143,7 @@ jobs:
       - run:
           name: Project structure, transport contracts, link safety
           # components.txt 与 wave.py/install.sh/CI 是否一致；每个请求点是否都带
-          # --skip-ssl 与超时策略（AST 检查）；产物里的符号链接是否跳出 base_dir。
+          # --skip-ssl 与超时策略（AST 检查）；产物里的符号链接是否跳出 prefix。
           # 三条都是纯离线、秒级。
           command: |
             /bin/bash scripts/structure_test.sh

@@ -24,7 +24,7 @@ RESET = '\033[0m'
 # -------------------- 常量 --------------------
 
 from configpaths import (installed_build, installed_channel, installed_version,
-                         internal_state_dir, load_base_dir)
+                         internal_state_dir, load_prefix)
 import curl as curl_tool
 import domains
 import taginfo
@@ -351,8 +351,8 @@ def _trusted_pub():
             stream.write(RSA_PUBLIC_KEY.strip() + "\n")
         return path
     candidates = (
-        os.path.join(load_base_dir(), "lib", "install.sh"),
-        os.path.join(load_base_dir(), "Keys", "macwave-rsa.pub.pem"),
+        os.path.join(load_prefix(), "lib", "install.sh"),
+        os.path.join(load_prefix(), "Keys", "macwave-rsa.pub.pem"),
         os.path.join(os.path.dirname(os.path.abspath(__file__)), "install.sh"),
     )
     # 逐个候选找 PEM：老安装树里的 install.sh 可能还没有这一块，不能读到就停
@@ -631,7 +631,7 @@ def report_dry_run(current, latest, data, options, overall_timeout,
 def handle_selfupdate(input_string=""):
     if internal_state_dir() is None:
         print(f"{RED_BOLD}🌊 Error: Summerwave is not installed at "
-              f"{load_base_dir()}. Run lib/install.sh first.{RESET}")
+              f"{load_prefix()}. Run lib/install.sh first.{RESET}")
         sys.exit(1)
 
     # 自更新会替换安装树里的程序文件：与装包/卸载互斥，否则两边同时写 pkg/ 与 lib/。

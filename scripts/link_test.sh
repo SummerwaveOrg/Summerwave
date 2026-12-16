@@ -29,13 +29,13 @@ if [[ ! -f "$WAVE_BIN" ]]; then
 fi
 
 # 沙箱：这个测试会真装真卸，必须在自己的树里跑。以前它读的是**真实**安装的
-# base_dir，跑一次就把现有安装改一遍（2026-11-24 的教训）。
+# prefix，跑一次就把现有安装改一遍（2026-11-24 的教训）。
 SANDBOX_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/link_test.XXXXXX")"
 sandbox_install_tree "$SANDBOX_ROOT"
-BASE_DIR="$SANDBOX_BASE"
-PAYLOAD_DIR="$BASE_DIR/Shore"
-BIN_DIR="$BASE_DIR/bin"
-SBIN_DIR="$BASE_DIR/sbin"
+PREFIX="$SANDBOX_BASE"
+PAYLOAD_DIR="$PREFIX/Shore"
+BIN_DIR="$PREFIX/bin"
+SBIN_DIR="$PREFIX/sbin"
 
 PKG="test_bin_no_ext"
 VER="1.0"
@@ -193,7 +193,7 @@ echo "========== 6. 安装器接受 --no-link（离线）=========="
 # 会被 shell 当成「A"B"C"」，引号在传给 Python 之前就被吃掉了 —— 实际跑出来是
 # (--no-link, --unlink)，Python 报 NameError，断言永远是空的。
 # 这类写法会被 shellcheck 的 SC2140 抓住（CI 用 -S warning，直接算失败）。
-FLAG_CHECK=$(cd "$BASE_DIR" && MACWAVE_COMPONENT_NAMES="$(components)" python3 - <<'PYCODE'
+FLAG_CHECK=$(cd "$PREFIX" && MACWAVE_COMPONENT_NAMES="$(components)" python3 - <<'PYCODE'
 import os
 import sys
 sys.path[:0] = os.environ['MACWAVE_COMPONENT_NAMES'].split()

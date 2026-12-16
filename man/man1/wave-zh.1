@@ -96,7 +96,7 @@ status 取值：update-available、up-to-date、local-is-newer、not-installed�
 not-in-index、no-version-list、index-unreadable。`--all` 连已最新的也列
 出来。
 .TP
-.B basedir
+.B prefix
 打印 Summerwave 的安装根目录，可执行文件、链接与依赖都在这棵树下。这个路
 径是写死的（macOS 是 /opt/macwave，Linux 是 /home/linuxwave/.linuxwave），
 没有配置文件，也搬不动。家目录下的路径写作 ~。加 --raw 只输出原样的绝对
@@ -232,7 +232,7 @@ wave index
 wave update
 wave latest jq
 wave outdated
-wave basedir
+wave prefix
 wave doctor
 eval "$(/opt/macwave/bin/wave shellenv)"
 wave version
@@ -259,13 +259,13 @@ Python 依赖的 pip 源
 把这个目录当作文件系统根（供测试用）
 .SH 相关文件
 .TP
-.B <base_dir>/var/config.sh
+.B <prefix>/var/config.sh
 已安装的版本与构建号（唯一的状态）
 .TP
-.B <base_dir>/man/man1
+.B <prefix>/man/man1
 这些 man 页
 .TP
-.B <base_dir>/info
+.B <prefix>/info
 info 手册（wave.info、wave-zh.info）
 .SH 另见
 wave-manual-zh(1)

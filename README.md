@@ -407,7 +407,7 @@ Commands:
   update      Refresh the cached snapshot (nothing is installed; see selfupdate)
   latest      Show which packages have a newer version available
   outdated    List installed packages that have a newer version (JSON for GUIs)
-  basedir     Print Summerwave's install root (fixed at /opt/macwave)
+  prefix     Print Summerwave's install root (fixed at /opt/macwave)
   doctor      Check the install tree for problems (read-only)
   shellenv    Print the shell code that puts Summerwave on your PATH
   manual      Show the full manual (same text as man and info)
@@ -451,7 +451,7 @@ wave upgrade --all, -a             Take every installed package to the latest ve
     --rov                          Same as --remove-old-version
     -X                             Same as --remove-old-version
     --raw                          Plain output for logs and scripts (install / upgrade /
-                                   basedir): no emoji, no colours, ASCII progress bar
+                                   prefix): no emoji, no colours, ASCII progress bar
     --json-progress                Print the install as NDJSON events on stdout
                                    (plan / step / progress / package / done / error);
                                    human-readable output is suppressed
@@ -831,7 +831,7 @@ Each script runs end to end and reports `PASS` or `FAIL`:
 /bin/bash scripts/link_test.sh          # versionless links
 /bin/bash scripts/upgrade_test.sh       # wave upgrade, offline
 /bin/bash scripts/selfupdate_test.sh    # self-update; ends by updating for real
-/bin/bash scripts/basedir_set_test.sh   # wave basedir --set, confirmations via a pty
+/bin/bash scripts/prefix_set_test.sh   # wave prefix --set, confirmations via a pty
 /bin/bash scripts/lock_test.sh           # one writer at a time on the install tree
 python3 scripts/random_test.py     # randomised end-to-end regression, needs network
 python3 scripts/audit_deps.py data # audit the index against the installed libraries

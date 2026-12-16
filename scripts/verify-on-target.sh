@@ -32,7 +32,7 @@ step() { echo; echo "=== $1 ==="; }
 SELF_DIR="$(cd "$(dirname "$0")" && pwd)"
 # 安装器默认就在同目录；允许指到别处，这样更新这份脚本时不必重打整支 U 盘
 INSTALLER="${SUMMERWAVE_INSTALLER:-$SELF_DIR/install.sh}"
-BASE_DIR="/opt/macwave"
+PREFIX="/opt/macwave"
 
 # ---- 日志：写到真实用户的家目录，别写进 /var/root ----
 REAL_USER="${SUDO_USER:-$(id -un)}"
@@ -94,21 +94,21 @@ fi
 # ==========================================
 step "2. 旧安装"
 # ==========================================
-if [[ -d "$BASE_DIR" ]]; then
+if [[ -d "$PREFIX" ]]; then
     if [[ "${SUMMERWAVE_KEEP_OLD:-}" == "1" ]]; then
-        skip "保留了 ${BASE_DIR}（SUMMERWAVE_KEEP_OLD=1）"
+        skip "保留了 ${PREFIX}（SUMMERWAVE_KEEP_OLD=1）"
     else
-        echo "🌊 清掉 $BASE_DIR 里的旧内容："
-        ls -1 "$BASE_DIR" 2>/dev/null | head -10 | sed 's/^/     /'
-        if rm -rf "$BASE_DIR"; then
-            pass "已清空 $BASE_DIR"
+        echo "🌊 清掉 $PREFIX 里的旧内容："
+        ls -1 "$PREFIX" 2>/dev/null | head -10 | sed 's/^/     /'
+        if rm -rf "$PREFIX"; then
+            pass "已清空 $PREFIX"
         else
-            fail "清不掉 $BASE_DIR"
+            fail "清不掉 $PREFIX"
             exit 1
         fi
     fi
 else
-    pass "$BASE_DIR 本来就是空的"
+    pass "$PREFIX 本来就是空的"
 fi
 
 # ==========================================
@@ -127,7 +127,7 @@ fi
 # ==========================================
 step "4. 自带解释器"
 # ==========================================
-PY="$BASE_DIR/python/current/bin/python3"
+PY="$PREFIX/python/current/bin/python3"
 if [[ -x "$PY" ]]; then
     PY_VERSION="$("$PY" -V 2>&1)"
     echo "🌊 $PY → $PY_VERSION"
@@ -144,7 +144,7 @@ fi
 step "5. 命令行入口"
 # ==========================================
 # 入口是 lib/wave（启动器），bin/ 里只有各包的无版本号链接
-WAVE="$BASE_DIR/lib/wave"
+WAVE="$PREFIX/lib/wave"
 if [[ -x "$WAVE" ]] && WAVE_OUT="$("$WAVE" --version 2>&1)"; then
     echo "🌊 $WAVE_OUT"
     pass "wave 能跑"
@@ -152,29 +152,29 @@ else
     fail "wave 跑不起来（${WAVE}）"
 fi
 
-if BASE_OUT="$("$WAVE" basedir --raw 2>&1)" && [[ "$BASE_OUT" == "$BASE_DIR" ]]; then
-    pass "basedir 指向 $BASE_OUT"
+if BASE_OUT="$("$WAVE" prefix --raw 2>&1)" && [[ "$BASE_OUT" == "$PREFIX" ]]; then
+    pass "prefix 指向 $BASE_OUT"
 else
-    fail "basedir 返回了 '$BASE_OUT'"
+    fail "prefix 返回了 '$BASE_OUT'"
 fi
 
 # wave 到底用了哪个解释器。启动器的顺序是 venv → 自带 → 安装时记录 → PATH，
 # 所以「venv 建在谁身上」就是答案。自带 Python 在目标系统上跑不起来时，安装会
 # 静默回退到 PATH 上的那个（很可能是 Homebrew），表面上看一切正常 —— 这一步就是
 # 把那种假绿认出来。
-if [[ -x "$BASE_DIR/venv/bin/python3" ]]; then
-    VENV_BASE="$("$BASE_DIR/venv/bin/python3" -c 'import sys; print(sys.base_prefix)' 2>/dev/null)"
-    VENV_VERSION="$("$BASE_DIR/venv/bin/python3" -V 2>&1)"
+if [[ -x "$PREFIX/venv/bin/python3" ]]; then
+    VENV_BASE="$("$PREFIX/venv/bin/python3" -c 'import sys; print(sys.base_prefix)' 2>/dev/null)"
+    VENV_VERSION="$("$PREFIX/venv/bin/python3" -V 2>&1)"
     echo "🌊 venv 解释器：${VENV_VERSION}，base_prefix=$VENV_BASE"
     case "$VENV_BASE" in
-        "$BASE_DIR"/*) pass "venv 建在自带解释器上（自带 Python 真的生效了）" ;;
+        "$PREFIX"/*) pass "venv 建在自带解释器上（自带 Python 真的生效了）" ;;
         *)
             fail "venv 建在 $VENV_BASE —— 自带 Python 没生效，回退到了系统的那个"
             echo "🌊   这意味着这套安装依赖目标机上原有的 Python，换台没装过的机器就会坏。"
             ;;
     esac
 else
-    fail "没有 $BASE_DIR/venv/bin/python3"
+    fail "没有 $PREFIX/venv/bin/python3"
 fi
 
 # ==========================================
@@ -197,7 +197,7 @@ if [[ "$INDEX_OK" != "yes" ]]; then
 else
     if "$WAVE" install openssl@3.0.15 < /dev/null; then
         pass "openssl@3.0.15 装上了"
-        if OPENSSL_OUT="$("$BASE_DIR/bin/openssl" version 2>&1)"; then
+        if OPENSSL_OUT="$("$PREFIX/bin/openssl" version 2>&1)"; then
             echo "🌊 $OPENSSL_OUT"
             pass "装上之后能执行（rpath 重定位没问题）"
         else

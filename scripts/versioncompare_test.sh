@@ -180,7 +180,7 @@ else
 fi
 
 # -------------------- 3. 依赖引用解析（从 depsversionparser 搬到 querier） --------------------
-# `import querier` 在模块级就会调 load_base_dir()，而安装根已写死，不再需要任何配置文件。
+# `import querier` 在模块级就会调 load_prefix()，而安装根已写死，不再需要任何配置文件。
 
 OUTPUT=$("$PYTHON" - "$REPO_DIR" <<'PYEOF'
 import sys

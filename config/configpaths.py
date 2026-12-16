@@ -139,39 +139,39 @@ LIBEXEC_DIR_NAME = "libexec"
 RECEIPT_NAME = "Note"
 
 
-def payload_root(base_dir=None):
+def payload_root(prefix=None):
     # 所有解开的软件包（含依赖）都在这下面：<根>/Shore
-    return (base_dir or load_base_dir()) / PAYLOAD_ROOT_NAME
+    return (prefix or load_prefix()) / PAYLOAD_ROOT_NAME
 
 
-def bin_dir(base_dir=None):
+def bin_dir(prefix=None):
     # 普通命令的链接目录；PATH 里唯一要加的目录。
-    return (base_dir or load_base_dir()) / BIN_DIR_NAME
+    return (prefix or load_prefix()) / BIN_DIR_NAME
 
 
-def sbin_dir(base_dir=None):
+def sbin_dir(prefix=None):
     # 本项目语义：sudo binary；进 PATH（便于 command -v），执行时仍需 sudo。
-    return (base_dir or load_base_dir()) / SBIN_DIR_NAME
+    return (prefix or load_prefix()) / SBIN_DIR_NAME
 
 
-def libexec_dir(base_dir=None):
+def libexec_dir(prefix=None):
     # 客户端自己用的内部可执行文件（目前是自带 curl），不是给用户敲的命令。
-    return (base_dir or load_base_dir()) / LIBEXEC_DIR_NAME
+    return (prefix or load_prefix()) / LIBEXEC_DIR_NAME
 
 
-def pkg_dir(name, version, base_dir=None):
+def pkg_dir(name, version, prefix=None):
     # 软件包的目标目录：<根>/Shore/<包名>/<版本>/
     name = require_safe_token(name, "package name")
     version = require_safe_token(version, "package version")
-    return payload_root(base_dir) / name / version
+    return payload_root(prefix) / name / version
 
 
-def dep_dir(name, version, base_dir=None):
+def dep_dir(name, version, prefix=None):
     # 依赖的目标目录：与包完全同构（<根>/Shore/<名>/<版本>/），只是 Note 里
     # requested=False。已经不是"依赖名再套一层"了。
     name = require_safe_token(name, "dependency name")
     version = require_safe_token(version, "dependency version")
-    return payload_root(base_dir) / name / version
+    return payload_root(prefix) / name / version
 
 
 def self_install_root():
@@ -185,7 +185,7 @@ def internal_state_dir():
     #
     # 先看写死的安装根，再看代码自身的位置：正常安装里两者是同一棵树；而直接从
     # 仓库/解开的目录里跑（测试、selfupdate 的临时副本）时，只有后者存在。
-    for base in (load_base_dir(), self_install_root()):
+    for base in (load_prefix(), self_install_root()):
         state_dir = base / STATE_DIR_NAME
         if (state_dir / STATE_FILE_NAME).is_file():
             return state_dir
@@ -216,10 +216,10 @@ def read_state_values(state_file):
 
 # -------------------- 安装根 --------------------
 
-def load_base_dir():
+def load_prefix():
     # 写死的安装根（config/platforminfo.py），测试根下由 rooted() 映射。
     # 没有环境变量覆盖、没有配置文件、没有候选目录 —— 一台机器只有一棵树。
-    return rooted(platforminfo.DEFAULT_BASE_DIR)
+    return rooted(platforminfo.DEFAULT_PREFIX)
 
 
 def installed_version():
@@ -364,7 +364,7 @@ def assert_inside(path, root, what):
     #
     # 这里是路径越界规则的唯一实现。软件包**自带**的符号链接走的是另一条路：
     # 它们由解压产生，需要单独遍历整棵树、逐个解析目标 —— 规则是「解析后落在
-    # base_dir 之外就拒绝」，唯一例外是 /bin /sbin /usr/bin /usr/sbin /usr/lib
+    # prefix 之外就拒绝」，唯一例外是 /bin /sbin /usr/bin /usr/sbin /usr/lib
     # /usr/libexec /System /Library/Apple（SIP 保护，且不含隐私文件）。
     # 详见 SECURITY.md「Symbolic links: the rule and its one exception」。
     resolved_root = Path(root).resolve()
@@ -394,7 +394,7 @@ def assert_inside_entry(path, root, what):
 # -------------------- 产物里的符号链接 --------------------
 #
 # 规则（SECURITY.md「Symbolic links: the rule and its one exception」）：
-# 软件包里带的符号链接，解析后必须落在 base_dir 内；落在外面一律拒绝。
+# 软件包里带的符号链接，解析后必须落在 prefix 内；落在外面一律拒绝。
 #
 # 为什么要单独做这件事：归档解压只过滤成员**名字**里的 `../`，与链接**目标**无关。
 # 实测 Python 3.15 的 tarfile：filter='tar' 会把 `x -> /etc/hosts` 原样解出来，

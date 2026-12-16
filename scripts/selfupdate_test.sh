@@ -49,7 +49,7 @@ fi
 SU_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/selfupdate_test.XXXXXX")"
 export MACWAVE_TEST="$SU_ROOT"
 
-SANDBOX_BASE="$(sandbox_base_dir "$SU_ROOT")"
+SANDBOX_BASE="$(sandbox_prefix "$SU_ROOT")"
 mkdir -p "$SANDBOX_BASE" "$SANDBOX_BASE/var"
 
 for component in $(components) man info Keys; do
@@ -598,18 +598,18 @@ rm -rf "$WORK_SU"
 
 echo "========== every command resolves to a module =========="
 
-if python3 - "$BASE_DIR" << 'PYEOF'
+if python3 - "$PREFIX" << 'PYEOF'
 import os
 import sys
 
-base_dir = sys.argv[1]
+prefix = sys.argv[1]
 
 # 子命令元数据住在 cli/commands.py（那一张表同时喂分发、帮助与手册）。
 # 直接按文件加载：命令行模块刻意不 import 任何东西，所以在没有安装树的
 # 解释器里也能读。
 import importlib.util
 
-path = os.path.join(base_dir, 'cli', 'commands.py')
+path = os.path.join(prefix, 'cli', 'commands.py')
 spec = importlib.util.spec_from_file_location('commands_module', path)
 commands_module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(commands_module)
@@ -621,7 +621,7 @@ if not commands:
 
 missing = []
 for command, module in commands:
-    if not any(os.path.exists(os.path.join(base_dir, folder, module + '.py'))
+    if not any(os.path.exists(os.path.join(prefix, folder, module + '.py'))
                for folder in os.environ["MACWAVE_COMPONENT_NAMES"].split()):
         missing.append(f'{command} -> {module}.py')
 

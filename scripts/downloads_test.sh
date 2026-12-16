@@ -27,7 +27,7 @@ RESET='\033[0m'
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(dirname "$SCRIPT_DIR")"
-# sandbox_base_dir（安装根按平台算）来自这里
+# sandbox_prefix（安装根按平台算）来自这里
 source "$SCRIPT_DIR/components.sh"
 PYTHON=${PYTHON:-python3}
 
@@ -42,10 +42,10 @@ pass() { echo -e "${GREEN}🌊 PASS: $1${RESET}"; PASSED=$((PASSED + 1)); }
 fail() { echo -e "${RED_BOLD}🌊 FAIL: $1${RESET}"; FAILED=$((FAILED + 1)); }
 
 SANDBOX="$WORK/sandbox"
-BASE="$(sandbox_base_dir "$SANDBOX")"
+BASE="$(sandbox_prefix "$SANDBOX")"
 TMP_DIR="$BASE/downloads/tmp"
 mkdir -p "$SANDBOX/opt/macwave_config" "$BASE/bin" "$TMP_DIR"
-printf '{"base_dir": "%s"}' "$BASE" > "$SANDBOX/opt/macwave_config/config.json"
+printf '{"prefix": "%s"}' "$BASE" > "$SANDBOX/opt/macwave_config/config.json"
 for component in cli config lib net pkg surfboard; do
     ln -sfn "$REPO_DIR/$component" "$BASE/$component"
 done

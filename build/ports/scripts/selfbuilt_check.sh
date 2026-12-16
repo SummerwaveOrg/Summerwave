@@ -10,7 +10,7 @@
 #   3. 引用里有没有写死本机路径 —— 这是 4.6 起的硬规则：除了系统 ABI、/System、
 #      /Library/Apple，LC_LOAD_DYLIB / LC_ID_DYLIB 里不许出现绝对路径，只能是
 #      @loader_path / @rpath / @executable_path。写死了就意味着产物只能活在构建机的
-#      那个目录里，装到用户机器上换个 base_dir 就加载不到库；
+#      那个目录里，装到用户机器上换个 prefix 就加载不到库；
 #      --strict-system-libs 还会拦 Apple 自带的第三方库（libz/libiconv/libcurl…），
 #      它们应该由 SeaLane 的 deps 包提供，而不是跟着 macOS 版本漂；
 #   4. 整树包里有没有把构建目录写进文本文件（例如编进去的 GIT_EXEC_PATH），

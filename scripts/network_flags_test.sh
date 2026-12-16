@@ -29,7 +29,7 @@ fail() { echo -e "  ${RED_BOLD}❌ $1${RESET}"; FAILED=$((FAILED + 1)); }
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/network-flags.XXXXXX")
 WORK=$(cd "$WORK" && pwd -P)
 trap 'rm -rf "$WORK"' EXIT
-BASE="$(sandbox_base_dir "$WORK")"
+BASE="$(sandbox_prefix "$WORK")"
 mkdir -p "$BASE/libexec" "$BASE/downloads/tmp"
 cat > "$BASE/libexec/curl" <<'FAKE'
 #!/bin/sh

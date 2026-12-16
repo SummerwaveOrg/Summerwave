@@ -45,15 +45,15 @@ if [[ ! -f "$WAVE_BIN" ]]; then
 fi
 
 # 沙箱：这个测试会真装真卸，必须在自己的树里跑。以前它读的是**真实**安装的
-# base_dir，跑一次就把现有安装改一遍（2026-11-24 的教训）。
+# prefix，跑一次就把现有安装改一遍（2026-11-24 的教训）。
 SANDBOX_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/deps_test.XXXXXX")"
 
 trap 'rm -rf "$SANDBOX_ROOT"' EXIT
 sandbox_install_tree "$SANDBOX_ROOT"
-BASE_DIR="$SANDBOX_BASE"
-PAYLOAD_DIR="$BASE_DIR/Shore"
-BIN_DIR="$BASE_DIR/bin"
-PAYLOAD_DIR="$BASE_DIR/Shore"
+PREFIX="$SANDBOX_BASE"
+PAYLOAD_DIR="$PREFIX/Shore"
+BIN_DIR="$PREFIX/bin"
+PAYLOAD_DIR="$PREFIX/Shore"
 
 FAILED=0
 CASE_FAILED=0

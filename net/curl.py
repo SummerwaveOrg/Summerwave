@@ -12,7 +12,7 @@
 #   * 和用户自己的 curl 隔离，PATH 上的 curl 被换掉也不影响 wave；
 #   * sbin/ 留给「需要 sudo 的用户命令」，内部工具不该占那个命名；
 #   * macOS 是 /opt/macwave/libexec/curl，Linux 是 /home/linuxwave/.linuxwave/libexec/curl ——
-#     所以这里只用 load_base_dir() 拼绝对路径，不写死任何一个。
+#     所以这里只用 load_prefix() 拼绝对路径，不写死任何一个。
 #
 # 找不到自带 curl 时才退回 PATH 上的 curl。新旗标（HTTP 版本 / 协议 / TLS）
 # 要求自带 curl：用户明确要求隔离，静默用系统 curl 会让参数看起来生效了，
@@ -27,24 +27,24 @@ class Missing(Exception):
     """没有可用的 curl。"""
 
 
-def bundled_path(base_dir=None):
-    if base_dir is None:
-        from configpaths import load_base_dir
-        base_dir = load_base_dir()
-    return Path(base_dir) / "libexec" / "curl"
+def bundled_path(prefix=None):
+    if prefix is None:
+        from configpaths import load_prefix
+        prefix = load_prefix()
+    return Path(prefix) / "libexec" / "curl"
 
 
-def path(base_dir=None):
+def path(prefix=None):
     """自带 curl 的绝对路径；没有就返回 PATH 上的 curl；都没有返回空串。"""
-    candidate = bundled_path(base_dir)
+    candidate = bundled_path(prefix)
     if candidate.is_file() and os.access(str(candidate), os.X_OK):
         return str(candidate)
     return shutil.which("curl") or ""
 
 
-def require(base_dir=None):
+def require(prefix=None):
     """需要**自带** curl 的场合：不回退到 PATH。"""
-    candidate = bundled_path(base_dir)
+    candidate = bundled_path(prefix)
     if candidate.is_file() and os.access(str(candidate), os.X_OK):
         return str(candidate)
     raise Missing(f"bundled curl is missing: {candidate}")

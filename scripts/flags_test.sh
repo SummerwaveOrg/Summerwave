@@ -287,16 +287,16 @@ fi
 RUN_DIR=$(mktemp -d)
 trap 'rm -rf "$RUN_DIR"' EXIT
 # 安装根写死成 /opt/macwave；wave.py 也从这棵树里加载模块。
-WAVE_PY="$(sandbox_base_dir "$RUN_DIR/root")/lib/wave.py"
-copy_components "$(sandbox_base_dir "$RUN_DIR/root")/"
+WAVE_PY="$(sandbox_prefix "$RUN_DIR/root")/lib/wave.py"
+copy_components "$(sandbox_prefix "$RUN_DIR/root")/"
 # 状态文件在就不会在 check_environment 阶段退出。
-mkdir -p "$(sandbox_base_dir "$RUN_DIR/root")/var"
-printf "MACWAVE_VERSION='4.99.0'\n" > "$(sandbox_base_dir "$RUN_DIR/root")/var/config.sh"
+mkdir -p "$(sandbox_prefix "$RUN_DIR/root")/var"
+printf "MACWAVE_VERSION='4.99.0'\n" > "$(sandbox_prefix "$RUN_DIR/root")/var/config.sh"
 
 # 必须在 RUN_DIR 里执行：configerror 的「git 检出」检测跑的是 `git rev-parse`，
 # 而它看的是**当前工作目录**，不是脚本所在目录。在仓库里跑就会被误判成 git clone。
 WAVE_OUT=$(cd "$RUN_DIR" && MACWAVE_TEST="$RUN_DIR/root" \
-    python3 "$(sandbox_base_dir "$RUN_DIR/root")/lib/wave.py" updat jq --unkown-flag 2>&1 || true)
+    python3 "$(sandbox_prefix "$RUN_DIR/root")/lib/wave.py" updat jq --unkown-flag 2>&1 || true)
 if [[ "$WAVE_OUT" == *"Unknown flag: --unkown-flag"* ]]; then
     pass "未知命令 + 坏旗标 → 两条都报"
 else
@@ -311,7 +311,7 @@ fi
 # 旗标用对了拼写、但用错了命令时，别说成 unknown —— 那会把人送去查拼写。
 # 静默模式下只有一行，这一行必须是「只适用于哪条命令」。
 MISPLACED=$(cd "$RUN_DIR" && MACWAVE_TEST="$RUN_DIR/root" \
-    python3 "$(sandbox_base_dir "$RUN_DIR/root")/lib/wave.py" install jq -X -sS 2>&1 || true)
+    python3 "$(sandbox_prefix "$RUN_DIR/root")/lib/wave.py" install jq -X -sS 2>&1 || true)
 if [[ "$MISPLACED" == *"-X only applies to wave upgrade"* ]]; then
     pass "静默 + 错用命令的旗标 → 指向正确的命令"
 else

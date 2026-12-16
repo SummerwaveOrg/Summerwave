@@ -145,7 +145,7 @@ echo "========== 7. 真跑一遍 wave：旧名也能决定镜像地址 =========
 source "$SCRIPT_DIR/components.sh"
 WORK="$(cd "$(mktemp -d)" && pwd -P)"
 trap 'rm -rf "$WORK"' EXIT
-BASE="$(sandbox_base_dir "$WORK/root")"
+BASE="$(sandbox_prefix "$WORK/root")"
 mkdir -p "$BASE/var"
 copy_components "$BASE/"
 printf "MACWAVE_VERSION='9.9.9'\n" > "$BASE/var/config.sh"

@@ -62,7 +62,7 @@ python3 lib/wave.py install btop
 - `install.sh` / `selfupdate.sh` / `uninstall.sh` 可能被 `curl` 直接执行，拿不到
   Python 的变量，所以它们各自解析同一个 `MACWAVE_TEST`。
 - 被 Python 调用的那些 shell（`depsmanager.sh`、`transfer.sh`、`unarchive.sh`）不用改：
-  它们的路径来自 `BASE_DIR`，且继承重定向后的 `HOME`。
+  它们的路径来自 `PREFIX`，且继承重定向后的 `HOME`。
 
 ⚠️ **没设这个变量时不要在开发机跑随机回归** —— 那样会直接对真实的
 `/opt/macwave` 动手。

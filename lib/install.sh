@@ -254,7 +254,7 @@ install_failure_notice() {
     echo "" >&2
     echo -e "${RED_BOLD}🌊 Installation did not finish (exit $code).${RESET}" >&2
     mw_say_err "🌊 Nothing was removed. Files already downloaded may be left in:" "🌊 没有删除任何内容。已下载的文件可能留在："
-    echo "     ${BASE_DIR:-<not chosen yet>}" >&2
+    echo "     ${PREFIX:-<not chosen yet>}" >&2
     mw_say_err "🌊 Fix the cause (network, permissions, disk space) and run the installer again;" "🌊 请排除原因（网络、权限、磁盘空间）后重新运行安装程序；"
     mw_say_err "🌊 a repeated install overwrites what it downloaded and is safe to rerun." "🌊 重复安装会覆盖已下载的内容，可以安全重跑。"
 }
@@ -586,7 +586,7 @@ home_to_homevar() {
 #
 # 位置是写死的，按平台各一处：macOS 是 /opt/macwave，Linux 是
 # /home/linuxwave/.linuxwave（唯一来源是 config/platforminfo.py 的
-# DEFAULT_BASE_DIR）。这里不提供菜单、候选目录或自定义目录 —— 一台机器一棵树，
+# DEFAULT_PREFIX）。这里不提供菜单、候选目录或自定义目录 —— 一台机器一棵树，
 # 路径一变，排查问题时日志里的路径就对不上。
 #
 # 为什么是 /opt（而不是 ~/.local 之类）：
@@ -761,7 +761,7 @@ usage() {
     mw_say "      --print-usage       Show this help, then continue (install or dry run)." \
            "      --print-usage       显示本帮助后继续（真的安装，或继续试运行）。"
     mw_say ""
-    # 这里不能用安装根变量（BASE_DIR）：用法在参数解析阶段就打，那时它还没算出来。
+    # 这里不能用安装根变量（PREFIX）：用法在参数解析阶段就打，那时它还没算出来。
     mw_say "Install target: fixed per platform — /opt/macwave on macOS,\n\
                           /home/linuxwave/.linuxwave on Linux." \
            "安装位置：按平台写死 —— macOS 是 /opt/macwave，\n\
@@ -1098,26 +1098,26 @@ fi
 # 传不传 MACWAVE_INSTALL_DIR 都一样 —— 位置不是参数。
 
 case "$(mw_platform)" in
-    linux) DEFAULT_BASE_DIR="$SYS_ROOT/home/linuxwave/.linuxwave" ;;
-    *)     DEFAULT_BASE_DIR="$SYS_ROOT/opt/macwave" ;;
+    linux) DEFAULT_PREFIX="$SYS_ROOT/home/linuxwave/.linuxwave" ;;
+    *)     DEFAULT_PREFIX="$SYS_ROOT/opt/macwave" ;;
 esac
 
 if [[ "$SELFUPDATE_MODE" == "true" ]]; then
-    if [[ -n "${MACWAVE_INSTALL_DIR:-}" && "${MACWAVE_INSTALL_DIR}" != "$DEFAULT_BASE_DIR" ]]; then
-        echo -e "${RED_BOLD}🌊 Error: MACWAVE_INSTALL_DIR='${MACWAVE_INSTALL_DIR}' is not supported: the install directory is fixed at $DEFAULT_BASE_DIR.${RESET}" >&2
+    if [[ -n "${MACWAVE_INSTALL_DIR:-}" && "${MACWAVE_INSTALL_DIR}" != "$DEFAULT_PREFIX" ]]; then
+        echo -e "${RED_BOLD}🌊 Error: MACWAVE_INSTALL_DIR='${MACWAVE_INSTALL_DIR}' is not supported: the install directory is fixed at $DEFAULT_PREFIX.${RESET}" >&2
         exit 1
     fi
-    BASE_DIR="$DEFAULT_BASE_DIR"
-    mw_say "🌊 Updating the installation at $BASE_DIR" "🌊 正在更新 ${BASE_DIR} 这棵安装树"
+    PREFIX="$DEFAULT_PREFIX"
+    mw_say "🌊 Updating the installation at $PREFIX" "🌊 正在更新 ${PREFIX} 这棵安装树"
 elif [[ "$CLI_CI" == "true" ]]; then
-    BASE_DIR="$DEFAULT_BASE_DIR"
-    mw_say "🌊 --ci: installing into $DEFAULT_BASE_DIR (needs passwordless sudo or root)." \
-        "🌊 --ci：装到 ${DEFAULT_BASE_DIR}（需要免密 sudo 或以 root 运行）。"
+    PREFIX="$DEFAULT_PREFIX"
+    mw_say "🌊 --ci: installing into $DEFAULT_PREFIX (needs passwordless sudo or root)." \
+        "🌊 --ci：装到 ${DEFAULT_PREFIX}（需要免密 sudo 或以 root 运行）。"
 else
-    BASE_DIR="$DEFAULT_BASE_DIR"
+    PREFIX="$DEFAULT_PREFIX"
 fi
 
-DISPLAY_DIR=$(home_to_tilde "$BASE_DIR")
+DISPLAY_DIR=$(home_to_tilde "$PREFIX")
 
 # ==========================================
 # 不检测旧的安装
@@ -1598,7 +1598,7 @@ lend_tree_to_user() {
 }
 
 hand_over_system_install() {
-    # 系统级安装（$BASE_DIR 不在家目录下）才需要动手；用户级本来就是自己的。
+    # 系统级安装（$PREFIX 不在家目录下）才需要动手；用户级本来就是自己的。
     #
     # mode：u+rwX,g+rwX,o+rX,o-w = 目录 2775（含 setgid）、普通文件 664、
     # 原有的可执行文件 775。o-w 不能省 —— 少了它就回到「任何本地用户都能替换
@@ -1747,7 +1747,7 @@ if [[ "$SELFUPDATE_MODE" == "true" && -n "${MACWAVE_NEED_SUDO:-}" ]]; then
 else
 # `|| var=$?` 而不是直接取 $?：set -e 下裸调一个返回非零的函数会当场退出。
 base_state=0
-mw_write_state "$BASE_DIR" || base_state=$?
+mw_write_state "$PREFIX" || base_state=$?
 if [[ "$base_state" -eq 0 ]]; then
     NEED_SUDO=false
 else
@@ -1817,8 +1817,8 @@ run_cmd() {
 
 if [[ "$NEED_SUDO" == "true" ]]; then
     if mw_dry_run; then
-        mw_plan "${YELLOW}🌊 Dry run: installing to $BASE_DIR needs administrator access; no password is asked now.${RESET}" \
-            "${YELLOW}🌊 试运行：装到 ${BASE_DIR} 需要管理员权限，现在不会索取密码。${RESET}"
+        mw_plan "${YELLOW}🌊 Dry run: installing to $PREFIX needs administrator access; no password is asked now.${RESET}" \
+            "${YELLOW}🌊 试运行：装到 ${PREFIX} 需要管理员权限，现在不会索取密码。${RESET}"
     elif [[ "$CLI_CI" == "true" ]]; then
         # --ci 不能停下来等密码：要么已经是 root，要么已有免密 sudo
         if ! sudo -n true 2> /dev/null; then
@@ -1959,7 +1959,7 @@ sync_tree() {
         total=$((total + 1))
         # 清单里的空格是 \  转义的（格式先定死，现无这种路径）
         path="${path//\\ / }"
-        destination="$BASE_DIR/$path"
+        destination="$PREFIX/$path"
         # BASE_URL 就是「这一版的代码在哪」（= CORE_URL/${版本 tag}）。用它而不是
         # 自己拼：sandbox_test 只改 BASE_URL 这一行来指向离线镜像。
         url="$BASE_URL/$path"
@@ -2087,10 +2087,10 @@ prune_tree() {
     done < "$MANIFEST_TMP" | sort -u > "$keep"
 
     for root in $MANAGED_ROOTS; do
-        [[ -d "$BASE_DIR/$root" ]] || continue
+        [[ -d "$PREFIX/$root" ]] || continue
         while IFS= read -r file; do
             [[ -n "$file" ]] || continue
-            relative="${file#"$BASE_DIR"/}"
+            relative="${file#"$PREFIX"/}"
             if grep -qxF -- "$relative" "$keep"; then
                 continue
             fi
@@ -2109,7 +2109,7 @@ prune_tree() {
                 install_failure_notice 1
                 exit 1
             fi
-        done < <(find "$BASE_DIR/$root" \( -type f -o -type l \) 2>/dev/null)
+        done < <(find "$PREFIX/$root" \( -type f -o -type l \) 2>/dev/null)
     done
     rm -f "$keep"
 
@@ -2139,33 +2139,33 @@ fi
 
 # 0.1.0 起：bin/ 只放无版本号的软链接（4.x 的 links/ 并进来了），
 # 解开的包与依赖都在 Shore/<名>/<版本>/，靠 Note 区分。
-INSTALL_DIR="$BASE_DIR/bin"
+INSTALL_DIR="$PREFIX/bin"
 LINKS_DIR="$INSTALL_DIR"
-SHORE_DIR="$BASE_DIR/Shore"
-REPO_DIR="$BASE_DIR/pkg"
-SURFBOARD_DIR="$BASE_DIR/surfboard"
-LIB_DIR="$BASE_DIR/lib"
-NET_DIR="$BASE_DIR/net"
-CLI_DIR="$BASE_DIR/cli"
+SHORE_DIR="$PREFIX/Shore"
+REPO_DIR="$PREFIX/pkg"
+SURFBOARD_DIR="$PREFIX/surfboard"
+LIB_DIR="$PREFIX/lib"
+NET_DIR="$PREFIX/net"
+CLI_DIR="$PREFIX/cli"
 # 程序代码目录。与 <base>/var（状态）不是一回事，变量名必须能一眼分开。
-CONFIG_CODE_DIR="$BASE_DIR/config"
+CONFIG_CODE_DIR="$PREFIX/config"
 # 文档资源：装进安装树，但不进 sys.path（见 scripts/assets.txt）
-MAN_DIR="$BASE_DIR/man"
-INFO_DIR="$BASE_DIR/info"
-# 发布签名用的公钥。装进来之后 <base_dir>/Keys/*.asc 就是验签的信任根，
+MAN_DIR="$PREFIX/man"
+INFO_DIR="$PREFIX/info"
+# 发布签名用的公钥。装进来之后 <prefix>/Keys/*.asc 就是验签的信任根，
 # 用户不必再去官网另找一份（那一步恰恰最容易被换掉）。
-KEYS_DIR="$BASE_DIR/Keys"
+KEYS_DIR="$PREFIX/Keys"
 DEPS_DIR="$SHORE_DIR"
-DOWNLOAD_DIR="$BASE_DIR/downloads/tmp"
+DOWNLOAD_DIR="$PREFIX/downloads/tmp"
 # 自带 curl：网络能力的一部分，不是软件包。绝对路径 <base>/libexec/curl，
 # 不链接 Shore/ —— 卸载任何包都不该把下载能力一起卸掉。
 # sbin/ 从 0.3.3 起留给「需要 sudo 的用户命令」；内部工具放 libexec/。
-SBIN_DIR="$BASE_DIR/sbin"
-LIBEXEC_DIR="$BASE_DIR/libexec"
+SBIN_DIR="$PREFIX/sbin"
+LIBEXEC_DIR="$PREFIX/libexec"
 
 # 状态：一棵树一份，就在树里。<base>/var/config.sh 记版本号与构建号，
 # 没有 config.json、没有外部配置目录（见 config/configpaths.py）。
-STATE_DIR="$BASE_DIR/var"
+STATE_DIR="$PREFIX/var"
 STATE_FILE="$STATE_DIR/config.sh"
 MW_OPTIONAL_RESULT=""
 
@@ -2403,7 +2403,7 @@ EOF
     mw_say "🌊 Version saved to $STATE_FILE" "🌊 版本信息已保存到 $STATE_FILE"
 
     if [[ "$NEED_HANDOVER" == "true" ]]; then
-        hand_over_system_install "$BASE_DIR"
+        hand_over_system_install "$PREFIX"
     fi
 fi
 
@@ -2425,7 +2425,7 @@ fi
 
 # 再交一次：上面那段更新脚本是带 sudo 跑的，可能又留下 root 属主的文件。
 if [[ "$NEED_SUDO" == "true" ]]; then
-    lend_tree_to_user "$BASE_DIR"
+    lend_tree_to_user "$PREFIX"
 fi
 
 # ==========================================
@@ -2518,7 +2518,7 @@ ensure_portable_python() {
     # 那个域名在校园网与家宽上十次有三次连不上，而这里是 25–35 MB 的一次性下载，
     # 挂掉就等于整套依赖退回系统 site-packages。api 那条路会 302 到 CDN，
     # 实测 5 MB/s。
-    local base_dir="$1"
+    local prefix="$1"
     local arch="$2"
     local platform version id sha filename url target current archive actual py
 
@@ -2531,8 +2531,8 @@ ensure_portable_python() {
     read -r id sha filename <<<"$(portable_python_asset "$platform")" || return 1
     [[ -n "$id" && -n "$sha" && -n "$filename" ]] || return 1
 
-    target="$base_dir/python/$version"
-    current="$base_dir/python/current"
+    target="$prefix/python/$version"
+    current="$prefix/python/current"
 
     # 已经有一份能跑的同版本解释器：一个字节都不下
     if py="$(portable_python_binary "$target" 2>/dev/null)" \
@@ -2541,8 +2541,8 @@ ensure_portable_python() {
         return 0
     fi
 
-    archive="$base_dir/downloads/tmp/portable-python-$version.tar.gz"
-    mkdir -p "$base_dir/downloads/tmp" 2>/dev/null || true
+    archive="$prefix/downloads/tmp/portable-python-$version.tar.gz"
+    mkdir -p "$prefix/downloads/tmp" 2>/dev/null || true
 
     mw_say_err "🌊 Downloading the bundled Python $version (about 26 MB)..." \
         "🌊 正在下载自带 Python ${version}（约 26 MB）……"
@@ -2596,13 +2596,13 @@ ensure_portable_python() {
     fi
     normalize_portable_python "$target" "$py"
 
-    mkdir -p "$base_dir/python" 2>/dev/null || true
+    mkdir -p "$prefix/python" 2>/dev/null || true
     ln -sfn "$version" "$current" 2>/dev/null || true
     echo "$py"
     return 0
 }
 
-VENV_DIR="$BASE_DIR/venv"
+VENV_DIR="$PREFIX/venv"
 VENV_PY=""
 PYTHON_BIN=""
 PYTHON_SOURCE=""
@@ -2613,15 +2613,15 @@ if mw_dry_run; then
     PYTHON_SOURCE="bundled"
     mw_plan "🌊 Dry run: would check the bundled Python and download it when missing (about 26 MB)." \
         "🌊 试运行：将检查自带 Python，缺失时下载（约 26 MB）。"
-    mw_plan "🌊   Destination: $BASE_DIR/python/<version>/bin/python3" \
-        "🌊   目标位置：${BASE_DIR}/python/<版本>/bin/python3"
+    mw_plan "🌊   Destination: $PREFIX/python/<version>/bin/python3" \
+        "🌊   目标位置：${PREFIX}/python/<版本>/bin/python3"
 else
-    mw_try ensure_portable_python "$BASE_DIR" "$(portable_python_arch)"
+    mw_try ensure_portable_python "$PREFIX" "$(portable_python_arch)"
     BUNDLED_PY="$MW_OPTIONAL_RESULT"
     if [[ -n "$BUNDLED_PY" ]]; then
         PYTHON_BIN="$BUNDLED_PY"
         PYTHON_SOURCE="bundled"
-        mw_say "🌊 Using the bundled Python: ${BUNDLED_PY#"$BASE_DIR"/}" "🌊 使用自带的 Python：${BUNDLED_PY#"$BASE_DIR"/}"
+        mw_say "🌊 Using the bundled Python: ${BUNDLED_PY#"$PREFIX"/}" "🌊 使用自带的 Python：${BUNDLED_PY#"$PREFIX"/}"
     else
         PYTHON_BIN="$(command -v python3 || true)"
         PYTHON_SOURCE="system"
@@ -2673,7 +2673,7 @@ else
     if [[ "$venv_ok" == "true" ]]; then
         VENV_PY="$VENV_DIR/bin/python3"
         [[ -x "$VENV_PY" ]] || VENV_PY="$VENV_DIR/bin/python"
-        mw_say "🌊 Private Python environment ready: ${VENV_DIR#"$BASE_DIR"/}" "🌊 独立 Python 环境已就绪：${VENV_DIR#"$BASE_DIR"/}"
+        mw_say "🌊 Private Python environment ready: ${VENV_DIR#"$PREFIX"/}" "🌊 独立 Python 环境已就绪：${VENV_DIR#"$PREFIX"/}"
     else
         echo -e "${YELLOW}🌊 Warning: could not create a private virtualenv; using the ${PYTHON_SOURCE} interpreter directly.${RESET}"
     fi
@@ -2722,9 +2722,9 @@ fi
 
 # 生成入口启动器：把当前解释器路径烘进去，作为 venv 失效时的第二选择。
 write_launcher() {
-    local base_dir="$1"
+    local prefix="$1"
     local recorded="$2"
-    local target="$base_dir/lib/wave"
+    local target="$prefix/lib/wave"
     local tmp
 
     if mw_dry_run; then
@@ -2837,12 +2837,12 @@ LAUNCHER
     rm -f "$rendered"
 }
 
-write_launcher "$BASE_DIR" "$PYTHON_BIN"
+write_launcher "$PREFIX" "$PYTHON_BIN"
 if ! mw_dry_run; then
     # PATH 上只保留 bin/ 与 sbin/：wave 通过 bin/wave 这条链接进入 PATH，
     # 不再需要把 lib/（代码目录）放进 PATH。
-    run_cmd mkdir -p "$BASE_DIR/bin"
-    run_cmd ln -sfn ../lib/wave "$BASE_DIR/bin/wave"
+    run_cmd mkdir -p "$PREFIX/bin"
+    run_cmd ln -sfn ../lib/wave "$PREFIX/bin/wave"
     mw_say "🌊 Launcher written: lib/wave (bin/wave → ../lib/wave)" \
         "🌊 启动器已写入：lib/wave（bin/wave → ../lib/wave）"
 fi
@@ -2852,7 +2852,7 @@ fi
 # ==========================================
 
 if [[ "$NEED_HANDOVER" == "true" ]]; then
-    hand_over_system_install "$BASE_DIR"
+    hand_over_system_install "$PREFIX"
 fi
 
 # ==========================================
@@ -3072,7 +3072,7 @@ if mw_verbose; then
         "🌊 不在 '$(admin_group)' 组里的用户仍然能运行已装的包，"
     mw_detail "🌊 but changing them needs the full path (sudo has its own PATH):" \
         "🌊 但改动它们要用全路径（sudo 用的是它自己的 PATH）："
-    echo -e "${YELLOW}    sudo $BASE_DIR/bin/wave install <package>${RESET}"
+    echo -e "${YELLOW}    sudo $PREFIX/bin/wave install <package>${RESET}"
     echo ""
 fi
 

@@ -7,7 +7,7 @@ Summerwave Help Module
 import re
 
 import commands as commands_module
-from configpaths import installed_version, load_base_dir
+from configpaths import installed_version, load_prefix
 
 # 颜色定义
 RED = '\033[31m'
@@ -340,7 +340,7 @@ def version_document():
     # 安装位置与具体平台不算契约，但排查问题时最常被问到的就是这两个
     import platforminfo
     document["platform"] = platforminfo.bottle_tag()
-    document["base_dir"] = str(load_base_dir())
+    document["prefix"] = str(load_prefix())
     return document
 
 

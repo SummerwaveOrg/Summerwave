@@ -99,10 +99,10 @@ jobs:
         run: |
           /bin/bash scripts/configpath_test.sh
 
-      # basedir：家目录折成 ~，--raw 保持绝对路径；-s 被拒绝。
-      - name: Run basedir test
+      # prefix：家目录折成 ~，--raw 保持绝对路径；-s 被拒绝。
+      - name: Run prefix test
         run: |
-          /bin/bash scripts/basedir_test.sh
+          /bin/bash scripts/prefix_test.sh
 
       # 索引布局迁移：旧布局 → pkginfo/ + 瓶子标签。纯文件操作，离线。
       - name: Run index layout migration test
@@ -252,7 +252,7 @@ jobs:
         run: |
           /bin/bash scripts/net_policy_test.sh
 
-      # 产物里的符号链接不得跳出 base_dir（系统库位置除外）。
+      # 产物里的符号链接不得跳出 prefix（系统库位置除外）。
       - name: Check symbolic links in payloads
         run: |
           /bin/bash scripts/linksafety_test.sh

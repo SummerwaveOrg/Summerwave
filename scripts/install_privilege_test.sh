@@ -89,10 +89,10 @@ else
 fi
 # 安装根按平台写死：macOS 是 /opt/macwave，Linux 是 /home/linuxwave/.linuxwave。
 # 断言不能写死其中一个 —— 那等于把「Linux 上这个测试必然红」钉进去。
-if [[ "$out" == *"$(test_base_dir "$ROOT")"* ]]; then
+if [[ "$out" == *"$(test_prefix "$ROOT")"* ]]; then
     pass "安装根是写死的那个位置（测试根映射后）"
 else
-    fail "安装根不是写死的那个位置（$(test_base_dir "$ROOT")）：$out"
+    fail "安装根不是写死的那个位置（$(test_prefix "$ROOT")）：$out"
 fi
 
 # -------------------- 2. 目标写不了：要提权 --------------------
@@ -101,7 +101,7 @@ ROOT=$(new_root unwritable)
 # 只把目标所在的那一层设成只读：测试根本身必须可写，否则 install.sh 连
 # 「把 HOME 搬进测试根」都做不到（那是 MACWAVE_TEST 的准备工作，与提权无关）。
 # 只读的是「安装根的上一层」：macOS 是 <root>/opt，Linux 是 <root>/home/linuxwave。
-TARGET_PARENT="$(dirname "$(test_base_dir "$ROOT")")"
+TARGET_PARENT="$(dirname "$(test_prefix "$ROOT")")"
 mkdir -p "$TARGET_PARENT"
 RO_DIRS+=("$TARGET_PARENT")
 chmod 555 "$TARGET_PARENT"

@@ -10,7 +10,7 @@
 #   第 2 行 版本号
 #   第 3 行 SHA256（可为空）
 #   第 4 行 安装目标目录（绝对路径）
-#   第 5 行 BASE_DIR（绝对路径）
+#   第 5 行 PREFIX（绝对路径）
 #   第 6 行 可执行文件名
 #   第 7 行 依赖者信息（可选，形如 pkg:machox@1.0 / dep:openssl@3.0.15）
 #   第 8 行 下载到的原文件名
@@ -47,7 +47,7 @@ MW_NAME=""
 MW_VERSION=""
 MW_SHA256=""
 MW_TARGET_DIR=""
-MW_BASE_DIR=""
+MW_PREFIX=""
 MW_BIN_NAME=""
 MW_DEPENDER=""
 MW_RELATIVE_DIR=""
@@ -77,7 +77,7 @@ mw_parse_info() {
     MW_VERSION="${lines[1]}"
     MW_SHA256="${lines[2]}"
     MW_TARGET_DIR="${lines[3]}"
-    MW_BASE_DIR="${lines[4]}"
+    MW_PREFIX="${lines[4]}"
     MW_BIN_NAME="${lines[5]}"
     MW_DEPENDER="${lines[6]}"
     MW_ORIGINAL_NAME="${lines[7]}"
@@ -88,7 +88,7 @@ mw_parse_info() {
     # 缺省 0，老索引与依赖安装都照旧进 bin/。
     MW_SUDO="${lines[9]:-0}"
 
-    if [[ -z "$MW_NAME" || -z "$MW_VERSION" || -z "$MW_TARGET_DIR" || -z "$MW_BASE_DIR" || -z "$MW_BIN_NAME" ]]; then
+    if [[ -z "$MW_NAME" || -z "$MW_VERSION" || -z "$MW_TARGET_DIR" || -z "$MW_PREFIX" || -z "$MW_BIN_NAME" ]]; then
         echo -e "${RED_BOLD}🌊 Error: Incomplete install info.${RESET}"
         exit 1
     fi
@@ -411,7 +411,7 @@ mw_install_tree() {
 mw_link_tree_binaries() {
     # 把依赖包里 bin/ 下的可执行文件软链到 bin/{名字}@{版本号}，
     # 由已在 PATH 上的 bin/ 目录提供命令，不再依赖“与包同名的二进制”。
-    local base_dir="$1"
+    local prefix="$1"
     local relative_dir="$2"
     local version="$3"
     local target_dir="$4"
@@ -430,7 +430,7 @@ mw_link_tree_binaries() {
         fi
 
         name="$(basename "$file")"
-        mw_create_link "$base_dir" "$relative_dir/bin" "$name" "$name" "$version" > /dev/null
+        mw_create_link "$prefix" "$relative_dir/bin" "$name" "$name" "$version" > /dev/null
     done
 }
 
@@ -439,7 +439,7 @@ mw_link_tree_binaries() {
 mw_create_link() {
     # bin/{链接名} -> ../{相对目录}/{目标名}（无版本号：0.1.0 起 links/ 并入 bin/）
     # 软件包：链接名 = 可执行文件名；依赖：每个 bin/ 下的可执行文件各一条
-    local base_dir="$1"
+    local prefix="$1"
     local relative_dir="$2"
     local target_name="$3"
     local link_name="$4"
@@ -452,7 +452,7 @@ mw_create_link() {
         return 0
     fi
 
-    local links_dir="$base_dir/${MW_LINK_SUBDIR:-bin}"
+    local links_dir="$prefix/${MW_LINK_SUBDIR:-bin}"
     local link_path="$links_dir/$link_name"
     mw_assert_inside "$link_path"
 
@@ -463,7 +463,7 @@ mw_create_link() {
     local other_path
     for other in bin sbin; do
         [[ "$other" == "${MW_LINK_SUBDIR:-bin}" ]] && continue
-        other_path="$base_dir/$other/$link_name"
+        other_path="$prefix/$other/$link_name"
         [[ -L "$other_path" ]] || continue
         case "$(readlink "$other_path")" in
             *"/$MW_NAME/"*) rm -f "$other_path" ;;
@@ -483,7 +483,7 @@ mw_create_link() {
 # -------------------- 产物里的符号链接 --------------------
 
 mw_assert_no_escaping_links() {
-    # 解压出来的树里可能带符号链接，其中可能有指向 base_dir 之外的 —— 那种链接既能
+    # 解压出来的树里可能带符号链接，其中可能有指向 prefix 之外的 —— 那种链接既能
     # 让随包附带的程序读到隐私文件，也能让后面的 install_name_tool 改写、或者卸载时
     # 的 rm -rf 以用户身份在树外写/删。
     #
@@ -512,7 +512,7 @@ mw_assert_no_escaping_links() {
     # 所以不说一句的话，安装会在「解压成功」之后突兀地停住或报错。
     echo "🌊 Running security checks..."
 
-    local checker="$MW_BASE_DIR/config/configpaths.py"
+    local checker="$MW_PREFIX/config/configpaths.py"
     if [[ ! -f "$checker" ]]; then
         echo -e "${RED_BOLD}🌊 Error: config/configpaths.py not found; cannot verify links in the payload.${RESET}"
         echo "🌊 Reinstall MacWave with lib/install.sh."
@@ -581,13 +581,13 @@ mw_tag_has_marks() {
 # -------------------- 路径安全兜底 --------------------
 
 mw_assert_inside() {
-    # 目标路径必须落在 BASE_DIR 之内。Python 侧已经校验过输入字符，
+    # 目标路径必须落在 PREFIX 之内。Python 侧已经校验过输入字符，
     # 这里再兜一层，避免将来有别的调用方绕过校验。
     local path="$1"
     case "$path" in
-        "$MW_BASE_DIR"/*) return 0 ;;
+        "$MW_PREFIX"/*) return 0 ;;
         *)
-            echo -e "${RED_BOLD}🌊 Error: Refusing to write outside ${MW_BASE_DIR}: ${path}${RESET}" >&2
+            echo -e "${RED_BOLD}🌊 Error: Refusing to write outside ${MW_PREFIX}: ${path}${RESET}" >&2
             exit 1
             ;;
     esac
@@ -616,14 +616,14 @@ mw_install_package_tree() {
 
     : > "$MW_TARGET_DIR/.is_a_tree"
 
-    MW_LINK_PATH="$(mw_create_link "$MW_BASE_DIR" "$MW_RELATIVE_DIR/bin" "$MW_BIN_NAME" "$MW_BIN_NAME" "$MW_VERSION")"
+    MW_LINK_PATH="$(mw_create_link "$MW_PREFIX" "$MW_RELATIVE_DIR/bin" "$MW_BIN_NAME" "$MW_BIN_NAME" "$MW_VERSION")"
 
     local entry name
     for entry in "$MW_TARGET_DIR/bin"/*; do
         [[ -f "$entry" && -x "$entry" ]] || continue
         name="$(basename "$entry")"
         [[ "$name" == "$MW_BIN_NAME" ]] && continue
-        mw_create_link "$MW_BASE_DIR" "$MW_RELATIVE_DIR/bin" "$name" "$name" "$MW_VERSION" >/dev/null
+        mw_create_link "$MW_PREFIX" "$MW_RELATIVE_DIR/bin" "$name" "$name" "$MW_VERSION" >/dev/null
     done
 }
 
@@ -651,13 +651,13 @@ mw_install_artifact() {
         MW_LINK_SUBDIR="sbin"
     fi
 
-    local unzip_script="$MW_BASE_DIR/pkg/unarchive.sh"
+    local unzip_script="$MW_PREFIX/pkg/unarchive.sh"
     if [[ ! -f "$unzip_script" ]]; then
         echo -e "${RED_BOLD}🌊 Error: unarchive.sh not found.${RESET}"
         exit 1
     fi
 
-    local download_tmp="$MW_BASE_DIR/downloads/tmp"
+    local download_tmp="$MW_PREFIX/downloads/tmp"
     local original_file
     original_file="$(mw_locate_original_file "$download_tmp" "$MW_ORIGINAL_NAME")"
 
@@ -665,7 +665,7 @@ mw_install_artifact() {
 
     echo "🌊 Extracting package..."
     local extract_dir="$download_tmp/extract_$$"
-    MW_RELATIVE_DIR="${MW_TARGET_DIR#"$MW_BASE_DIR"/}"
+    MW_RELATIVE_DIR="${MW_TARGET_DIR#"$MW_PREFIX"/}"
 
     if [[ "$install_mode" == "tree" ]]; then
         local tree_dir
@@ -675,14 +675,14 @@ mw_install_artifact() {
             mw_install_package_tree "$tree_dir"
         else
             mw_install_tree "$tree_dir" "$MW_TARGET_DIR" "$MW_BIN_NAME"
-            mw_link_tree_binaries "$MW_BASE_DIR" "$MW_RELATIVE_DIR" "$MW_VERSION" "$MW_TARGET_DIR"
+            mw_link_tree_binaries "$MW_PREFIX" "$MW_RELATIVE_DIR" "$MW_VERSION" "$MW_TARGET_DIR"
         fi
     else
         local bin_file
         bin_file="$(mw_extract_binary "$original_file" "$extract_dir" "$unzip_script" "$MW_BIN_NAME")"
         mw_assert_no_escaping_links "$extract_dir" "$extract_dir"
         mw_install_binary "$bin_file" "$MW_TARGET_DIR" "$MW_BIN_NAME"
-        MW_LINK_PATH="$(mw_create_link "$MW_BASE_DIR" "$MW_RELATIVE_DIR" "$MW_BIN_NAME" "$MW_BIN_NAME" "$MW_VERSION")"
+        MW_LINK_PATH="$(mw_create_link "$MW_PREFIX" "$MW_RELATIVE_DIR" "$MW_BIN_NAME" "$MW_BIN_NAME" "$MW_VERSION")"
     fi
 
     rm -rf "$extract_dir"
@@ -709,9 +709,9 @@ mw_install_artifact() {
             echo -e "${RED_BOLD}🌊 Error: cannot make $protected root-only.${RESET}" >&2
             exit 1
         }
-        if [[ -d "$MW_BASE_DIR/sbin" ]]; then
-            chown 0:0 "$MW_BASE_DIR/sbin" || true
-            chmod 755 "$MW_BASE_DIR/sbin" || true
+        if [[ -d "$MW_PREFIX/sbin" ]]; then
+            chown 0:0 "$MW_PREFIX/sbin" || true
+            chmod 755 "$MW_PREFIX/sbin" || true
         fi
     fi
 

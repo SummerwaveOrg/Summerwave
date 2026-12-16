@@ -42,7 +42,7 @@ pass() { echo -e "${GREEN}🌊 PASS: $1${RESET}"; PASSED=$((PASSED + 1)); }
 fail() { echo -e "${RED_BOLD}🌊 FAIL: $1${RESET}"; FAILED=$((FAILED + 1)); }
 
 SANDBOX="$WORK/sandbox"
-BASE="$(test_base_dir "$SANDBOX")"
+BASE="$(test_prefix "$SANDBOX")"
 mkdir -p "$BASE"/{bin,Shore,var}
 printf "MACWAVE_VERSION='4.99.0'\n" > "$BASE/var/config.sh"
 for component in cli config lib net pkg surfboard; do
@@ -159,7 +159,7 @@ RC=$?
 
 echo "========== 5. 该上锁的命令都上了 =========="
 
-# basedir 不再改树（路径写死、不能搬），transferrer 已删除 —— 两者都不该再上锁。
+# prefix 不再改树（路径写死、不能搬），transferrer 已删除 —— 两者都不该再上锁。
 for spec in "pkg/pkginstaller.py:install" "pkg/uninstaller.py:uninstall" \
             "pkg/upgrader.py:upgrade" "lib/selfupdate.py:selfupdate"; do
     file="${spec%%:*}"

@@ -57,8 +57,8 @@ fi
 # 造一棵树 + 一份清单，跑 prune_tree，然后回报删掉了什么。
 run_prune() {
     local tree="$1" manifest="$2" dry="$3"
-    DRY="$dry" BASE_DIR="$tree" MANIFEST_TMP="$manifest" /bin/bash -c '
-        BASE_DIR="$BASE_DIR"; MANIFEST_TMP="$MANIFEST_TMP"
+    DRY="$dry" PREFIX="$tree" MANIFEST_TMP="$manifest" /bin/bash -c '
+        PREFIX="$PREFIX"; MANIFEST_TMP="$MANIFEST_TMP"
         mw_say() { printf "%s\n" "$1"; }
         mw_plan() { printf "%s\n" "$1"; }
         # 逐条清单在 install.sh 里归 --verbose（mw_detail）；这里当成 --verbose 处理，

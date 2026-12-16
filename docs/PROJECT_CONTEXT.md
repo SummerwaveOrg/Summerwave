@@ -97,14 +97,14 @@ MacWave 的配置只有这一处：**用哪些环境变量、默认值是什么�
 | 文件 | 作用 |
 | --- | --- |
 | `envvar.py` | **环境变量名单、默认值与说明的唯一来源**：`DOMAINS`（七个 `MACWAVE_*_DOMAIN`，各带默认值与一句话说明）、`PIP_INDEX` / `PIP_DEFAULT`、`TEST_ROOT` / `TEST_ROOT_EXPORT`，以及 `name()` / `default()` / `description()` / `raw()`。只有数据：协议校验与拼 URL 在 `net/domains.py`。两份 shell 脚本里的同名默认值（它们是 `curl \| bash`，没法 source）由 `scripts/check_domain_defaults.py` 与本表逐项比对 |
-| `configpaths.py` | **安装根与运行时布局的唯一来源**：`load_base_dir()` 直接返回 `rooted(DEFAULT_BASE_DIR)`（0.1.0 起安装根写死，没有配置文件、没有候选目录），另有 `payload_root()` / `bin_dir()` / `pkg_dir()` / `dep_dir()` 拼运行时路径。测试根（`MACWAVE_TEST`）是唯一旁路 |
+| `configpaths.py` | **安装根与运行时布局的唯一来源**：`load_prefix()` 直接返回 `rooted(DEFAULT_PREFIX)`（0.1.0 起安装根写死，没有配置文件、没有候选目录），另有 `payload_root()` / `bin_dir()` / `pkg_dir()` / `dep_dir()` 拼运行时路径。测试根（`MACWAVE_TEST`）是唯一旁路 |
 | `configerror.py` | 启动前的环境自检：安装根里有 `var/config.sh` 就放行；没有且在 git 仓库里时，报错并提示用 `lib/install.sh` 正式安装 |
 
 ### lib/ —— 入口与帮助
 
 | 文件 | 作用 |
 | --- | --- |
-| `wave.py` | 主入口。取写死的安装根（`configpaths.load_base_dir()`），把 `lib/`、`net/`、`pkg/`、`surfboard/` 注入 `sys.path`；用 `COMMANDS` 字典把 `install / uninstall / list / search / info / version / selfupdate / link / unlink / linkquery` 分发到对应模块，`ARGUMENTS` 处理 `-h/--help/-V/--version`；命令分发**之前**先拦下 `wave <命令> -h|--help`，交给 `help.print_command_help` 打印该命令自己的用法（否则各 handler 的白名单不认 `--help`：`install` 报错、`list` 静默忽略、`selfupdate` 会真的开始自更新） |
+| `wave.py` | 主入口。取写死的安装根（`configpaths.load_prefix()`），把 `lib/`、`net/`、`pkg/`、`surfboard/` 注入 `sys.path`；用 `COMMANDS` 字典把 `install / uninstall / list / search / info / version / selfupdate / link / unlink / linkquery` 分发到对应模块，`ARGUMENTS` 处理 `-h/--help/-V/--version`；命令分发**之前**先拦下 `wave <命令> -h|--help`，交给 `help.print_command_help` 打印该命令自己的用法（否则各 handler 的白名单不认 `--help`：`install` 报错、`list` 静默忽略、`selfupdate` 会真的开始自更新） |
 | `help.py` | 帮助与版本文本：`print_custom_help`（`-h` / `--help` 的用法，命令与旗标列表与 README 的 Command Reference 对齐）、`print_version`、`print_error_help`（未知命令时先报错再打帮助）；另有 `COMMAND_HELP` 表与 `print_command_help`（`wave <命令> --help` 的子命令用法，旗标只列该 handler 白名单里真正接受的，不承诺做不到的事） |
 | `install.sh` | 官方安装脚本：安装根写死 `/opt/macwave`、`sudo` 提权、建运行时目录（`Shore` / `bin` / `pkg` / `surfboard` / `lib` / `net` / `cli` / `config` / `man` / `info` / `Keys` / `var` / `downloads/tmp`，还有 `python` 与 `venv`）、写状态文件 `<base>/var/config.sh`、**取 `macwavedata/<版本>/update_commands.sh` 并执行它来拉取全部程序文件**（4.4 起不再有 `files_info`：清单是生成出来的脚本，自己知道该下哪些文件、放哪里、怎么迁移）、**自带便携 Python**（3.1 起：读 `configdata/pythondata/latest_python` 下载并校验 sha256，解到 `python/<版本>/`，`current` 指向它），用它建 `venv/` 并在其中安装依赖（requests / packaging / rich）；下载失败则回退系统 `python3` 并提示、把 `bin/` + `sbin/` 写入 PATH（`bin/wave` 是 `lib/wave` 的软链接；升级时替换旧版只含 `bin`/`lib` 的行）、清理旧版平铺 `bin/` 文件、检查 Xcode 命令行工具（`otool` / `install_name_tool` / `codesign`）、`set -eE` 加 ERR 陷阱（中途失败时打印「安装未完成」、已下载内容可能残留的路径与重跑指引，**刻意不自动删除**）、用户协议**在动手之前问一次**（安装位置已写死，不再需要选择）（直接回车视为同意；4.7 起不再写 `AGREEMENT.json`，也没有「同意后再回滚」这条路径 —— 答 n 时磁盘上还什么都没改）：**非 macOS 一律不装**：`mw_platform` 先看
 `uname -s`，只有 `macos` / `linux` / `unknown` 三种，非 macOS 一律拒绝并指路（Linux 去
@@ -113,9 +113,9 @@ ChromeOS 一概不单独识别 —— 这些设备上装不装得成，由用户
 猜错却全落在用户身上）。认成 macOS 之后再看版本：`sw_vers -productVersion` 低于 **10.15 Catalina**
 直接拒绝并说明下限（再往下连捆绑的便携 Python 都起不来），读不到版本号时不判。
 `MACWAVE_TEST` 下不判平台 —— 沙箱里宿主是 Linux 是常态。安装位置**只有一个**（写死的 `/opt/macwave`，无菜单、无 `--dir-option`、无自定义目录），协议与位置合成一次确认。`MACWAVE_VERSION` 与代码来源分支都从 Selfupdate 的探针（`macwavedata/latest.toml` 的 `version` / `branch`；`preview` 渠道是 `prerelease/latest.toml`，由 `MACWAVE_CHANNEL=preview` 选择）读取，不写死在脚本里，保证「下载的代码」与「写进 `var/config.sh` 的版本号」对应同一版本 |
-| `uninstall.sh` | 卸载 MacWave 本体：安装根写死（`configpaths.load_base_dir()`，树不存在就退 0 当「没装」）、确认后删除安装目录、清掉 rc 文件里的 PATH 行、最后自删。确认从 **`/dev/tty`** 读，读不到就**中止并退 1**（删除不可逆，stdin 是 EOF 时不能当同意；无人值守请显式 `--force`）。自删有守卫：只有 `$0` 是**含本脚本标记的普通文件**时才删 —— 文档推荐的 `/bin/bash -c "$(curl ...)"` 下 `$0` 是解释器路径或 `--`，旧写法会把 `/bin/bash` 删掉。支持批量/脚本化卸载：`--force` 跳过确认、`--remove-user`（仅为与 LinuxWave 的参数兼容 —— MacWave 没有专用账号，实际不做任何事）、`-h/--help`。退出码有语义：`0` 完成（含「本来就没装」）、`1` 用法错误或无终端可确认、`2` 权限不足（sudo 跑不起来）、`3` 部分失败 —— 删除是「尽量多删、最后汇总」，单个目标删不掉不会中断后面的配置目录与 rc 清理，没删掉的清单写到 stderr |
+| `uninstall.sh` | 卸载 MacWave 本体：安装根写死（`configpaths.load_prefix()`，树不存在就退 0 当「没装」）、确认后删除安装目录、清掉 rc 文件里的 PATH 行、最后自删。确认从 **`/dev/tty`** 读，读不到就**中止并退 1**（删除不可逆，stdin 是 EOF 时不能当同意；无人值守请显式 `--force`）。自删有守卫：只有 `$0` 是**含本脚本标记的普通文件**时才删 —— 文档推荐的 `/bin/bash -c "$(curl ...)"` 下 `$0` 是解释器路径或 `--`，旧写法会把 `/bin/bash` 删掉。支持批量/脚本化卸载：`--force` 跳过确认、`--remove-user`（仅为与 LinuxWave 的参数兼容 —— MacWave 没有专用账号，实际不做任何事）、`-h/--help`。退出码有语义：`0` 完成（含「本来就没装」）、`1` 用法错误或无终端可确认、`2` 权限不足（sudo 跑不起来）、`3` 部分失败 —— 删除是「尽量多删、最后汇总」，单个目标删不掉不会中断后面的配置目录与 rc 清理，没删掉的清单写到 stderr |
 | `selfupdate.py` | `wave selfupdate`：渠道从 `var/config.sh` 的 `MACWAVE_CHANNEL` 读（只有 `stable` / `preview` 两支，`stable` 读 `macwavedata/latest.toml`、`preview` 读 `prerelease/latest.toml`），把探针里的 `version` 与本机版本按**发布时刻**比较（`lib/versioncompare.py` 的 `client_key()`：`2026.11.26-15:52:43` → `99!20261126.155243`，所以任何时间戳都大于任何 4.x 的 PEP 440 版本）——已是最新则直接返回（`--dry-run` 在**问协议之前**就打印「会从哪个版本更新到哪个版本、分支、渠道、协议会不会问、超时」然后退 0，不下载、不跑脚本）；`preview` 没有更新的版本而 `stable` 有时，置 `MACWAVE_FULL_INSTALL=1` **全量**换到另一支（增量会把两条线混进一棵树）。确定要更新后，先看探针的 `selfupdate = "blocked"` 标记（必带 `selfupdate_reason`），命中就解释原因并**退 0**、一个字节都不改；然后才把随安装树发布的 `lib/selfupdate.sh` 复制到临时文件执行（不能在原文件上跑：它会被本次更新覆盖），通过环境变量 `MACWAVE_UPDATE_VERSION` / `MACWAVE_UPDATE_BRANCH` / `MACWAVE_UPDATE_CHANNEL` 把目标传下去；执行完**回读 `var/config.sh` 复核**
-| `selfupdate.sh` | 自更新脚本，由 `selfupdate.py` 拉起（也可 `bash lib/selfupdate.sh [分支]`）：直接用写死的 `BASE_DIR` → 取一次渠道对应的探针（验 `latest.toml.sig`、读出 `update_commands_sha256`）→ 取 `macwavedata/<版本>/update_commands.sh` 并**先比对哈希再 `bash -n`** → 执行它（那份脚本自己按 `want <路径> <0|1> <sha256>` 逐文件下载、建目录、复位可执行位、跑目录迁移）→ 清掉 `__pycache__` → `prune_tree` 删掉清单之外残留的运行时文件 → 重写 `var/config.sh`（含 `MACWAVE_CHANNEL`）。4.4 起哈希不符**只警告**，`MACWAVE_STRICT_HASHES=1` 才失败。**以后新增文件只改生成器与清单，不用再动本脚本**
+| `selfupdate.sh` | 自更新脚本，由 `selfupdate.py` 拉起（也可 `bash lib/selfupdate.sh [分支]`）：直接用写死的 `PREFIX` → 取一次渠道对应的探针（验 `latest.toml.sig`、读出 `update_commands_sha256`）→ 取 `macwavedata/<版本>/update_commands.sh` 并**先比对哈希再 `bash -n`** → 执行它（那份脚本自己按 `want <路径> <0|1> <sha256>` 逐文件下载、建目录、复位可执行位、跑目录迁移）→ 清掉 `__pycache__` → `prune_tree` 删掉清单之外残留的运行时文件 → 重写 `var/config.sh`（含 `MACWAVE_CHANNEL`）。4.4 起哈希不符**只警告**，`MACWAVE_STRICT_HASHES=1` 才失败。**以后新增文件只改生成器与清单，不用再动本脚本**
 
 ### net/ —— 传输层
 
@@ -167,7 +167,7 @@ ChromeOS 一概不单独识别 —— 这些设备上装不装得成，由用户
 
 ## 三、安装后的运行时目录
 
-`BASE_DIR` 是**写死**的，来自 `config/platforminfo.py` 的 `DEFAULT_BASE_DIR`：
+`PREFIX` 是**写死**的，来自 `config/platforminfo.py` 的 `DEFAULT_PREFIX`：
 macOS 是 `/opt/macwave`，Linux 是 `/home/linuxwave/.linuxwave`。
 没有菜单、没有候选目录、没有 `--dir-option`，也没有配置文件可读 —— 一台机器一棵树。
 
@@ -185,15 +185,15 @@ macOS 是 `/opt/macwave`，Linux 是 `/home/linuxwave/.linuxwave`。
 （4.x 那套判断存在的前提是「可能装到 `/usr`、`/System`」，这个前提已经消失。）
 
 ```
-BASE_DIR/Shore/<名>/<版本>/                   解开的软件包与依赖（同构）
-BASE_DIR/Shore/<名>/<版本>/Note               收据（JSON；requested 区分包/依赖；installed_by_user 记录安装者）
-BASE_DIR/bin/<命令>[@<版本>] -> ../Shore/<名>/<版本>/…  普通命令；bin/wave -> ../lib/wave
-BASE_DIR/sbin/<命令>[@<版本>] -> ../Shore/<名>/<版本>/… 需要 root 的命令（sudo: "true"）
-BASE_DIR/libexec/curl                         客户端内部工具，不在 PATH
-BASE_DIR/downloads/tmp/                       下载临时目录（*.partial 表示未下载完）
-BASE_DIR/{lib,pkg,surfboard,cli,config,net}/  程序文件自身（lib/ 不再进 PATH）
-BASE_DIR/{man,info,Keys}/                     手册、info、验签公钥
-BASE_DIR/var/config.sh                        已安装的版本与渠道（唯一的状态）
+PREFIX/Shore/<名>/<版本>/                   解开的软件包与依赖（同构）
+PREFIX/Shore/<名>/<版本>/Note               收据（JSON；requested 区分包/依赖；installed_by_user 记录安装者）
+PREFIX/bin/<命令>[@<版本>] -> ../Shore/<名>/<版本>/…  普通命令；bin/wave -> ../lib/wave
+PREFIX/sbin/<命令>[@<版本>] -> ../Shore/<名>/<版本>/… 需要 root 的命令（sudo: "true"）
+PREFIX/libexec/curl                         客户端内部工具，不在 PATH
+PREFIX/downloads/tmp/                       下载临时目录（*.partial 表示未下载完）
+PREFIX/{lib,pkg,surfboard,cli,config,net}/  程序文件自身（lib/ 不再进 PATH）
+PREFIX/{man,info,Keys}/                     手册、info、验签公钥
+PREFIX/var/config.sh                        已安装的版本与渠道（唯一的状态）
 ```
 
 4.x 的 `bin/<名>@<版本>/`、`deps/…`、`links/` 已经不存在；0.1.0 的 `apply_migrations`
@@ -279,7 +279,7 @@ links/*           → bin/（无版本号的软链接）
 - 颜色常量模块级单引号：`RED_BOLD` / `GREEN` / `YELLOW` / `RESET`
 - 所有输出带 🌊 前缀；错误 `print(f"{RED_BOLD}🌊 Error: …{RESET}")` 后 `sys.exit(1)`
 - Shell 脚本 `set -e`，同样的颜色定义与 🌊 前缀
-- 脚本之间用 `\n` 分隔的长字符串传参；安装信息为 8 行：名称 / 版本号 / sha256 / 目标目录 / BASE_DIR / 可执行文件名 / 依赖者 / 原文件名
+- 脚本之间用 `\n` 分隔的长字符串传参；安装信息为 8 行：名称 / 版本号 / sha256 / 目标目录 / PREFIX / 可执行文件名 / 依赖者 / 原文件名
 
 ### 共享代码块：三份副本 + 一个正本
 
@@ -373,11 +373,11 @@ sequenceDiagram
 ### 这条命令跑完后的目录形态
 
 ```
-BASE_DIR/Shore/wget/1.25.0/                    wget 二进制 + _DEPS + Note
-BASE_DIR/Shore/gettext/0.21.0/                 bin/ lib/ include/ … + Note + .depped_pkg_wget@1.25.0
-BASE_DIR/Shore/libiconv/1.16/                   … + Note + .depped_pkg_wget@1.25.0 + .depped_dep_gettext@0.21.0
-BASE_DIR/Shore/{libidn2,libunistring,openssl,pcre2,zlib}/<版本>/   各自整树 + Note + .depped_pkg_wget@1.25.0
-BASE_DIR/bin/                     wget（不带版本号）与 wget@1.25.0，
+PREFIX/Shore/wget/1.25.0/                    wget 二进制 + _DEPS + Note
+PREFIX/Shore/gettext/0.21.0/                 bin/ lib/ include/ … + Note + .depped_pkg_wget@1.25.0
+PREFIX/Shore/libiconv/1.16/                   … + Note + .depped_pkg_wget@1.25.0 + .depped_dep_gettext@0.21.0
+PREFIX/Shore/{libidn2,libunistring,openssl,pcre2,zlib}/<版本>/   各自整树 + Note + .depped_pkg_wget@1.25.0
+PREFIX/bin/                     wget（不带版本号）与 wget@1.25.0，
                                   以及每个依赖 bin/ 下可执行文件的一条带版本链接
                                   （如 openssl@3.0.15、iconv@1.16、msgfmt@0.21.0 …）—— 此目录已在 PATH 上
 ```

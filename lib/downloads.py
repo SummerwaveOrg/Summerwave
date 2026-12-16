@@ -18,7 +18,7 @@
 import time
 
 import silent
-from configpaths import load_base_dir, to_tilde
+from configpaths import load_prefix, to_tilde
 
 # 超过这个天数的 .partial 视为放弃
 STALE_DAYS = 7
@@ -27,7 +27,7 @@ STALE_DAYS = 7
 def download_tmp():
     # 下载暂存目录。与 pkg/pkginstaller.py 的 DOWNLOAD_TMP 是同一个位置 ——
     # 这里不 import 那个模块，只为算一个路径不值得把整条安装流水线拉起来。
-    return load_base_dir() / "downloads" / "tmp"
+    return load_prefix() / "downloads" / "tmp"
 
 
 def sweep_stale_partials(days=STALE_DAYS):

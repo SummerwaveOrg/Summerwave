@@ -49,7 +49,7 @@ def installing_user():
             return None
 
 from configpaths import (RECEIPT_NAME, STATE_DIR_NAME, STATE_FILE_NAME,
-                         internal_state_dir, load_base_dir, read_state_values)
+                         internal_state_dir, load_prefix, read_state_values)
 
 SCHEMA = 1
 
@@ -60,7 +60,7 @@ def client_version():
     #
     # 两个来源，按可靠程度排：
     #   1. 树内状态 <base>/var/config.sh（正式安装都有）；
-    #   2. 配置里的 base_dir（开发目录里代码不在安装树中，只能这样找）。
+    #   2. 配置里的 prefix（开发目录里代码不在安装树中，只能这样找）。
 
     candidates = []
     try:
@@ -70,7 +70,7 @@ def client_version():
     except Exception:
         pass
     try:
-        candidates.append(load_base_dir() / STATE_DIR_NAME)
+        candidates.append(load_prefix() / STATE_DIR_NAME)
     except SystemExit:
         pass
     except Exception:

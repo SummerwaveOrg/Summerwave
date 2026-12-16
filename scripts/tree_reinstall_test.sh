@@ -44,9 +44,9 @@ echo "========== 0. 抽出 mw_install_tree 与 mw_assert_inside =========="
     sed -n '/^mw_install_tree()/,/^}/p' "$DEPSMANAGER"
 } > "$WORK/funcs.sh"
 
-# BASE_DIR 由环境传进去：函数体里的 mw_assert_inside 读的是 ${MW_BASE_DIR}，
+# PREFIX 由环境传进去：函数体里的 mw_assert_inside 读的是 ${MW_PREFIX}，
 # 而 source 出来的函数拿不到本脚本的局部变量。
-export MW_BASE_DIR="$WORK/base"
+export MW_PREFIX="$WORK/base"
 
 for name in mw_assert_inside mw_install_tree; do
     if grep -q "^$name()" "$WORK/funcs.sh"; then
@@ -61,7 +61,7 @@ mkdir -p "$BASE/bin"
 
 install_tree() {
     local source="$1" target="$2" bin_name="$3"
-    ( export MW_BASE_DIR="$BASE"; source "$WORK/funcs.sh"; mw_install_tree "$source" "$target" "$bin_name" )
+    ( export MW_PREFIX="$BASE"; source "$WORK/funcs.sh"; mw_install_tree "$source" "$target" "$bin_name" )
 }
 
 make_source() {
@@ -110,9 +110,9 @@ echo "========== 3. 越界的目标目录仍然拒绝 =========="
 SRC="$WORK/src3"; make_source "$SRC"
 OUT=$(install_tree "$SRC" "$WORK/outside" tool 2>&1)
 if printf '%s' "$OUT" | grep -q 'Refusing to write outside'; then
-    pass "base_dir 之外仍然拒绝"
+    pass "prefix 之外仍然拒绝"
 else
-    fail "base_dir 之外的写入没有被拦住：$(printf '%s' "$OUT" | tail -2)"
+    fail "prefix 之外的写入没有被拦住：$(printf '%s' "$OUT" | tail -2)"
 fi
 
 echo

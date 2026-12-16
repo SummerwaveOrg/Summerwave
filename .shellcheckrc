@@ -29,7 +29,7 @@ disable=SC2010
 
 # SC1090：`source "$VAR"` 这种变量路径。
 #
-# 本项目的 source 路径在运行时才确定（安装目录由用户选，脚本在 $BASE_DIR 下）。
+# 本项目的 source 路径在运行时才确定（安装目录由用户选，脚本在 $PREFIX 下）。
 # shellcheck 静态分析不可能知道它指向哪里，`external-sources` 也救不了变量路径。
 # 真有路径错误时，脚本运行时会立刻报「No such file」，不需要静态检查兜底。
 disable=SC1090

@@ -48,7 +48,7 @@ HOME_DIR="$WORK/home"
 TEST_ROOT="$WORK/root"
 mkdir -p "$HOME_DIR" "$TEST_ROOT"
 export MACWAVE_TEST="$TEST_ROOT"
-BASE="$(sandbox_base_dir "$TEST_ROOT")"
+BASE="$(sandbox_prefix "$TEST_ROOT")"
 mkdir -p "$BASE/var" "$BASE/downloads/tmp" "$BASE/bin" "$BASE/Shore"
 copy_components "$BASE/" >/dev/null
 printf "MACWAVE_VERSION='4.99.0'\n" > "$BASE/var/config.sh"

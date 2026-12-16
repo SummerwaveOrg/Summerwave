@@ -21,7 +21,7 @@
 
 set -uo pipefail
 
-BASE_DIR="/home/linuxwave/.linuxwave"
+PREFIX="/home/linuxwave/.linuxwave"
 SHARED_USER="linuxwave"
 INSTALL_ROOT="/home/linuxwave"
 
@@ -108,7 +108,7 @@ esac
 MIRROR="https://${MIRROR_USER}:${MIRROR_PASS}@${MIRROR_HOST}/Summerwave"
 
 mw_say "========== 环境 =========="
-mw_say "  安装根     $BASE_DIR"
+mw_say "  安装根     $PREFIX"
 mw_say "  共享账户   $SHARED_USER"
 mw_say "  镜像       https://${MIRROR_USER}:***@${MIRROR_HOST}/Summerwave"
 mw_say ""
@@ -117,22 +117,22 @@ mw_say ""
 
 OLD_EXISTS=0
 PACKAGE_COUNT=0
-if [[ -d "$BASE_DIR" ]]; then
+if [[ -d "$PREFIX" ]]; then
     OLD_EXISTS=1
     mw_say "========== 已有安装树 =========="
-    mw_say "  大小       $(du -sh "$BASE_DIR" 2>/dev/null | cut -f1)"
-    mw_say "  顶层       $(ls -A "$BASE_DIR" 2>/dev/null | tr '\n' ' ')"
-    if [[ -d "$BASE_DIR/Shore" ]]; then
-        PACKAGE_COUNT=$(find "$BASE_DIR/Shore" -mindepth 2 -maxdepth 2 -type d 2>/dev/null | wc -l | tr -d ' ')
+    mw_say "  大小       $(du -sh "$PREFIX" 2>/dev/null | cut -f1)"
+    mw_say "  顶层       $(ls -A "$PREFIX" 2>/dev/null | tr '\n' ' ')"
+    if [[ -d "$PREFIX/Shore" ]]; then
+        PACKAGE_COUNT=$(find "$PREFIX/Shore" -mindepth 2 -maxdepth 2 -type d 2>/dev/null | wc -l | tr -d ' ')
     fi
     mw_say "  已装包数   $PACKAGE_COUNT"
-    if [[ -f "$BASE_DIR/var/config.sh" ]]; then
-        mw_say "  旧状态     $(grep -h 'MACWAVE_VERSION' "$BASE_DIR/var/config.sh" 2>/dev/null | head -1)"
+    if [[ -f "$PREFIX/var/config.sh" ]]; then
+        mw_say "  旧状态     $(grep -h 'MACWAVE_VERSION' "$PREFIX/var/config.sh" 2>/dev/null | head -1)"
     fi
     # 旧布局的标志：1.0 不会有这两个目录
     for legacy in deps links; do
-        if [[ -d "$BASE_DIR/$legacy" ]]; then
-            mw_say "  旧布局     $BASE_DIR/${legacy}（1.0 不再使用）"
+        if [[ -d "$PREFIX/$legacy" ]]; then
+            mw_say "  旧布局     $PREFIX/${legacy}（1.0 不再使用）"
         fi
     done
     mw_say ""
@@ -161,14 +161,14 @@ if [[ "$ASSUME_YES" -ne 1 ]]; then
     mw_say "即将："
     if [[ "$OLD_EXISTS" -eq 1 ]]; then
         if [[ "$PURGE" -eq 1 ]]; then
-            mw_say "  1) 删除 $BASE_DIR"
+            mw_say "  1) 删除 $PREFIX"
         else
-            mw_say "  1) 把 $BASE_DIR 改名为 $BASE_DIR.old-<时间戳>（可回滚）"
+            mw_say "  1) 把 $PREFIX 改名为 $PREFIX.old-<时间戳>（可回滚）"
         fi
     else
         mw_say "  1) 不需要清理（没有旧树）"
     fi
-    mw_say "  2) 安装 Summerwave 1.x 到 $BASE_DIR"
+    mw_say "  2) 安装 Summerwave 1.x 到 $PREFIX"
     printf '继续？[y/N] '
     read -r answer
     case "$answer" in
@@ -181,11 +181,11 @@ fi
 
 if [[ "$OLD_EXISTS" -eq 1 ]]; then
     if [[ "$PURGE" -eq 1 ]]; then
-        sudo rm -rf "$BASE_DIR" || die "删不掉 $BASE_DIR"
+        sudo rm -rf "$PREFIX" || die "删不掉 $PREFIX"
         ok "旧树已删除"
     else
-        BACKUP="$BASE_DIR.old-$(date +%Y%m%d%H%M%S)"
-        sudo mv "$BASE_DIR" "$BACKUP" || die "改名失败（${BASE_DIR}）"
+        BACKUP="$PREFIX.old-$(date +%Y%m%d%H%M%S)"
+        sudo mv "$PREFIX" "$BACKUP" || die "改名失败（${PREFIX}）"
         ok "旧树已改名备份：$BACKUP"
         mw_say "  确认新装没问题后再删：sudo rm -rf $BACKUP"
     fi
@@ -232,7 +232,7 @@ set +e
 
 # -------------------- 4. 验一遍 --------------------
 
-WAVE_BIN="$BASE_DIR/lib/wave"
+WAVE_BIN="$PREFIX/lib/wave"
 mw_say ""
 mw_say "========== 验证 =========="
 if [[ -x "$WAVE_BIN" ]]; then
@@ -246,7 +246,7 @@ mw_say ""
 mw_say "========== 还要你做两件事 =========="
 mw_say "  1) 让 PATH 与镜像变量长期生效（把下面这块加进 ~/.bashrc，然后重开终端）："
 mw_say ""
-mw_say "     export PATH=\"$BASE_DIR:$BASE_DIR/bin:$BASE_DIR/lib:\$PATH\""
+mw_say "     export PATH=\"$PREFIX:$PREFIX/bin:$PREFIX/lib:\$PATH\""
 mw_say "     export SUMMERWAVE_API_DOMAIN=\"$MIRROR/sealane/HEAD\""
 mw_say "     export SUMMERWAVE_BOTTLE_DOMAIN=\"$MIRROR/bottle\""
 mw_say "     export SUMMERWAVE_DEPS_DOMAIN=\"$MIRROR/deps\""

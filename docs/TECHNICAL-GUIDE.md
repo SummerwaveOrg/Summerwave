@@ -175,7 +175,7 @@ MacWave 从 2026 年 8 月初起，两个多月内走完了 1.0 到 3.0。这段
 ### 4.2 安装目录
 
 只有一处：`/opt/macwave`（Linux 是 `/home/linuxwave/.linuxwave`），来自
-`config/platforminfo.py` 的 `DEFAULT_BASE_DIR`。
+`config/platforminfo.py` 的 `DEFAULT_PREFIX`。
 
 Linux 的路径里带着一个账户名，所以那个账户必须存在，而且必须是个**系统账户**：
 `useradd --system`（号落 SYS_UID 区间，不是 1000+ 那种人的号段）、shell 是
@@ -523,7 +523,7 @@ https://github.com/MacWaveOrg/Bottle/releases/download/jq/jq%401.8.2.arm64
 
 ### 7.5.1 链接：必须查目标，系统位置除外
 
-**若软件包里含有符号链接，必须检测它是否跳转到 `base_dir` 之外；凡是解析后落在安装
+**若软件包里含有符号链接，必须检测它是否跳转到 `prefix` 之外；凡是解析后落在安装
 根目录外的链接一律拒绝。硬链接同理 —— 它没有目标路径，另一种查法。** 这与「归档里的
 `../` 条目」不是一回事 —— 一个成员的名字可以老实待在目标目录内，而它的**链接目标**
 指向任何地方：

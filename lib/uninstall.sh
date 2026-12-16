@@ -66,9 +66,9 @@ fi
 # 安装根写死，按内核分两处（与 install.sh、config/platforminfo.py 同一套规则）。
 # 判的是内核不是 SYS_ROOT：MACWAVE_TEST 把测试根当 /，两边都要跟着变。
 if [[ "$(uname -s)" == "Darwin" ]]; then
-    BASE_DIR="$SYS_ROOT/opt/macwave"
+    PREFIX="$SYS_ROOT/opt/macwave"
 else
-    BASE_DIR="$SYS_ROOT/home/linuxwave/.linuxwave"
+    PREFIX="$SYS_ROOT/home/linuxwave/.linuxwave"
 fi
 
 # ==========================================
@@ -140,7 +140,7 @@ esac
 
 # 要删的只有一处：写死的安装根（见 config/platforminfo.py）。
 # 没有配置文件可读，也没有别的候选目录。
-BASE_DIRS=("$BASE_DIR")
+PREFIXES=("$PREFIX")
 
 if [[ "$CLI_REMOVE_USER" == "true" ]]; then
     echo "🌊 --remove-user: Summerwave has no dedicated account, nothing to remove."
@@ -245,7 +245,7 @@ mw_remove() {
     return 0
 }
 
-for DIR in "${BASE_DIRS[@]}"; do
+for DIR in "${PREFIXES[@]}"; do
     if [ ! -d "$DIR" ]; then
         continue
     fi
@@ -288,7 +288,7 @@ mw_add_rc_dir() {
     RC_DIRS+=("$dir")
 }
 
-for _rc_dir in ${BASE_DIRS[@]+"${BASE_DIRS[@]}"}; do
+for _rc_dir in ${PREFIXES[@]+"${PREFIXES[@]}"}; do
     mw_add_rc_dir "$_rc_dir"
 done
 

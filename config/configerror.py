@@ -5,7 +5,7 @@
 import sys
 import subprocess
 
-from configpaths import STATE_DIR_NAME, STATE_FILE_NAME, load_base_dir
+from configpaths import STATE_DIR_NAME, STATE_FILE_NAME, load_prefix
 
 
 # -------------------- 颜色定义 --------------------
@@ -58,8 +58,8 @@ def check_environment():
     #   安装，正常继续。
     # - 没有，且当前在 git 仓库里，报错并退出。
 
-    base_dir = load_base_dir()
-    if (base_dir / STATE_DIR_NAME / STATE_FILE_NAME).is_file():
+    prefix = load_prefix()
+    if (prefix / STATE_DIR_NAME / STATE_FILE_NAME).is_file():
         return
 
     try:
@@ -86,10 +86,10 @@ def check_environment():
     else:
         print(f"{RED_BOLD}🌊 Error: Summerwave is a git clone!{RESET}")
 
-    config_paths = str(base_dir / STATE_DIR_NAME / STATE_FILE_NAME)
+    config_paths = str(prefix / STATE_DIR_NAME / STATE_FILE_NAME)
 
     print("")
-    print(f"Summerwave is not distributed as a shallow clone. Instead, it uses install.sh to download various files to {base_dir}. Among other things, install.sh writes a state file to {config_paths}, which records the installed version. Without it, many programs will not be able to find the installation.")
+    print(f"Summerwave is not distributed as a shallow clone. Instead, it uses install.sh to download various files to {prefix}. Among other things, install.sh writes a state file to {config_paths}, which records the installed version. Without it, many programs will not be able to find the installation.")
     print("")
     # 只能指向**发布产物**。以前这里给的是仓库里的 lib/install.sh，而那份是模板：
     # 它没有内嵌清单，跑起来只会报 "this install.sh carries no file list" 然后退出

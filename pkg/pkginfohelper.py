@@ -17,7 +17,7 @@ RESET = '\033[0m'
 
 # -------------------- 配置加载 --------------------
 
-from configpaths import bin_dir, sbin_dir, load_base_dir, payload_root, require_safe_token
+from configpaths import bin_dir, sbin_dir, load_prefix, payload_root, require_safe_token
 import catalog
 import common
 import domains
@@ -39,7 +39,7 @@ def github_api_headers(url):
         return {}
     return {"Authorization": f"Bearer {token}"}
 
-BASE_DIR = load_base_dir()
+PREFIX = load_prefix()
 # 0.1.0 起：所有解开的包与依赖都在 <根>/Shore/<名>/<版本>。
 PAYLOAD = payload_root()
 
@@ -475,7 +475,7 @@ def build_status():
             "installed_by_user": _installing_user(path, note),
         })
 
-    return {"base_dir": str(BASE_DIR), "packages": entries}
+    return {"prefix": str(PREFIX), "packages": entries}
 
 
 def handle_status(as_json=False, raw=False):

@@ -12,11 +12,11 @@
 # lzma/bz2/gzip），系统命令只作降级手段。
 #
 # 安全规则（SECURITY.md / AGENTS.md）：解压出来的**符号链接**必须逐个检查目标是否
-# 落在 base_dir 之外，除了 /bin /sbin /usr/bin /usr/sbin /usr/lib /usr/libexec
+# 落在 prefix 之外，除了 /bin /sbin /usr/bin /usr/sbin /usr/lib /usr/libexec
 # /System /Library/Apple 这几处（SIP 保护，且不含隐私文件）。越界链接要拒绝。
 #
 # 本脚本目前**没有**这道检查，各分支能把越界链接解出来。改这里时按上面规则处理：
-# 落点在 base_dir 内或上述系统位置 → 放行；其它 → 拒绝并指出是哪个成员、指向哪里。
+# 落点在 prefix 内或上述系统位置 → 放行；其它 → 拒绝并指出是哪个成员、指向哪里。
 
 set -e
 

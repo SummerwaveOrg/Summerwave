@@ -21,7 +21,7 @@ RESET = '\033[0m'
 
 # -------------------- 配置加载 --------------------
 
-from configpaths import assert_inside, load_base_dir, require_safe_filename
+from configpaths import assert_inside, load_prefix, require_safe_filename
 import domains
 import platforminfo
 import tls
@@ -29,8 +29,8 @@ import silent
 import tagger
 
 
-BASE_DIR = load_base_dir()
-DOWNLOAD_TMP = BASE_DIR / "downloads" / "tmp"
+PREFIX = load_prefix()
+DOWNLOAD_TMP = PREFIX / "downloads" / "tmp"
 
 # 依赖的元数据属于索引，跟着 SUMMERWAVE_API_DOMAIN 走；依赖的二进制包本身才跟
 # SUMMERWAVE_DEPS_DOMAIN 走（见 domains.dep_url）。
@@ -241,11 +241,11 @@ def download_dependency(payload, dep_name, dep_version, arch, dep_display_name,
 def transfer_paths(target_dir, shared_index_dir=None):
 
     # 路径替换（Homebrew 式）：交给 surfboard/transfer.sh，
-    # 把产物里 Mach-O 的动态库引用与 install name 改成 BASE_DIR 下的实际位置。
+    # 把产物里 Mach-O 的动态库引用与 install name 改成 PREFIX 下的实际位置。
     # shared_index_dir 由 transfer_installed_artifacts 传进来，让"全部依赖"的
     # 兜底索引在多个 target 之间只建一次。
 
-    argv = ['bash', str(TRANSFER_SCRIPT), str(target_dir), str(BASE_DIR)]
+    argv = ['bash', str(TRANSFER_SCRIPT), str(target_dir), str(PREFIX)]
     if shared_index_dir:
         argv.append(str(shared_index_dir))
 
@@ -274,7 +274,7 @@ def install_dependency_shell(dep_name, dep_version, dep_sha256, dep_display_name
         dep_version,
         dep_sha256 or "",
         str(target_dir),
-        str(BASE_DIR),
+        str(PREFIX),
         dep_display_name,
         depender_line,
         original_filename,

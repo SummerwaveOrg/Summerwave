@@ -14,7 +14,7 @@
 #
 #   source "$SCRIPT_DIR/testlib.sh"
 #   BOTTLE_TAG="$(host_bottle_tag)"
-#   BASE="$(test_base_dir "$ROOT")"
+#   BASE="$(test_prefix "$ROOT")"
 
 TESTLIB_REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
@@ -40,14 +40,14 @@ host_bottle_tag() {
 }
 
 # 安装根。**问客户端自己**，不在测试里猜：
-# `MACWAVE_TEST=<测试根>` 时 load_base_dir() 返回的就是客户端会用的那棵树。
-test_base_dir() {
+# `MACWAVE_TEST=<测试根>` 时 load_prefix() 返回的就是客户端会用的那棵树。
+test_prefix() {
     local root="$1"
     # config/ 要作为顶层目录进 sys.path：configpaths 用的是扁平导入
     # （`import envvar`），只在仓库根上跑 `import config.configpaths` 会炸。
     ( cd "$TESTLIB_REPO" && MACWAVE_TEST="$root" \
         PYTHONPATH="$TESTLIB_REPO/config${PYTHONPATH:+:$PYTHONPATH}" \
-        "${PYTHON:-python3}" -c 'import configpaths; print(configpaths.load_base_dir())' )
+        "${PYTHON:-python3}" -c 'import configpaths; print(configpaths.load_prefix())' )
 }
 
 # 按客户端的布局把安装树的空目录建齐：bin/ 放链接，Shore/ 放本体，

@@ -38,7 +38,7 @@ WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 
 ROOT="$WORK/root"
-BASE="$(sandbox_base_dir "$ROOT")"
+BASE="$(sandbox_prefix "$ROOT")"
 mkdir -p "$BASE/var"
 copy_components "$BASE/" > /dev/null
 printf "MACWAVE_VERSION='0.1.0'\n" > "$BASE/var/config.sh"

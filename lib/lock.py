@@ -30,7 +30,7 @@ import fcntl
 import os
 import sys
 
-from configpaths import load_base_dir
+from configpaths import load_prefix
 
 LOCK_DIR_NAME = "var/lock"
 LOCK_FILE_NAME = "wave.lock"
@@ -39,9 +39,9 @@ LOCK_FILE_NAME = "wave.lock"
 _state = {"depth": 0, "handle": None}
 
 
-def lock_path(base_dir=None):
-    base_dir = base_dir if base_dir is not None else load_base_dir()
-    return os.path.join(str(base_dir), LOCK_DIR_NAME, LOCK_FILE_NAME)
+def lock_path(prefix=None):
+    prefix = prefix if prefix is not None else load_prefix()
+    return os.path.join(str(prefix), LOCK_DIR_NAME, LOCK_FILE_NAME)
 
 
 def _holder_description(path):

@@ -120,7 +120,7 @@ update-available, up-to-date, local-is-newer, not-installed,
 not-in-index, no-version-list, index-unreadable. --all keeps the
 up-to-date rows too.
 .TP
-.B basedir
+.B prefix
 Print Summerwave's install root, which is where the binaries, the links
 and the dependencies live. It is fixed: /opt/macwave on macOS and
 /home/linuxwave/.linuxwave on Linux, with no configuration file
@@ -264,7 +264,7 @@ wave index
 wave update
 wave latest jq
 wave outdated
-wave basedir
+wave prefix
 wave doctor
 eval "$(/opt/macwave/bin/wave shellenv)"
 wave version
@@ -291,13 +291,13 @@ pip index for the Python dependencies
 treat this directory as the filesystem root (for tests)
 .SH FILES
 .TP
-.B <base_dir>/var/config.sh
+.B <prefix>/var/config.sh
 installed version and build (the only state)
 .TP
-.B <base_dir>/man/man1
+.B <prefix>/man/man1
 these man pages
 .TP
-.B <base_dir>/info
+.B <prefix>/info
 the info manual (wave.info, wave-zh.info)
 .SH SEE ALSO
 wave-manual(1), info(1), wave(1)\&

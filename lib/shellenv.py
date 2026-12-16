@@ -21,7 +21,7 @@
 import sys
 from pathlib import Path
 
-from configpaths import load_base_dir
+from configpaths import load_prefix
 
 
 # 路径里出现这些字符时无法安全嵌进双引号：宁可报错，也不要输出一段会把
@@ -29,10 +29,10 @@ from configpaths import load_base_dir
 UNSAFE = set('"$`\\\n\r')
 
 
-def render(base_dir: Path) -> str:
+def render(prefix: Path) -> str:
     # PATH 里只需要 bin（命令链接，含 bin/wave -> ../lib/wave）和 sbin（root 命令）。
     # lib/ 不放 PATH：它只放代码与启动器，不是给用户敲的命令目录。
-    dirs = [base_dir / "bin", base_dir / "sbin"]
+    dirs = [prefix / "bin", prefix / "sbin"]
 
     for path in dirs:
         bad = UNSAFE & set(str(path))
@@ -44,13 +44,13 @@ def render(base_dir: Path) -> str:
 
     bin_dir = dirs[0]
     sbin_dir = dirs[1]
-    man_dir = base_dir / "man"
+    man_dir = prefix / "man"
 
     # 每个目录单独判断，不能用一个 case 同时守 bin 和 sbin：旧 PATH 里已经有
     # bin、只缺 sbin 时，整段跳过会让 sbin 永远进不来。
     # 仍然保证重复 eval 不堆叠：两个目录都在时什么都不输出。
     #
-    # MANPATH 跟着一起发：man 页装在 <base_dir>/man/man1，不在系统的搜索路径里。
+    # MANPATH 跟着一起发：man 页装在 <prefix>/man/man1，不在系统的搜索路径里。
     # 不发这一句，安装完 `man wave` 只会得到 "No manual entry for wave" —— 手册
     # 装了等于没装。守卫同样按「这个目录已经在 MANPATH 里」来判断。
     return (
@@ -74,7 +74,7 @@ def render(base_dir: Path) -> str:
 
 def handle_shellenv():
     try:
-        sys.stdout.write(render(load_base_dir()))
+        sys.stdout.write(render(load_prefix()))
     except ValueError as exc:
         sys.stderr.write(f"🌊 Error: {exc}\n")
         return 1

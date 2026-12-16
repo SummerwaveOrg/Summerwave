@@ -35,31 +35,31 @@ DEFAULT_MAX_AGE = 6 * 60 * 60
 
 # -------------------- 位置 --------------------
 
-def cache_dir(base_dir=None):
+def cache_dir(prefix=None):
     # <根>/var/cache/index —— 跟着安装树走。它是一份可以随时重建的副本，不是配置，
     # 所以不进 ~/Library 也不进 XDG：树删了它就该跟着消失。
-    return (base_dir or configpaths.load_base_dir()) / "var" / "cache" / "index"
+    return (prefix or configpaths.load_prefix()) / "var" / "cache" / "index"
 
 
-def catalog_path(base_dir=None):
-    return cache_dir(base_dir) / CATALOG_NAME
+def catalog_path(prefix=None):
+    return cache_dir(prefix) / CATALOG_NAME
 
 
-def sha_path(base_dir=None):
-    return cache_dir(base_dir) / SHA_NAME
+def sha_path(prefix=None):
+    return cache_dir(prefix) / SHA_NAME
 
 
-def etag_path(base_dir=None):
-    return cache_dir(base_dir) / ETAG_NAME
+def etag_path(prefix=None):
+    return cache_dir(prefix) / ETAG_NAME
 
 
 # -------------------- 读 --------------------
 
-def load(base_dir=None):
+def load(prefix=None):
     # 返回解析后的文档；文件不在、读不动、不是 JSON、schema 比认得的新，都返回 None。
     # 调用方只看 None/非 None：所有失败都走同一条「退回逐文件取件」的路。
     try:
-        text = catalog_path(base_dir).read_text(encoding="utf-8")
+        text = catalog_path(prefix).read_text(encoding="utf-8")
     except OSError:
         return None
     try:
@@ -76,41 +76,41 @@ def load(base_dir=None):
     return document
 
 
-def age(base_dir=None):
+def age(prefix=None):
     # 快照多少秒前写入；没有文件时 None（不是 0 —— 「不存在」和「刚写的」要分开）
     try:
-        return max(0.0, time.time() - catalog_path(base_dir).stat().st_mtime)
+        return max(0.0, time.time() - catalog_path(prefix).stat().st_mtime)
     except OSError:
         return None
 
 
-def is_fresh(max_age=DEFAULT_MAX_AGE, base_dir=None):
+def is_fresh(max_age=DEFAULT_MAX_AGE, prefix=None):
     if max_age is None:
         return False
-    seconds = age(base_dir)
+    seconds = age(prefix)
     return seconds is not None and seconds < max_age
 
 
-def etag(base_dir=None):
+def etag(prefix=None):
     try:
-        return etag_path(base_dir).read_text(encoding="utf-8").strip()
+        return etag_path(prefix).read_text(encoding="utf-8").strip()
     except OSError:
         return ""
 
 
 # -------------------- 写 --------------------
 
-def touch(base_dir=None):
+def touch(prefix=None):
     # 服务器回 304 时调用：内容没变，但「刚刚核对过」是事实。更新 mtime 之后
     # max_age 内的下一次查询不必再发一次条件请求。
     try:
-        os.utime(catalog_path(base_dir), None)
+        os.utime(catalog_path(prefix), None)
         return True
     except OSError:
         return False
 
 
-def store(text, etag_value="", base_dir=None):
+def store(text, etag_value="", prefix=None):
     # 先校验再落盘：写进一个解析不了的文件，等于把「有快照」变成「有坏快照」，
     # 每个查询方都得自己再防一次。
     try:
@@ -122,8 +122,8 @@ def store(text, etag_value="", base_dir=None):
     if document.get("schema") != SCHEMA:
         return False
 
-    directory = cache_dir(base_dir)
-    target = catalog_path(base_dir)
+    directory = cache_dir(prefix)
+    target = catalog_path(prefix)
     scratch = target.with_name(target.name + TMP_SUFFIX)
     try:
         directory.mkdir(parents=True, exist_ok=True)
@@ -132,10 +132,10 @@ def store(text, etag_value="", base_dir=None):
         # 不会看到半个 —— 服务器上当初也用了同一招（build_catalog.py）。
         scratch.replace(target)
         if etag_value:
-            etag_path(base_dir).write_text(etag_value + "\n", encoding="utf-8")
+            etag_path(prefix).write_text(etag_value + "\n", encoding="utf-8")
         else:
             # 没给 ETag 就说不上「已核对」：删掉旧值，下次老老实实整取
-            discard_etag(base_dir)
+            discard_etag(prefix)
         return True
     except OSError:
         # 树不可写（非管理员用系统级安装）不该让任何命令失败：缓存是加速手段，
@@ -147,17 +147,17 @@ def store(text, etag_value="", base_dir=None):
         return False
 
 
-def discard_etag(base_dir=None):
+def discard_etag(prefix=None):
     try:
-        etag_path(base_dir).unlink()
+        etag_path(prefix).unlink()
     except OSError:
         pass
 
 
-def discard(base_dir=None):
+def discard(prefix=None):
     # 删除整份快照（`wave index clear`）。返回删掉的路径数，0 表示本来就没有。
     removed = 0
-    for path in (catalog_path(base_dir), etag_path(base_dir), sha_path(base_dir)):
+    for path in (catalog_path(prefix), etag_path(prefix), sha_path(prefix)):
         try:
             path.unlink()
             removed += 1
@@ -173,33 +173,33 @@ def discard(base_dir=None):
 # 解析），不传就现读。
 
 
-def packages(document=None, base_dir=None):
+def packages(document=None, prefix=None):
     if document is None:
-        document = load(base_dir)
+        document = load(prefix)
     if document is None:
         return {}
     return document.get("packages") or {}
 
 
-def names(document=None, base_dir=None):
-    return sorted(packages(document, base_dir))
+def names(document=None, prefix=None):
+    return sorted(packages(document, prefix))
 
 
-def find(name, document=None, base_dir=None):
+def find(name, document=None, prefix=None):
     # 一个包的条目：{"meta": {...}, "versions": {...}, "latest": "..."}
-    return packages(document, base_dir).get(name)
+    return packages(document, prefix).get(name)
 
 
-def meta(name, document=None, base_dir=None):
-    entry = find(name, document, base_dir)
+def meta(name, document=None, prefix=None):
+    entry = find(name, document, prefix)
     return (entry or {}).get("meta") or {}
 
 
-def versions(name, arch, document=None, base_dir=None):
+def versions(name, arch, document=None, prefix=None):
     # 本机能装的版本 → 该版本记录的字段，只含**本平台**那一条。
     # 与 `wave info` 显示的是同一份：索引里同一版本有四种平台标签，不过滤就会
     # 把 1.8.2 显示四遍（这就是 `wave latest` 那个假更新 bug 的形状）。
-    entry = find(name, document, base_dir)
+    entry = find(name, document, prefix)
     if not entry:
         return {}
     suffix = "." + platforminfo.bottle_tag(arch)
@@ -211,5 +211,5 @@ def versions(name, arch, document=None, base_dir=None):
     return found
 
 
-def latest(name, document=None, base_dir=None):
-    return (find(name, document, base_dir) or {}).get("latest") or ""
+def latest(name, document=None, prefix=None):
+    return (find(name, document, prefix) or {}).get("latest") or ""

@@ -49,12 +49,12 @@ run_mirror_api() {
 }
 
 # 安装根写死成 /opt/macwave：用 MACWAVE_TEST 把它映射进临时根，并把组件拷进去
-# （wave.py 从 BASE_DIR 加载模块，仓库里的那份在沙箱里找不到兄弟目录）。
+# （wave.py 从 PREFIX 加载模块，仓库里的那份在沙箱里找不到兄弟目录）。
 # shellcheck source=./components.sh
 source "$SCRIPT_DIR/components.sh"
 MIRROR_TEST_ROOT="$(mktemp -d)"
 trap 'rm -rf "$MIRROR_TEST_ROOT"' EXIT
-MIRROR_TREE="$(sandbox_base_dir "$MIRROR_TEST_ROOT")"
+MIRROR_TREE="$(sandbox_prefix "$MIRROR_TEST_ROOT")"
 copy_components "$MIRROR_TREE"
 mkdir -p "$MIRROR_TREE/var"
 printf "MACWAVE_VERSION='4.99.0'\n" > "$MIRROR_TREE/var/config.sh"

@@ -55,7 +55,7 @@ git show import/linuxwave-4.6:<path>
 | # | 模块 | 两边现状 | 目标 |
 | --- | --- | --- | --- |
 | 1 | `config/`（`configpaths`、`envvar`、`configerror`） | 差异最小（~35%） | 直接对齐成一份，`Shore`/`Note` 的常量放在这里 |
-| 2 | `lib/`（`versioncompare`、`steplog`、`lock`、`basedir`、`shellenv`） | 与平台无关 | 一份 |
+| 2 | `lib/`（`versioncompare`、`steplog`、`lock`、`prefix`、`shellenv`） | 与平台无关 | 一份 |
 | 3 | `net/`（`domains`、`tls`） | 域名与默认值不同，逻辑相同 | 一份 + 每平台一份默认值表 |
 | 4 | `pkg/`（`pkginstaller`、`linker`、`uninstaller`、`doctor`…） | **重定位/签名是平台差异** | 一份 + `mw_relocate`/`mw_sign` 接口 |
 | 5 | `surfboard/`（`transfer`、`depsmanager`、`depsinstaller`） | 同上，shell 侧差异最大 | 一份 + 平台脚本按接口分派 |
@@ -73,14 +73,14 @@ git show import/linuxwave-4.6:<path>
 
 | 允许出现 `sys.platform` 的地方 | 内容 |
 | --- | --- |
-| **`config/platforminfo.py`**（唯一） | `IS_MAC`、`DEFAULT_BASE_DIR`、`system_version()`、`describe()` |
+| **`config/platforminfo.py`**（唯一） | `IS_MAC`、`DEFAULT_PREFIX`、`system_version()`、`describe()` |
 | 别的差异 | 走**能力探测**（`shutil.which("patchelf")`）或**文件类型判定**（Mach-O / ELF magic），不判断"当前是什么系统" |
 
 已经按这条改过的两处：
 
 | 原处 | 原来 | 现在 |
 | --- | --- | --- |
-| `lib/basedir.py` 搬家 | `if sys.platform == "darwin": cp -Rc` | 直接试 `cp -Rc`，失败回退 `copytree`（本身就是能力探测） |
+| `lib/prefix.py` 搬家 | `if sys.platform == "darwin": cp -Rc` | 直接试 `cp -Rc`，失败回退 `copytree`（本身就是能力探测） |
 | `pkg/pkginstaller.py` | `if sys.platform != "darwin": return None` | `platforminfo.system_version()` |
 
 CI 守则（TODO，接 `shell_lint.sh` 一起上）：
@@ -115,7 +115,7 @@ grep -rn 'sys.platform\|platform.system()\|os.uname' --include=*.py \
 | `mirrorinfo.py` | 20 | 采用我方（`PIP_ENV` 走 `envvar`，不再硬编码） |
 | `shellenv.py` | 26 | **功能零差异**（26 行全是注释）→ 采用我方 |
 | `versioncompare.py` | 31 | **已合并**：社区后缀两个都认（`macwaveteam` / `linuxwaveteam`），`suffix_type` 保留原值 |
-| `basedir.py` | 91 | **已合并**：`RESERVED_ROOTS` 取两平台并集（并集比按平台切换更安全） |
+| `prefix.py` | 91 | **已合并**：`RESERVED_ROOTS` 取两平台并集（并集比按平台切换更安全） |
 | `latest.py` | 49 | 待办：采用我方（layout 助手），**移植 Linux 的 `UNREADABLE` / "could not be checked" 报告** |
 | `wave.py` | 99 | 采用我方（文案与安装 URL 等品牌切换时统一） |
 | `selfupdate.py` | 596 | 待合并（大工程） |
@@ -159,12 +159,12 @@ grep -rn 'sys.platform\|platform.system()\|os.uname' --include=*.py \
 
 | 变更 | 结果 |
 | --- | --- |
-| 安装根 | 写死：`config/platforminfo.py` 的 `DEFAULT_BASE_DIR`（`/opt/macwave` / `/home/linuxwave/.linuxwave`）|
-| 唯一读取入口 | `configpaths.load_base_dir()` → `rooted(DEFAULT_BASE_DIR)` |
+| 安装根 | 写死：`config/platforminfo.py` 的 `DEFAULT_PREFIX`（`/opt/macwave` / `/home/linuxwave/.linuxwave`）|
+| 唯一读取入口 | `configpaths.load_prefix()` → `rooted(DEFAULT_PREFIX)` |
 | 删除 | `--dir-option`、位置菜单、`print_install_targets`、`resolve_custom_dir`、`validate_custom_dir`、`CUSTOM_OPTION` |
 | 删除 | SIP / SSV 判定（`/opt` 从不被保护）、`RESERVED_ROOTS`、提权判定里的「用户级免 sudo」分支 |
-| 删除 | `config.json` 读取链、`config_dir_candidates` / `find_config_dir`、`/opt/macwave_config` 与 `~/.config/macwave_config`、`MACWAVE_BASE_DIR` |
-| 删除 | `wave basedir --set`（含整树搬家、APFS clone、三段逐字确认）、`lib/basedir.py` 430 → 82 行 |
+| 删除 | `config.json` 读取链、`config_dir_candidates` / `find_config_dir`、`/opt/macwave_config` 与 `~/.config/macwave_config`、`MACWAVE_PREFIX` |
+| 删除 | `wave prefix --set`（含整树搬家、APFS clone、三段逐字确认）、`lib/prefix.py` 430 → 82 行 |
 | 状态 | 只剩树内 `<base>/var/config.sh`（`MACWAVE_VERSION` / `MACWAVE_BUILD` / `MACWAVE_INSTALLED_AT`）|
 | 顺带修掉 | `shellenv` 与启动器里残留的 `links/`（0.1.0 已并入 `bin/`）|
 | 顺带修掉 | `index_list_url(arch)` 这个「收了 arch 却不用」的死参数 |
@@ -179,7 +179,7 @@ grep -rn 'sys.platform\|platform.system()\|os.uname' --include=*.py \
   客户端选版本时要剥掉标签。
 
 **规模**：43+ 个文件，净删除约 2400 行；`install.sh` 3042 → 2519，
-`basedir.py` 430 → 82，`dir_guard_test.sh`（654 行）与 `basedir_set_test.sh`（315 行）整份删除。
+`prefix.py` 430 → 82，`dir_guard_test.sh`（654 行）与 `prefix_set_test.sh`（315 行）整份删除。
 
 **验证**：34 个离线测试全绿 + `sandbox_test.sh` 52/0（真装真卸，走 `sandbox-exec`）。
 需要联网/外部数据仓库的 `format_test` / `deps_test` / `random_test` 未在本次运行。

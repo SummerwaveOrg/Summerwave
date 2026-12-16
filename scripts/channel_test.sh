@@ -48,7 +48,7 @@ trap cleanup EXIT
 SITE="$WORK/srv"
 HOME_DIR="$WORK/home"
 TEST_ROOT="$WORK/root"
-TREE="$(sandbox_base_dir "$TEST_ROOT")"
+TREE="$(sandbox_prefix "$TEST_ROOT")"
 mkdir -p "$SITE/list" "$HOME_DIR" "$TREE/var"
 copy_components "$TREE"
 printf "MACWAVE_VERSION='0.1.2'\nMACWAVE_BUILD='2026-11-28T0100Z'\nMACWAVE_CHANNEL='preview'\n" \

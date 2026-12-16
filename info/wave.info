@@ -93,7 +93,7 @@ store; nothing is compiled on the user's machine.
         up-to-date, local-is-newer, not-installed, not-in-index,
         no-version-list, index-unreadable. --all keeps the
         up-to-date rows too.
-* basedir::	Print Summerwave's install root, which is where the
+* prefix::	Print Summerwave's install root, which is where the
         binaries, the links and the dependencies live. It is fixed:
         /opt/macwave on macOS and /home/linuxwave/.linuxwave on
         Linux, with no configuration file involved. A path under
@@ -943,7 +943,7 @@ Examples:
      wave latest -a --max-time=1min
 
 
-File: wave.info, Node: outdated, Next: basedir, Prev: latest, Up: Top
+File: wave.info, Node: outdated, Next: prefix, Prev: latest, Up: Top
 
 
 Same lookup as `wave latest --all`, but only the packages that actually
@@ -978,7 +978,7 @@ Examples:
      wave outdated --all --json
 
 
-File: wave.info, Node: basedir, Next: doctor, Prev: outdated, Up: Top
+File: wave.info, Node: prefix, Next: doctor, Prev: outdated, Up: Top
 
 
 Print Summerwave's install root, which is where the binaries, the links
@@ -993,12 +993,12 @@ it prints the absolute path as-is and nothing else.
 
 Examples:
 
-     wave basedir
-     wave basedir --raw
-     cd "$(wave basedir --raw)"
+     wave prefix
+     wave prefix --raw
+     cd "$(wave prefix --raw)"
 
 
-File: wave.info, Node: doctor, Next: shellenv, Prev: basedir, Up: Top
+File: wave.info, Node: doctor, Next: shellenv, Prev: prefix, Up: Top
 
 
 Look for things that are already broken but rarely noticed: a version

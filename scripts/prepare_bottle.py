@@ -585,7 +585,7 @@ def install_root():
     """安装根（写死的那个，构建时就能算）。"""
     base = os.environ.get("MACWAVE_PREBUILT_PREFIX_ROOT", "")
     if not base:
-        base = platforminfo.DEFAULT_BASE_DIR if platforminfo.IS_MAC else "/home/linuxwave/.linuxwave"
+        base = platforminfo.DEFAULT_PREFIX if platforminfo.IS_MAC else "/home/linuxwave/.linuxwave"
     return base.rstrip("/")
 
 

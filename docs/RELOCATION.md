@@ -6,7 +6,7 @@ Applies to MacWave 4.6 and later. Linux side: see the same subject under
 > ⚠️ **0.1.0 changed the "why".** Artifacts are still built with `@loader_path`
 > (so the tree can be copied, archived, or checked out anywhere), but the client
 > no longer needs to relocate anything at install time: the install root is fixed,
-> `wave transfer` is gone, and `wave basedir --set` was removed. The relocation
+> `wave transfer` is gone, and `wave prefix --set` was removed. The relocation
 > work now lives entirely in the build. The sections below describe the
 > 4.6-era client behaviour and are kept as history.
 
@@ -23,7 +23,7 @@ $ otool -L ~/.local/macwave/bin/aria2c@1.37.0/aria2c
 ```
 
 The first line is an ordinary absolute path. Before 4.6 that was what every artifact
-contained, so after unpacking MacWave had to rewrite it to the user's `base_dir` and
+contained, so after unpacking MacWave had to rewrite it to the user's `prefix` and
 re-sign the file. Three consequences:
 
 | Symptom | Cause |
@@ -73,7 +73,7 @@ id — every reference is explicit — so the id is advisory.
 | Build (CI) | `scripts/prepare_bottle.py` → `scripts/relocate_rpath.py` | rewrite references to `@loader_path/...`, ids to `@rpath/...`, ad-hoc sign, then **mark the artifact as prebuilt** |
 | Install (4.x) | `surfboard/transfer.sh` | prebuilt artifacts: **nothing at all**. Unmarked artifacts: rewrite to relative, re-sign. **Deleted in 0.1.0** — the client now only downloads and unpacks |
 | Migrate an old tree | — | removed in 0.1.0: `wave transfer` is gone, and `apply_migrations` only moves the old directories into `Shore/` |
-| Move the tree | — | impossible: the install root is fixed at `/opt/macwave`, and `wave basedir --set` was removed |
+| Move the tree | — | impossible: the install root is fixed at `/opt/macwave`, and `wave prefix --set` was removed |
 
 ### 3.1 How the client knows an artifact is prebuilt
 
@@ -136,7 +136,7 @@ otool -L bin/A@1.0/A | grep openssl     # .../openssl@3.0.15/...
 otool -L bin/B@1.0/B | grep openssl     # .../openssl@3.2.0/...
 ```
 
-In 0.1.0 both `wave transfer` and `wave basedir --set` are gone, so there is no dry run to
+In 0.1.0 both `wave transfer` and `wave prefix --set` are gone, so there is no dry run to
 offer: `scripts/relocate_rpath.py <stage-dir> --check` is the only inspection tool left,
 and it runs at build time.
 

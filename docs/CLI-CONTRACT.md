@@ -17,7 +17,7 @@
                    "latest", "latest-json", "outdated", "outdated-json", "status",
                    "status-json", "…"],
   "platform": "macos-arm64",
-  "base_dir": "/opt/macwave"
+  "prefix": "/opt/macwave"
 }
 ```
 
@@ -27,7 +27,7 @@
 | `protocol` | 契约号。**加字段不改号，改含义才加号。** 界面应当拒绝比自己认得的更高的号 |
 | `capabilities` | 这份 CLI 能做什么，**从命令表与旗标表推出来**：每条 listed 命令的名字、每个命令的 `<命令>-json`、以及 `json-progress` |
 | `platform` | `<os>-<arch>`，词表封闭：`macos`/`linux` × `arm64`/`amd64` |
-| `base_dir` | 安装根，排查问题时最常被问到的那个路径 |
+| `prefix` | 安装根，排查问题时最常被问到的那个路径 |
 
 `wave -V --json` 输出完全相同（GUI 常用 `-V` 探活）。没有 `protocol` 的就是老版本。
 

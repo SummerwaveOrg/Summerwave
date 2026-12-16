@@ -69,7 +69,7 @@ TEST_ROOT="$WORK/root"
 
 # 安装根写死成 /opt/macwave，MACWAVE_TEST 把它映射进测试根。
 export MACWAVE_TEST="$TEST_ROOT"
-BASE="$(sandbox_base_dir "$TEST_ROOT")"
+BASE="$(sandbox_prefix "$TEST_ROOT")"
 mkdir -p "$HOME_DIR" "$BASE/var"
 copy_components "$BASE/"
 printf "MACWAVE_VERSION='4.1.0'\n" > "$BASE/var/config.sh"
@@ -136,13 +136,13 @@ echo "HOME       = $HOME_DIR"
 echo "BASE       = $BASE"
 echo "ARCH       = $ARCH"
 echo "索引端口   = $PORT"
-echo -n "BASE_DIR 解析 = "
+echo -n "PREFIX 解析 = "
 HOME="$HOME_DIR" SUMMERWAVE_API_DOMAIN="http://127.0.0.1:$PORT" \
   python3 -c "
 import os, sys
 sys.path[:0] = ['$BASE/' + name for name in os.environ['MACWAVE_COMPONENT_NAMES'].split()]
-from configpaths import load_base_dir
-print(load_base_dir())
+from configpaths import load_prefix
+print(load_prefix())
 " 2>&1 | tail -1
 echo -n "bin/ 内容     = "
 ls "$BASE/bin" 2>/dev/null | tr '\n' ' '
@@ -207,7 +207,7 @@ ok "-a 是 --all 的短形式" "$out" "1 of 3 package(s) have an update"
 
 # 这个用例要一个「什么都没装」的根，必须与主沙箱分开：MACWAVE_TEST 是全局导出的，
 # 沿用主沙箱的测试根就会读到主沙箱那棵树，三条包记录全被认成已安装。
-EMPTY_BASE="$(sandbox_base_dir "$WORK/empty/root")"
+EMPTY_BASE="$(sandbox_prefix "$WORK/empty/root")"
 mkdir -p "$WORK/empty/home" "$EMPTY_BASE/var"
 copy_components "$EMPTY_BASE/"
 printf "MACWAVE_VERSION='4.1.0'\n" > "$EMPTY_BASE/var/config.sh"

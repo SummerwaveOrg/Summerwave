@@ -23,7 +23,7 @@
 #   期望：既说 update 不是命令，也说 --unkown-flag 不是旗标
 #
 # 为什么不把各模块的白名单 import 进来做并集：那会把 link/uninstall 之类的运行期
-# 依赖拖进 wave.py 的启动路径（它们要 load_base_dir()），一个打错的命令不该为此
+# 依赖拖进 wave.py 的启动路径（它们要 load_prefix()），一个打错的命令不该为此
 # 付出代价。代价是这份清单可能与真白名单走散，所以
 # scripts/flags_test.sh 会逐项比对，少一项就红。
 
@@ -112,9 +112,9 @@ selfupdate = {"--dry-run", "--check", "--json"} | silent
 latest = {"--all", "-a"}
 info = {"--json", "--yaml", "--toml", "--raw"}
 mirror = {"--show-password", "--hide-user", "--only-set", "--raw"}
-# basedir 的 --raw 是「只打值」，与 mirror 同义；它不接 -s/--silent（见 lib/basedir.py）。
+# prefix 的 --raw 是「只打值」，与 mirror 同义；它不接 -s/--silent（见 lib/prefix.py）。
 # 安装根写死，--set 已删除。
-basedir = {"--raw"}
+prefix = {"--raw"}
 # list 的 --raw 是「一行一个名字、无 🌊、不对齐」（见 pkginfohelper.handle_list），
 # 给脚本吃。它同样不接 -s：-s 会把列表本身也吞掉。
 # --json 是给图形界面与脚本的结构化版本：一个对象，每个包带它的全部已装版本。
@@ -149,7 +149,7 @@ COMMAND_FLAGS = {
     "latest": latest,
     "info": info,
     "mirror": mirror,
-    "basedir": basedir,
+    "prefix": prefix,
     "catalog": catalog,
     "index": index,
     "version": version_cmd,

@@ -26,7 +26,7 @@
 **根因**：路径重写脚本在建立「库文件名 → 实际路径」的兜底索引时，这样遍历依赖树：
 
 ```
-for tree in "$BASE_DIR"/deps/*/*; do
+for tree in "$PREFIX"/deps/*/*; do
     [[ -d "$tree" ]] && index_tree "$tree" "$MAP_FILE"
 done
 ```
@@ -366,7 +366,7 @@ $ wave linkquery jq
    都以同样的方式失败，而不是只有碰巧用到解析器的那些。
 
 2. **架构**（`44689aa`）：不再依赖 PATH。
-   - 安装/自更新时在 `$BASE_DIR/venv` 建私有虚拟环境，三个依赖装进去；
+   - 安装/自更新时在 `$PREFIX/venv` 建私有虚拟环境，三个依赖装进去；
    - `lib/wave` 改成 `install.sh` / `selfupdate.sh` 生成的 **sh 启动器**，它解析自身路径
      （含符号链接），按「私有 venv → 安装时记录的解释器 → PATH 上的 python3」依次尝试，
      **并且只有能真正 `import requests, packaging, rich` 时才采用**；
@@ -408,7 +408,7 @@ Homebrew 的做法值得对照（本机实测）：
 MacWave 3.0.6 采用同样的取舍（macOS 式：默认自带）：
 
 ```
-BASE_DIR/
+PREFIX/
   python/<版本>/        自带的 CPython
   python/current ->     <版本>
   venv/                 用它创建的虚拟环境，三个依赖装在这里

@@ -23,7 +23,7 @@ IS_LINUX = sys.platform.startswith("linux")
 
 # 默认安装根。两个平台的共享安装位置不同，理由见 docs 里「共享安装放在哪里」：
 # macOS 用 /opt（没人占的空地、不受 SIP 保护）；Linux 用服务账户的家目录。
-DEFAULT_BASE_DIR = "/opt/macwave" if IS_MAC else "/home/linuxwave/.linuxwave"
+DEFAULT_PREFIX = "/opt/macwave" if IS_MAC else "/home/linuxwave/.linuxwave"
 
 
 def system_version():

@@ -2,7 +2,7 @@
 
 # configpath_test.sh
 # 安装根解析回归（离线，不碰网络、不碰真实的 /opt 与 ${HOME}）：
-#   安装根是写死的（config/platforminfo.py 的 DEFAULT_BASE_DIR），
+#   安装根是写死的（config/platforminfo.py 的 DEFAULT_PREFIX），
 #   没有配置文件、没有候选目录、也没有环境变量覆盖；
 #   MACWAVE_TEST 只做一件事：把这个绝对路径映射进测试根。
 #   版本号只从树内 <base>/var/config.sh 读。
@@ -67,8 +67,8 @@ import platforminfo
 # 1) 写死的路径；MACWAVE_TEST 只把它映射进测试根
 root = module.TEST_ROOT
 assert root is not None
-expected = root / platforminfo.DEFAULT_BASE_DIR.lstrip("/")
-assert module.load_base_dir() == expected, (module.load_base_dir(), expected)
+expected = root / platforminfo.DEFAULT_PREFIX.lstrip("/")
+assert module.load_prefix() == expected, (module.load_prefix(), expected)
 
 # 2) 候选目录与配置文件读取这一整套都不存在了
 for gone in ("SYSTEM_CONFIG_DIR", "USER_CONFIG_DIR", "config_dir_candidates",
@@ -77,8 +77,8 @@ for gone in ("SYSTEM_CONFIG_DIR", "USER_CONFIG_DIR", "config_dir_candidates",
 
 # 3) 配置文件出现在任何地方都不会改变安装根
 (root / "opt" / "macwave_config").mkdir(parents=True)
-(root / "opt" / "macwave_config" / "config.json").write_text('{"base_dir": "/tmp/elsewhere"}')
-assert module.load_base_dir() == expected
+(root / "opt" / "macwave_config" / "config.json").write_text('{"prefix": "/tmp/elsewhere"}')
+assert module.load_prefix() == expected
 
 # 4) 状态目录：var/config.sh 在就是它，不在就没有
 base = expected

@@ -214,7 +214,7 @@ class Layout:
     def __init__(self, name, root_dir, home_dir):
         self.name = name
         self.root_dir = root_dir
-        self.base_dir = root_dir / "opt" / "macwave"
+        self.prefix = root_dir / "opt" / "macwave"
         self.home_dir = home_dir          # 传给子进程的 HOME
         self.created_base = False
         self.created_home = False
@@ -229,19 +229,19 @@ class Layout:
 
     @property
     def version_file(self):
-        return self.base_dir / "var" / "config.sh"
+        return self.prefix / "var" / "config.sh"
 
     @property
     def partial_dir(self):
-        return self.base_dir / "downloads" / "tmp"
+        return self.prefix / "downloads" / "tmp"
 
     # 0.1.0 起布局是 Shore/<包名>/<版本>/ + bin/<不带版本号的链接>；
     # links/ 与 deps/ 两个目录都不存在了，路径一律从这里取，别再就地拼。
     def package_dir(self, name, version):
-        return self.base_dir / "Shore" / name / version
+        return self.prefix / "Shore" / name / version
 
     def link_path(self, bin_name):
-        return self.base_dir / "bin" / bin_name
+        return self.prefix / "bin" / bin_name
 
 
 def choose_layout(rng, root_override=None):
@@ -269,7 +269,7 @@ def choose_layout(rng, root_override=None):
         name, root = "custom-root", Path(root_override).expanduser()
 
     print(f"🌊 layout: {name}")
-    print(f"🌊   base_dir   = {root / 'opt' / 'macwave'}（写死 /opt/macwave 的测试根映射）")
+    print(f"🌊   prefix   = {root / 'opt' / 'macwave'}（写死 /opt/macwave 的测试根映射）")
     print(f"🌊   HOME       = {home_dir}")
     if home_dir != home:
         print("🌊   （HOME 也随方案一起随机）")
@@ -287,33 +287,33 @@ def setup_environment(layout):
             f"{layout.root_dir} 已存在且非空，可能是一份真实安装，拒绝覆盖。"
             f"请用 --root 指向一个空目录，或换一个随机根")
 
-    if layout.base_dir.exists():
-        if any(layout.base_dir.iterdir()) and not (layout.base_dir / MARKER_NAME).exists():
+    if layout.prefix.exists():
+        if any(layout.prefix.iterdir()) and not (layout.prefix / MARKER_NAME).exists():
             raise RuntimeError(
-                f"{layout.base_dir} 已存在且不是本测试创建的目录，拒绝清空它")
+                f"{layout.prefix} 已存在且不是本测试创建的目录，拒绝清空它")
 
     real_home = Path(os.path.expanduser("~"))
     if layout.home_dir != real_home:
         layout.home_dir.mkdir(parents=True, exist_ok=True)
         layout.created_home = True
 
-    shutil.rmtree(layout.base_dir, ignore_errors=True)
+    shutil.rmtree(layout.prefix, ignore_errors=True)
     for name in ("bin", "Shore", "var", *COMPONENTS, "downloads/tmp"):
-        (layout.base_dir / name).mkdir(parents=True, exist_ok=True)
-    (layout.base_dir / MARKER_NAME).write_text("created by scripts/random_test.py\n")
+        (layout.prefix / name).mkdir(parents=True, exist_ok=True)
+    (layout.prefix / MARKER_NAME).write_text("created by scripts/random_test.py\n")
     layout.created_base = True
 
     for name in COMPONENTS:
-        src, dst = REPO_DIR / name, layout.base_dir / name
+        src, dst = REPO_DIR / name, layout.prefix / name
         for item in src.iterdir():
             if item.suffix in (".py", ".sh"):
                 shutil.copy2(item, dst / item.name)
 
-    shutil.copy2(REPO_DIR / "lib" / "wave.py", layout.base_dir / "lib" / "wave")
+    shutil.copy2(REPO_DIR / "lib" / "wave.py", layout.prefix / "lib" / "wave")
 
     executables = [item for name in COMPONENTS
-                   for item in list((layout.base_dir / name).glob("*"))]
-    for target in executables + [layout.base_dir / "lib" / "wave"]:
+                   for item in list((layout.prefix / name).glob("*"))]
+    for target in executables + [layout.prefix / "lib" / "wave"]:
         target.chmod(0o755)
 
     # 状态只有一份：<base>/var/config.sh。
@@ -324,9 +324,9 @@ def setup_environment(layout):
     lines = [f"MACWAVE_VERSION='{installed_version}'"]
     if installed_build:
         lines.append(f"MACWAVE_BUILD='{installed_build}'")
-    (layout.base_dir / "var" / "config.sh").write_text("\n".join(lines) + "\n")
+    (layout.prefix / "var" / "config.sh").write_text("\n".join(lines) + "\n")
 
-    print(f"🌊 deployed scripts into {layout.base_dir}")
+    print(f"🌊 deployed scripts into {layout.prefix}")
 
 
 def _fetch_text(url):
@@ -380,12 +380,12 @@ def installed_version_for_selfupdate():
 def cleanup(layout, keep=False):
     """只删本次 setup_environment 亲手创建的东西；没创建过就一个字节都不动。"""
     if keep:
-        print(f"🌊 --keep: 保留 {layout.base_dir}")
+        print(f"🌊 --keep: 保留 {layout.prefix}")
         return
-    if layout.created_base and layout.base_dir.exists():
-        shutil.rmtree(layout.base_dir, ignore_errors=True)
-        print(f"🌊 removed {layout.base_dir}")
-    if layout.created_base and layout.root_dir.exists() and not layout.base_dir.exists():
+    if layout.created_base and layout.prefix.exists():
+        shutil.rmtree(layout.prefix, ignore_errors=True)
+        print(f"🌊 removed {layout.prefix}")
+    if layout.created_base and layout.root_dir.exists() and not layout.prefix.exists():
         shutil.rmtree(layout.root_dir, ignore_errors=True)
         print(f"🌊 removed {layout.root_dir}")
     if layout.created_home and layout.home_dir.exists():
@@ -1527,7 +1527,7 @@ def predict(cmd, argv, installed, links):
 
 def installed_bin_names(wave):
     """bin/ 下真实装着的包名（目录名形如 <bin_name>@<版本号>）。"""
-    shore = wave.layout.base_dir / "Shore"
+    shore = wave.layout.prefix / "Shore"
     names = set()
     if shore.is_dir():
         for entry in shore.iterdir():
@@ -1538,7 +1538,7 @@ def installed_bin_names(wave):
 
 def linked_names(wave):
     """bin/ 下真实存在的不带版本号的链接名。"""
-    links_dir = wave.layout.base_dir / "bin"
+    links_dir = wave.layout.prefix / "bin"
     names = set()
     if links_dir.is_dir():
         for entry in links_dir.iterdir():
@@ -1637,7 +1637,7 @@ def phase_global_invariants(wave, checks):
             checks.warn(label, f"{detail}（前面已有失败，可能是它留下的）")
 
     # 依赖也装在 Shore/<依赖名>/<版本>/，所以「包和依赖都被清干净」= Shore 空了
-    deps_left = [p for p in (wave.layout.base_dir / "Shore").glob("*/*") if p.is_dir()]
+    deps_left = [p for p in (wave.layout.prefix / "Shore").glob("*/*") if p.is_dir()]
     verify("依赖被级联清干净", not deps_left, ", ".join(str(p) for p in deps_left[:5]))
 
     downloads = [p for p in wave.layout.partial_dir.glob("*") if p.is_file()]
@@ -1645,10 +1645,10 @@ def phase_global_invariants(wave, checks):
            ", ".join(p.name for p in downloads[:5]))
 
     # 不带版本号的链接现在落在 bin/ 里（links/ 已并入），这一条同时覆盖「残留」与「悬空」
-    links = [p for p in (wave.layout.base_dir / "bin").glob("*") if not p.exists()]
+    links = [p for p in (wave.layout.prefix / "bin").glob("*") if not p.exists()]
     verify("bin/ 里没有残留的悬空链接", not links, ", ".join(p.name for p in links[:5]))
 
-    bins = list((wave.layout.base_dir / "bin").glob("*"))
+    bins = list((wave.layout.prefix / "bin").glob("*"))
     verify("bin/ 没有残留", not bins, ", ".join(p.name for p in bins[:5]))
 
 

@@ -31,7 +31,7 @@ RESET = '\033[0m'
 from configpaths import (
     assert_inside_entry,
     internal_state_dir,
-    load_base_dir,
+    load_prefix,
     require_safe_token,
     bin_dir,
     sbin_dir,
@@ -40,7 +40,7 @@ from configpaths import (
 )
 
 
-BASE_DIR = load_base_dir()
+PREFIX = load_prefix()
 # 0.1.0 起分成两处：PAYLOAD 是解开的包（<根>/Shore/<名>/<版本>），BIN_DIR 只放链接。
 PAYLOAD = payload_root()
 BIN_DIR = bin_dir()
@@ -122,7 +122,7 @@ def _require_sudo_write(name):
         # 测试树/自定义安装根可能仍是当前用户可写；按实际情况放行。
         return
     print(f"{RED_BOLD}🌊 Error: {name} is a sudo package; use sudo.{RESET}")
-    print(f"{YELLOW}🌊   sudo {BASE_DIR}/bin/wave link {name}{RESET}")
+    print(f"{YELLOW}🌊   sudo {PREFIX}/bin/wave link {name}{RESET}")
     sys.exit(1)
 
 

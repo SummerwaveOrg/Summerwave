@@ -21,7 +21,7 @@
 import os
 import sys
 
-from configpaths import bin_dir, sbin_dir, load_base_dir, payload_root
+from configpaths import bin_dir, sbin_dir, load_prefix, payload_root
 from receipt import read_note
 import silent
 
@@ -30,12 +30,12 @@ GREEN = '\033[32m'
 YELLOW = '\033[33m'
 RESET = '\033[0m'
 
-BASE_DIR = load_base_dir()
+PREFIX = load_prefix()
 # 0.1.0 起：PAYLOAD 是解开的包（<根>/Shore/<名>/<版本>），BIN_DIR 只放链接。
 PAYLOAD = payload_root()
 BIN_DIR = bin_dir()
 SBIN_DIR = sbin_dir()
-DOWNLOAD_TMP = BASE_DIR / "downloads" / "tmp"
+DOWNLOAD_TMP = PREFIX / "downloads" / "tmp"
 COMPONENTS = ("cli", "config", "lib", "net", "pkg", "surfboard")
 TREE_MARKER = ".is_a_tree"
 
@@ -103,14 +103,14 @@ def _archives_in_use():
 
 # -------------------- 检查项 --------------------
 
-def check_base_dir():
+def check_prefix():
     """安装根存在、可写 —— 「装不上包」最常见的原因是这里。"""
     findings = []
-    if not BASE_DIR.is_dir():
-        return [Finding("base-dir", f"install root {BASE_DIR} is missing",
+    if not PREFIX.is_dir():
+        return [Finding("prefix", f"install root {PREFIX} is missing",
                         "run the installer again (lib/install.sh)")]
-    if not os.access(str(BASE_DIR), os.W_OK):
-        findings.append(Finding("base-dir", f"install root {BASE_DIR} is not writable",
+    if not os.access(str(PREFIX), os.W_OK):
+        findings.append(Finding("prefix", f"install root {PREFIX} is not writable",
                                 "fix the permissions of that directory, or run "
                                 "'sudo <base>/lib/wave doctor'"))
     return findings
@@ -118,7 +118,7 @@ def check_base_dir():
 
 def check_tree():
     """六个组件目录齐不齐 —— 缺一个就是半装状态，wave 会 ImportError。"""
-    missing = [name for name in COMPONENTS if not (BASE_DIR / name).is_dir()]
+    missing = [name for name in COMPONENTS if not (PREFIX / name).is_dir()]
     if not missing:
         return []
     return [Finding("tree", f"component(s) missing from the install tree: {', '.join(missing)}",
@@ -161,7 +161,7 @@ def check_installed():
 
 def _under_base(path):
     """已经 realpath 过的路径还在安装树里吗。"""
-    root = os.path.realpath(str(BASE_DIR))
+    root = os.path.realpath(str(PREFIX))
     return path == root or path.startswith(root + os.sep)
 
 
@@ -397,13 +397,13 @@ def check_runtime():
     curl 只是提醒：普通下载走 requests，只有显式要 HTTP/2 / 协议白名单时才需要它。
     """
     findings = []
-    openssl = BASE_DIR / "libexec" / "openssl"
+    openssl = PREFIX / "libexec" / "openssl"
     if not (openssl.is_file() and os.access(str(openssl), os.X_OK)):
         findings.append(Finding(
             "runtime", f"bundled openssl is missing ({openssl})",
             "run 'wave selfupdate' to restore it; without it the installer and "
             "self-update have to find an openssl on PATH"))
-    curl = BASE_DIR / "libexec" / "curl"
+    curl = PREFIX / "libexec" / "curl"
     if not (curl.is_file() and os.access(str(curl), os.X_OK)):
         findings.append(Finding(
             "runtime", f"bundled curl is missing ({curl})",
@@ -413,7 +413,7 @@ def check_runtime():
 
 
 CHECKS = (
-    ("base-dir", check_base_dir, "install root exists and is writable"),
+    ("prefix", check_prefix, "install root exists and is writable"),
     ("tree", check_tree, "the six component directories are present"),
     ("installed", check_installed, "every package directory has a version with its executable"),
     ("missed", check_missed, "commands a receipt records are still linked"),
@@ -478,7 +478,7 @@ def handle_doctor(input_string=""):
             sys.exit(1)
 
     if not raw:
-        silent.say(f"🌊 Examining {BASE_DIR} ...")
+        silent.say(f"🌊 Examining {PREFIX} ...")
 
     findings = []
     for name, function, _description in CHECKS:

@@ -151,7 +151,7 @@ COMMANDS_ZH = {
             "--no": "所有询问都按「拒绝」处理：绝不降低任何安全措施。只给长写法；`-y` 仍然接受，但不再宣传",
         },
     },
-    "basedir": {
+    "prefix": {
         "desc": "打印 Summerwave 的安装根目录，可执行文件、链接与依赖都在这棵树下。"
                 "这个路径是写死的（macOS 是 /opt/macwave，Linux 是"
                 " /home/linuxwave/.linuxwave），没有配置文件，也搬不动。"
@@ -394,7 +394,7 @@ OVERVIEW_DESC = {
         "reinstall": "重装已装的那个版本（不升级）",
         "transfer": "让已装的软件包不再依赖安装目录的绝对路径",
         "shellenv": "打印把 Summerwave 加进 PATH 的 shell 代码",
-        "basedir": "打印 Summerwave 的安装根目录（base_dir）",
+        "prefix": "打印 Summerwave 的安装根目录（prefix）",
         "manual": "显示完整手册（与 man、info 里的是同一份）",
     },
     "flags": {

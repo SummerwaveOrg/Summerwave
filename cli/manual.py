@@ -14,7 +14,7 @@
 
 import sys
 
-from configpaths import load_base_dir
+from configpaths import load_prefix
 
 
 # 与 `wave -h` 同一套配色：标题紫、旗标青、占位符黄、命令绿。
@@ -164,7 +164,7 @@ def _page(text):
 
 def show_hint():
     """安装完成后的「怎么查手册」那两行 —— 由 install.sh 之类调用。"""
-    base = load_base_dir()
+    base = load_prefix()
     print(f"  {base / 'man' / 'man1'}   man wave   (needs MANPATH from: "
           f"eval \"$({base / 'lib' / 'wave'} shellenv)\")")
     print(f"  {base / 'info'}   info wave   (needs texinfo), or: wave manual")

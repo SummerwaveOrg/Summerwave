@@ -27,15 +27,15 @@ if [[ ! -f "$WAVE_BIN" ]]; then
 fi
 
 # 沙箱：这个测试会真装真卸，必须在自己的树里跑。以前它读的是**真实**安装的
-# base_dir，跑一次就把现有安装改一遍（2026-11-24 的教训）。
+# prefix，跑一次就把现有安装改一遍（2026-11-24 的教训）。
 SANDBOX_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/format_test.XXXXXX")"
 
 trap 'rm -rf "$SANDBOX_ROOT"' EXIT
 sandbox_install_tree "$SANDBOX_ROOT"
-BASE_DIR="$SANDBOX_BASE"
-PAYLOAD_DIR="$BASE_DIR/Shore"
+PREFIX="$SANDBOX_BASE"
+PAYLOAD_DIR="$PREFIX/Shore"
 # 链接就落在 bin/（links/ 已并入），装好的树在 Shore/<包名>/<版本>/
-BIN_DIR="$BASE_DIR/bin"
+BIN_DIR="$PREFIX/bin"
 
 PKGS=(
     "test_bin_no_ext|no-extension"

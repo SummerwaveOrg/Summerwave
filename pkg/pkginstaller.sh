@@ -2,7 +2,7 @@
 
 # pkginstaller.sh
 # 软件包安装入口：接收 pkginstaller.py 传来的长字符串与依赖列表，
-# 把软件包安装到 BASE_DIR/bin/{可执行文件名}@{版本号}/，
+# 把软件包安装到 PREFIX/bin/{可执行文件名}@{版本号}/，
 # 创建软链接、写入 _DEPS。
 # 具体安装动作复用 surfboard/depsmanager.sh（与依赖安装共用同一套逻辑）。
 

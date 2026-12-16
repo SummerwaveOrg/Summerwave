@@ -2,7 +2,7 @@
 #
 # 这里列出的每个目录都是「运行时可执行代码」的一部分，于是三件事跟着它走：
 #
-#   1. 安装树：整目录装进 <base_dir>/，逐文件列在 update_commands.sh 里
+#   1. 安装树：整目录装进 <prefix>/，逐文件列在 update_commands.sh 里
 #   2. 运行时：lib/wave.py 为每个目录加一条 sys.path
 #   3. 测试沙箱：把每个目录拷进临时安装树
 #

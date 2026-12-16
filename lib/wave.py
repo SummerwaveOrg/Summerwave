@@ -6,11 +6,11 @@ import importlib
 import sys
 from pathlib import Path
 
-# configerror 要在读到 base_dir **之前**就跑（它判断的正是「这台机器装了没」），
+# configerror 要在读到 prefix **之前**就跑（它判断的正是「这台机器装了没」），
 # 所以这几个目录只能按脚本自身的位置推 —— install 树与仓库里，lib/ 与 cli/、
 # config/ 都是同级目录，两种情形同一条规则。
-HERE = Path(__file__).resolve().parent      # <base_dir>/lib
-ROOT = HERE.parent                          # <base_dir>
+HERE = Path(__file__).resolve().parent      # <prefix>/lib
+ROOT = HERE.parent                          # <prefix>
 
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(ROOT / "config"))
@@ -27,7 +27,7 @@ try:
 
     # -------------------- 配置与模块路径 --------------------
 
-    from configpaths import load_base_dir
+    from configpaths import load_prefix
 except ModuleNotFoundError as exc:
     # 安装树不完整（少了一个模块）。这种情况**必须给一条能照做的命令**，不能甩
     # 一句 traceback：wave 起不来，患者手里就只剩 install.sh —— 而 2026-11-15
@@ -42,13 +42,13 @@ except ModuleNotFoundError as exc:
           file=_sys.stderr)
     _sys.exit(1)
 
-BASE_DIR = load_base_dir()
-CLI_DIR = BASE_DIR / "cli"
-CONFIG_DIR = BASE_DIR / "config"
-LIB_DIR = BASE_DIR / "lib"
-NET_DIR = BASE_DIR / "net"
-PKG_DIR = BASE_DIR / "pkg"
-SURFBOARD_DIR = BASE_DIR / "surfboard"
+PREFIX = load_prefix()
+CLI_DIR = PREFIX / "cli"
+CONFIG_DIR = PREFIX / "config"
+LIB_DIR = PREFIX / "lib"
+NET_DIR = PREFIX / "net"
+PKG_DIR = PREFIX / "pkg"
+SURFBOARD_DIR = PREFIX / "surfboard"
 
 # 顺序与 scripts/components.txt 一致。逆序 insert 才会得到那个顺序：每次 insert(0)
 # 都插在最前面，所以最后插入的排在首位。cli/ 与 config/ 因此压在 lib/ 之上 ——

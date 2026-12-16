@@ -34,7 +34,7 @@ vulnerability:
 | **Package-controlled names cannot escape their directory.** Package names, versions and `bin_name` come from remote data but are used as path components, so they pass a whitelist and a containment check. | `lib/configpaths.py` |
 | **Credentials do not appear in output.** Mirror URLs carry a user and password; anything printed or logged is redacted first. | `lib/domains.py` (`redact_url`) |
 | **Extraction stays inside the target directory.** `.conda` payloads go through Python's `filter='tar'`, which is explicit; plain `.zip` / `.tar.*` rely on `unzip` and `tar` themselves refusing `../` entries. | `pkg/unarchive.sh` |
-| **A payload's links cannot leave the install root.** After extraction, every symbolic link in the tree is resolved and rejected if it lands outside `base_dir`, except the exempt system locations listed below. A refusal removes the extracted tree, so nothing half-installed is left behind. | `lib/configpaths.py` (`assert_links_inside`), `surfboard/depsmanager.sh` |
+| **A payload's links cannot leave the install root.** After extraction, every symbolic link in the tree is resolved and rejected if it lands outside `prefix`, except the exempt system locations listed below. A refusal removes the extracted tree, so nothing half-installed is left behind. | `lib/configpaths.py` (`assert_links_inside`), `surfboard/depsmanager.sh` |
 
 ### The verifier ships with the installer
 
@@ -109,7 +109,7 @@ never take it, pass `--no`.
 ### Symbolic links: the rule and its one exception
 
 **If a package contains symbolic links, every link must be checked for whether it
-escapes `base_dir`. A link that resolves outside the install root is a defect and
+escapes `prefix`. A link that resolves outside the install root is a defect and
 must be refused.**
 
 The threat is two-sided, and both halves matter:
@@ -184,7 +184,7 @@ Also in scope:
 - making `wave selfupdate` fetch code from somewhere other than the configured source
 - a crafted index record that makes the client delete files outside its own tree
 - leaking the mirror password through an error message, a log, or a `-v` trace
-- a payload whose symbolic link resolves outside `base_dir`, other than into the
+- a payload whose symbolic link resolves outside `prefix`, other than into the
   exempt system locations listed above
 - a system-wide install whose tree is writable by a normal user —
   `install.sh` **and** `selfupdate` must both leave it at `root:<admin group>` 775
