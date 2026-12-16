@@ -40,7 +40,7 @@ amd64: /opt/local/libexec/openssl3/lib/libcrypto.3.dylib     ← MacPorts 的路
 没装 Homebrew 的机器上直接 `dyld: Library not loaded`。
 
 补上 `deps: "openssl@3.0.15"` 之后实测：openssl 被自动装进
-`~/.local/macwave/deps/openssl/openssl@3.0.15/`，`otool -L` 里的引用被改写成
+`/opt/macwave/Shore/openssl/3.0.15/`，`otool -L` 里的引用被改写成
 `…/deps/openssl/openssl@3.0.15/lib/libcrypto.3.dylib`，`choma` 跑通。
 
 **以后重编时建议静态链 libcrypto**，那样就不必再声明 openssl —— 代价是 openssl

@@ -17,8 +17,8 @@ Applies to MacWave 4.6 and later. Linux side: see the same subject under
 A Mach-O records **paths**, not names:
 
 ```
-$ otool -L ~/.local/macwave/bin/aria2c@1.37.0/aria2c
-	/Users/you/.local/macwave/deps/openssl/openssl@3.0.15/lib/libssl.3.dylib
+$ otool -L /opt/macwave/Shore/aria2c/1.37.0/aria2c
+	/opt/macwave/Shore/openssl/3.0.15/lib/libssl.3.dylib
 	/usr/lib/libSystem.B.dylib
 ```
 
@@ -44,7 +44,7 @@ Same dependency, three encodings:
 
 | | Encoding | Behaviour |
 |---|---|---|
-| A | `/Users/you/.local/macwave/deps/.../libssl.3.dylib` | works only at that exact path |
+| A | `/opt/macwave/Shore/openssl/3.0.15/lib/libssl.3.dylib` | works only at that exact path |
 | B | `@loader_path/../../../deps/.../libssl.3.dylib` | resolved relative to the file that contains the load command |
 | C | `@rpath/libssl.3.dylib` + `LC_RPATH=@loader_path/../../..` | resolved by searching the run-path stack |
 

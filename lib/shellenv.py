@@ -3,7 +3,8 @@
 # shellenv.py
 # `wave shellenv` —— 打印把 Summerwave 放进 PATH 的 shell 代码，供 eval 使用。
 #
-#   eval "$(~/.local/macwave/lib/wave shellenv)"
+#   eval "$(/opt/macwave/bin/wave shellenv)"   # macOS
+#   eval "$(/home/linuxwave/.linuxwave/bin/wave shellenv)"   # Linux
 #
 # 为什么是命令而不是安装器直接改 rc 文件：
 #   - 写进别人的 ~/.zshrc 相当于替用户做了决定，删掉时又得靠字符串匹配去猜 ——

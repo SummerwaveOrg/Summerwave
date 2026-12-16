@@ -23,11 +23,11 @@ min_os: "12.0"
 装完的布局：
 
 ```
-~/.local/macwave/bin/git@2.56.1/
+/opt/macwave/Shore/git/2.56.1/
 ├── bin/git
 ├── libexec/git-core/…
 └── share/git-core/templates/…
-~/.local/macwave/links/git -> ../bin/git@2.56.1/bin/git
+/opt/macwave/bin/git -> ../Shore/git/2.56.1/bin/git
 ```
 
 ## 为什么没有 `deps:`
@@ -58,7 +58,7 @@ prefix —— 用户机器上并没有那棵目录。
 ```
 links/git -> bin/git@2.56.1/bin/git
 $ links/git --exec-path
-/Users/<你>/.local/macwave/bin/git@2.56.1/libexec/git-core
+/opt/macwave/Shore/git/2.56.1/libexec/git-core
 ```
 
 ## 怎么重建

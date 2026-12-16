@@ -1657,7 +1657,7 @@ def _install_single_locked(input_string):
                   "(sudo has its own PATH):",
                   f"  sudo {_launcher_path()} install <package>",
                   "everyone else can still run the installed packages",
-                  "or reinstall into ~/.local/macwave to manage packages without sudo"],
+                  "the install root is fixed; ask an administrator to run the installer"],
                 code=errorcode.PERMISSION)
 
     steplog.begin("parse command line")

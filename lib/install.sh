@@ -2906,7 +2906,7 @@ PATH_LINE="export PATH=\"$INSTALL_DIR:$LINKS_DIR:$LIB_DIR:\$PATH\""
 # 路径里没有空格时**不加内层引号**，与 Homebrew 逐字同形；含空格（自定义目录
 # 允许空格）时才加，否则那一行会被拆成两条命令。
 #
-# 家目录写成 ~（安装到 $HOME/.local/macwave 时）。`$( )` 里是新的引号上下文，
+# 家目录写成 ~（Linux 的安装根 /home/linuxwave/.linuxwave 就在家目录下）。`$( )` 里是新的引号上下文，
 # 所以 `eval "$(~/…/wave shellenv)"` 里的 ~ 会正常展开；写成 `"~/…"` 则不会。
 #
 # 去掉 MacWave 4.3 之前的 `test -r ... &&` 守卫：代价是安装目录被删掉后每次登录报一次

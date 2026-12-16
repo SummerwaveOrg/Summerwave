@@ -271,7 +271,7 @@ done
 #
 # 判据只有一条：**这一行必须指向本机 Summerwave 安装目录**。别人的配置一句都不动 ——
 # 以前的 sed 兜底是 `/export PATH=".*macwave\//d`，任何含「macwave/」的行都会删，
-# 连 `~/.local/macwave-other` 和用户自己写的注释都算在内。
+# 连 `/opt/macwave-other` 和用户自己写的注释都算在内。
 #
 # 用纯 bash 实现而不是 python3：卸载时自带解释器刚被删掉，PATH 上可能已经没有
 # python3 了 —— 那时再靠 Python 过滤，要么整段失败、要么退回子串匹配的老路。
