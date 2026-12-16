@@ -100,12 +100,14 @@ store; nothing is compiled on the user's machine.
         your home directory is shown with ~. With --raw it prints
         the absolute path as-is and nothing else.
 * doctor::	Look for things that are already broken but rarely noticed:
-        a version directory without its executable, a dangling link,
-        a package that was never linked, an orphaned dependency
-        tree, an artifact that still names an absolute install path.
-        Nothing is changed; every finding comes with the command
-        that fixes it. The exit status is the number of problems
-        found, so it can be used in scripts.
+        a version directory without its executable, a command a
+        receipt records that is no longer linked (missed), a
+        dangling link, a package that was never linked, a bin/ entry
+        or a Shore/ package that wave did not install (unwaved), an
+        orphaned dependency tree, an artifact that still names an
+        absolute install path. Nothing is changed; every finding
+        comes with the command that fixes it. The exit status is the
+        number of problems found, so it can be used in scripts.
 * shellenv::	Print the shell code that prepends Summerwave's directories
         to PATH. You eval it once from your shell profile; it does
         nothing on its own.
@@ -1000,11 +1002,13 @@ File: wave.info, Node: doctor, Next: shellenv, Prev: basedir, Up: Top
 
 
 Look for things that are already broken but rarely noticed: a version
-directory without its executable, a dangling link, a package that was
-never linked, an orphaned dependency tree, an artifact that still names
-an absolute install path. Nothing is changed; every finding comes with
-the command that fixes it. The exit status is the number of problems
-found, so it can be used in scripts.
+directory without its executable, a command a receipt records that is no
+longer linked (missed), a dangling link, a package that was never
+linked, a bin/ entry or a Shore/ package that wave did not install
+(unwaved), an orphaned dependency tree, an artifact that still names an
+absolute install path. Nothing is changed; every finding comes with the
+command that fixes it. The exit status is the number of problems found,
+so it can be used in scripts.
 
   --raw
       Machine-readable: one 'severity<TAB>check<TAB>detail' line per

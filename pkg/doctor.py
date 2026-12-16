@@ -159,6 +159,97 @@ def check_installed():
     return findings
 
 
+def _under_base(path):
+    """已经 realpath 过的路径还在安装树里吗。"""
+    root = os.path.realpath(str(BASE_DIR))
+    return path == root or path.startswith(root + os.sep)
+
+
+def check_unwaved():
+    """装在树里、却不是 wave 放进去的东西 —— 仿 `brew doctor` 的 unbrewed。
+
+    wave 放东西只有两种样子：bin/、sbin/ 里一条指向树内的软链接（Shore/<名>/<版本>/…
+    或 lib/wave 这种）；以及 Shore/<名>/<版本>/ 里的一份 Note 收据 —— 装包必定留。
+    对不上的就是外来物：用户手搬进来的可执行文件、指向树外的链接、手工解压的包目录。
+
+    只提醒（note）：用户自己放的东西未必是错的，只是 wave 不认识它。
+    """
+    findings = []
+    foreign = []
+    for directory, label in ((BIN_DIR, "bin"), (SBIN_DIR, "sbin")):
+        if not directory.is_dir():
+            continue
+        for entry in sorted(os.listdir(str(directory))):
+            path = directory / entry
+            if path.is_symlink():
+                target = os.path.realpath(str(path))
+                if not os.path.exists(target):
+                    continue        # 悬空链接归 links 那条
+                if _under_base(target):
+                    continue
+                foreign.append(f"{label}/{entry}")
+            else:
+                foreign.append(f"{label}/{entry}")
+    if foreign:
+        noun = "entry" if len(foreign) == 1 else "entries"
+        findings.append(Finding("unwaved",
+                                f"{len(foreign)} bin/sbin {noun} not created by wave: "
+                                f"{_preview(foreign)}",
+                                "rm them if you did not put them there",
+                                severity="note"))
+
+    stray = []
+    for name in _package_dirs():
+        package = PAYLOAD / name
+        versions = [entry for entry in os.listdir(str(package))
+                    if (package / entry).is_dir()]
+        if not versions:
+            continue            # 空壳目录归 installed 那条
+        if any(read_note(package / version) is not None for version in versions):
+            continue
+        stray.append(f"Shore/{name}")
+    if stray:
+        noun = "directory" if len(stray) == 1 else "directories"
+        findings.append(Finding("unwaved",
+                                f"{len(stray)} Shore/ package {noun} without a receipt "
+                                f"(Note), not installed by wave: {_preview(stray)}",
+                                "rm -rf them if wave did not install them",
+                                severity="note"))
+    return findings
+
+
+def check_missed():
+    """收据里记着的命令，在 bin/、sbin/ 里已经走不通了。
+
+    `installed` 那条看的是版本目录的结构（那个同名可执行文件在不在）；这条看的是
+    **收据**：Note 的 commands 写了几条命令，每条都该有一条解析得到文件的链接。
+    用户把某个可执行文件挪走 —— 挪的是 bin/ 里的链接还是 Shore/ 里的实体 —— 都会
+    先在这里对不上号。只认记了 commands 的收据（0.1.0 起）；没链接过的（--no-link）
+    不算缺。
+    """
+    findings = []
+    for name, version in _installed_dirs():
+        note = read_note(PAYLOAD / name / version)
+        if note is None or not note.get("requested", True):
+            continue
+        if note.get("linked") is False:
+            continue
+        commands = [command for command in (note.get("commands") or [])
+                    if command and not command.startswith(".")]
+        gone = [command for command in commands
+                if not (os.path.exists(str(BIN_DIR / command))
+                        or os.path.exists(str(SBIN_DIR / command)))]
+        if not gone:
+            continue
+        noun = "command" if len(gone) == 1 else "commands"
+        findings.append(Finding("missed",
+                                f"{name}@{version} records {len(gone)} {noun} gone from "
+                                f"bin/: {_preview(gone)}",
+                                f"wave reinstall {name}@{version}",
+                                severity="note"))
+    return findings
+
+
 def check_links():
     """bin/ 与 sbin/ 里的悬空链接，以及该有却没有的不带版本号链接。"""
     findings = []
@@ -325,7 +416,9 @@ CHECKS = (
     ("base-dir", check_base_dir, "install root exists and is writable"),
     ("tree", check_tree, "the six component directories are present"),
     ("installed", check_installed, "every package directory has a version with its executable"),
+    ("missed", check_missed, "commands a receipt records are still linked"),
     ("links", check_links, "unversioned links exist and point at something"),
+    ("unwaved", check_unwaved, "nothing in the tree was put there by anything but wave"),
     ("dependencies", check_dependencies, "no dependency tree is orphaned"),
     ("arch", check_arch, "installed packages match this machine's CPU"),
     ("downloads", check_downloads, "downloads/tmp has no abandoned partials, extracts or archives"),
