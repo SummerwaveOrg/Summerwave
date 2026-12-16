@@ -679,6 +679,23 @@ COMMANDS = (
             "wave version",
         ],
     ),
+    Command(
+        name="help",
+        module="help",
+        handler="handle_help",
+        takes_input=True,
+        listed=True,
+        summary="Show the short help message (same as wave -h)",
+        usage="wave help [--zh]",
+        desc="Show the same short help as `wave -h`: every command, the flags and a few examples.",
+        flags=[
+            ("--zh", "Print the Chinese edition"),
+        ],
+        examples=[
+            "wave help",
+            "wave help --zh",
+        ],
+    ),
 )
 
 

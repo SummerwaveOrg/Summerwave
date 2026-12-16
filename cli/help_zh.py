@@ -355,6 +355,12 @@ COMMANDS_ZH = {
             "--color": "给标题与旗标上色（默认纯文本）",
         },
     },
+    "help": {
+        "desc": "显示与 `wave -h` 相同的简版帮助：全部命令、旗标与示例。",
+        "flags": {
+            "--zh": "输出中文版",
+        },
+    },
 }
 
 
@@ -397,6 +403,7 @@ OVERVIEW_DESC = {
         "shellenv": "打印把 Summerwave 加进 PATH 的 shell 代码",
         "prefix": "打印 Summerwave 的安装根目录（prefix）",
         "manual": "显示完整手册（与 man、info 里的是同一份）",
+        "help": "显示简版帮助（等同 `wave -h`）",
     },
     "flags": {
         "-h, --help": "查看任意命令的帮助",

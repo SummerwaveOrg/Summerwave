@@ -119,6 +119,8 @@ store; nothing is compiled on the user's machine.
         from a failed command.
 * manual::	Show the full manual — the same text that ships as man pages
         and info files — or just one command's section.
+* help::	Show the same short help as `wave -h`: every command, the
+        flags and a few examples.
 
 * GLOBAL FLAGS::
 
@@ -1056,7 +1058,7 @@ Examples:
      wave version
 
 
-File: wave.info, Node: manual, Prev: version, Up: Top
+File: wave.info, Node: manual, Next: help, Prev: version, Up: Top
 
 
 Show the full manual — the same text that ships as man pages and info
@@ -1074,3 +1076,18 @@ Examples:
      wave manual install
      wave manual --zh
      wave manual install --color
+
+
+File: wave.info, Node: help, Prev: manual, Up: Top
+
+
+Show the same short help as `wave -h`: every command, the flags and a
+few examples.
+
+  --zh
+      Print the Chinese edition
+
+Examples:
+
+     wave help
+     wave help --zh

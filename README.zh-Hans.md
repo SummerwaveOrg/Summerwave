@@ -395,6 +395,7 @@ Commands:
   doctor      Check the install tree for problems (read-only)
   shellenv    Print the shell code that puts Summerwave on your PATH
   manual      Show the full manual (same text as man and info)
+  help        显示短帮助（等同 `wave -h`）
 
 Flags:
   -h, --help              Show help for any command

@@ -139,6 +139,22 @@ out=$(run_wave version --help 2>&1)
 [[ "$out" == *"--json"* ]] && pass "version --help 提到 --json" \
     || fail "version --help 没提 --json"
 
+help_out=$(run_wave help 2>&1)
+dash_h_out=$(run_wave -h 2>&1)
+if [[ -n "$help_out" && "$help_out" == "$dash_h_out" ]]; then
+    pass "wave help 与 wave -h 输出相同"
+else
+    fail "wave help 与 wave -h 输出不同"
+fi
+
+zh_help_out=$(run_wave help --zh 2>&1)
+zh_dash_h_out=$(run_wave -h --zh 2>&1)
+if [[ -n "$zh_help_out" && "$zh_help_out" == "$zh_dash_h_out" ]]; then
+    pass "wave help --zh 与 wave -h --zh 输出相同"
+else
+    fail "wave help --zh 与 wave -h --zh 输出不同"
+fi
+
 echo
 echo "=========================================="
 echo -e "🌊 Passed: $PASSED"

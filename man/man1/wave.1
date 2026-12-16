@@ -150,6 +150,10 @@ from a new one instead of guessing from a failed command.
 .B manual
 Show the full manual — the same text that ships as man pages and info
 files — or just one command's section.
+.TP
+.B help
+Show the same short help as `wave -h`: every command, the flags and a
+few examples.
 
 .SH GLOBAL FLAGS
 .TP
@@ -270,6 +274,7 @@ wave doctor
 eval "$(/opt/macwave/bin/wave shellenv)"
 wave version
 wave manual
+wave help
 .fi
 .SH ENVIRONMENT
 .TP

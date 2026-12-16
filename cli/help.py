@@ -247,6 +247,20 @@ def print_custom_help(lang="en"):
     print(OVERVIEW_FOOTER[lang])
 
 
+def handle_help(input_string=""):
+    """`wave help` —— 等价于 `wave -h`。"""
+    words = (input_string or "").split()
+    if "--zh" in words:
+        lang = "zh"
+    elif "--en" in words:
+        lang = "en"
+    else:
+        from uilang import detect_lang
+        lang = detect_lang()
+    print_custom_help(lang)
+    return 0
+
+
 # -------------------- 子命令帮助 --------------------
 #
 # `wave <command> -h|--help` 用这张表。只列该命令真正接受的旗标

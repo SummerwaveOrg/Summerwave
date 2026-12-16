@@ -83,6 +83,7 @@ Summerwave 把每个软件包装进安装根目录下、带版本号的独立目
         还是新版本，不必等某条命令失败再猜。
 * manual::	显示完整手册（与 man / info 里的是同一份内容），可按命令名只
         看一节。
+* help::	显示与 `wave -h` 相同的简版帮助：全部命令、旗标与示例。
 
 * 全局旗标::
 
@@ -948,7 +949,7 @@ Examples:
      wave version
 
 
-File: wave-zh.info, Node: manual, Prev: version, Up: Top
+File: wave-zh.info, Node: manual, Next: help, Prev: version, Up: Top
 
 
 显示完整手册（与 man / info 里的是同一份内容），可按命令名只看一节。
@@ -965,3 +966,17 @@ Examples:
      wave manual install
      wave manual --zh
      wave manual install --color
+
+
+File: wave-zh.info, Node: help, Prev: manual, Up: Top
+
+
+显示与 `wave -h` 相同的简版帮助：全部命令、旗标与示例。
+
+  --zh
+      输出中文版
+
+Examples:
+
+     wave help
+     wave help --zh
