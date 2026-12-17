@@ -23,7 +23,7 @@ ed1ff710f183dddbc6098cfe0288d1f8caa5feeaeef65aebca5cf2ef4b68c6ad  git-2.56.1-arm
 ## 重定位（2026-11-24）
 
 `build.sh` 现在把 stage 装成 `<stage>/bin/git@<版本>/{bin,libexec,share}` ——和客户端
-落到 `<base>/bin/<名称>@<版本>/` 的形状一致 ——然后跑
+落到 `<prefix>/bin/<名称>@<版本>/` 的形状一致 ——然后跑
 `MacWave/scripts/relocate_rpath.py <stage> --check`，有绝对路径才改写，最后才签名、
 打包。顺序是「编 → 重定位 → 签名 → 打包」，反过来签名会作废。
 

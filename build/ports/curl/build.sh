@@ -2,7 +2,7 @@
 
 # curl/build.sh —— 打一个 Summerwave 自带的 curl（单文件、静态 OpenSSL + nghttp2）
 #
-# 产物：curl@8.23.0.<os>-<arch>（裸可执行文件，装在 <base>/sbin/curl）
+# 产物：curl@8.23.0.<os>-<arch>（裸可执行文件，装在 <prefix>/sbin/curl）
 # 发布：上传到 SummerwaveOrg/Runtime 的 curl-8.23.0 release。
 #
 # 用法：bash build/ports/curl/build.sh [macos-arm64|macos-amd64|linux-amd64|linux-arm64]

@@ -165,7 +165,7 @@ grep -rn 'sys.platform\|platform.system()\|os.uname' --include=*.py \
 | 删除 | SIP / SSV 判定（`/opt` 从不被保护）、`RESERVED_ROOTS`、提权判定里的「用户级免 sudo」分支 |
 | 删除 | `config.json` 读取链、`config_dir_candidates` / `find_config_dir`、`/opt/macwave_config` 与 `~/.config/macwave_config`、`MACWAVE_PREFIX` |
 | 删除 | `wave prefix --set`（含整树搬家、APFS clone、三段逐字确认）、`lib/prefix.py` 430 → 82 行 |
-| 状态 | 只剩树内 `<base>/var/config.sh`（`MACWAVE_VERSION` / `MACWAVE_BUILD` / `MACWAVE_INSTALLED_AT`）|
+| 状态 | 只剩树内 `<prefix>/var/config.sh`（`MACWAVE_VERSION` / `MACWAVE_BUILD` / `MACWAVE_INSTALLED_AT`）|
 | 顺带修掉 | `shellenv` 与启动器里残留的 `links/`（0.1.0 已并入 `bin/`）|
 | 顺带修掉 | `index_list_url(arch)` 这个「收了 arch 却不用」的死参数 |
 

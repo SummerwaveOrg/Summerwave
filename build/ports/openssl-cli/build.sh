@@ -1,8 +1,8 @@
 #!/bin/bash
 
-# openssl-cli/build.sh —— 打一个**单文件、静态**的 openssl 命令行，放进 <base>/libexec/。
+# openssl-cli/build.sh —— 打一个**单文件、静态**的 openssl 命令行，放进 <prefix>/libexec/。
 #
-# 产物：openssl@<版本>.<os>-<arch>（裸可执行文件，装在 <base>/libexec/openssl）
+# 产物：openssl@<版本>.<os>-<arch>（裸可执行文件，装在 <prefix>/libexec/openssl）
 # 发布：SummerwaveOrg/Runtime 的 openssl-<版本> release。
 #
 # 为什么需要它：验签（`wave selfupdate`）与逐文件 sha256（install.sh）原先都调用

@@ -8,7 +8,7 @@
 
 ## 为什么单独打一份
 
-- 位置固定 `<base>/sbin/curl`，不链接 `Shore/`：`wave uninstall` 不会把下载能力删掉；
+- 位置固定 `<prefix>/sbin/curl`，不链接 `Shore/`：`wave uninstall` 不会把下载能力删掉；
 - 和用户的 curl 隔离：PATH 上的 curl 被换掉、被 alias、版本太老都不影响 wave；
 - HTTP/2 / `--proto` / `--tls-version` 需要一份行为确定的 curl。
 
@@ -24,7 +24,7 @@
 
 `build/ports/out/curl@8.23.0.<os>-<arch>`，上传到 `SummerwaveOrg/Runtime` 的
 `curl-8.23.0` release，安装器通过 `SUMMERWAVE_RUNTIME_DOMAIN` 下载到
-`<base>/sbin/curl`。四个平台都已构建：`macos-arm64`、`macos-amd64`、
+`<prefix>/sbin/curl`。四个平台都已构建：`macos-arm64`、`macos-amd64`、
 `linux-amd64`、`linux-arm64`。
 
 ## 没有 HTTP/3

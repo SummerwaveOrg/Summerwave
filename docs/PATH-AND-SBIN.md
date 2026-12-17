@@ -19,10 +19,10 @@
 `wave shellenv` 只输出：
 
 ```
-export PATH="<base>/bin:<base>/sbin:$PATH"
+export PATH="<prefix>/bin:<prefix>/sbin:$PATH"
 ```
 
-`<base>/lib` **不再进 PATH**。`wave` 从 `bin/wave` 进入 PATH，而
+`<prefix>/lib` **不再进 PATH**。`wave` 从 `bin/wave` 进入 PATH，而
 `bin/wave -> ../lib/wave`；启动器会解析自己的真实路径，所以仍然能找到
 `lib/wave.py` 和 `lib/` 下的组件。
 
@@ -89,6 +89,6 @@ sudo /opt/macwave/sbin/<名> -c
 
 当前没有历史用户，**不保留旧布局兼容**：
 
-- 自带 `curl` 只读 `<base>/libexec/curl`，不再读 `sbin/curl`。
+- 自带 `curl` 只读 `<prefix>/libexec/curl`，不再读 `sbin/curl`。
 - `sudo: "true"` 的包直接在 `sbin/` 建链；旧 `bin/` 链接不会自动搬。
 - `bin/wave` 由安装器创建；`lib/` 从 PATH 移除后，`wave` 仍然可用。

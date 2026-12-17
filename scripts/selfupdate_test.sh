@@ -37,7 +37,7 @@ fi
 # 状态目录），所以它必须在自己的沙箱里跑。
 #
 # 2026-11-24 之前它用的是真实配置目录与真实安装树，于是「跑一次测试」=
-# 「把现有安装刷成测试版本」：`<base>/var/config.sh` 被写成
+# 「把现有安装刷成测试版本」：`<prefix>/var/config.sh` 被写成
 # 4.0.1/TEST，真实安装树也被换成了 4.0.1。
 # AGENTS.md 里那条「会改动系统的测试必须先设 MACWAVE_TEST」说的就是这件事。
 #
@@ -58,7 +58,7 @@ for component in $(components) man info Keys; do
     cp -R "$REPO_DIR/$component"/. "$SANDBOX_BASE/$component"/ 2>/dev/null || true
 done
 
-# 状态只有一份：<base>/var/config.sh。
+# 状态只有一份：<prefix>/var/config.sh。
 STATE_FILE="$SANDBOX_BASE/var/config.sh"
 write_state_version() {
     printf "MACWAVE_VERSION='%s'\n" "$1" > "$STATE_FILE"

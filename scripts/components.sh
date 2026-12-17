@@ -98,7 +98,7 @@ sandbox_install_tree() {
         cp -R "$COMPONENT_REPO/$component"/. "$SANDBOX_BASE/$component"/ 2>/dev/null || true
     done
 
-    # 状态只有一份：<base>/var/config.sh（见 config/configpaths.py）。
+    # 状态只有一份：<prefix>/var/config.sh（见 config/configpaths.py）。
     SANDBOX_STATE_FILE="$SANDBOX_STATE_DIR/config.sh"
     printf "MACWAVE_VERSION='%s'\n" "$version" > "$SANDBOX_STATE_FILE"
 

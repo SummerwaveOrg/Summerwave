@@ -113,7 +113,7 @@ PYEOF
                 || {
                     echo -e "${RED_BOLD}🌊 Error: cannot extract a .tar.zst payload.${RESET}"
                     echo "   neither the bundled Python nor tar on this system can read zstd."
-                    echo "   Python 3.14+ is required (the one shipped under <base>/python)."
+                    echo "   Python 3.14+ is required (the one shipped under <prefix>/python)."
                     exit 1
                 }
         fi

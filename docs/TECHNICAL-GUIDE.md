@@ -188,7 +188,7 @@ MacWave 4.x 那套「按架构给出不同数量的选项、自定义目录按�
 `/opt/macwave_config/config.json` 或 `~/.config/macwave_config/config.json`」全部删除，
 理由见 `~/MD/Summerwave/Summerwave-安装位置为什么定死-是退化吗.md`。
 
-状态只有一份，就在树里：`<base>/var/config.sh`（`MACWAVE_VERSION` / `MACWAVE_CHANNEL` /
+状态只有一份，就在树里：`<prefix>/var/config.sh`（`MACWAVE_VERSION` / `MACWAVE_CHANNEL` /
 `MACWAVE_INSTALLED_AT`，探针给了构建号时还有 `MACWAVE_BUILD`）。它由 `install.sh` 与
 `selfupdate.sh` 在**所有文件到位之后**写，是「装好了」的唯一凭据。
 

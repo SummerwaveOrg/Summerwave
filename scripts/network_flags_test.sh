@@ -2,7 +2,7 @@
 
 # network_flags_test.sh
 # --http-version / --proto / --proto-redir / --proto-default / --tls-version /
-# --tls-max 的解析、curl 参数映射，以及 <base>/libexec/curl 的绝对路径调用。
+# --tls-max 的解析、curl 参数映射，以及 <prefix>/libexec/curl 的绝对路径调用。
 #
 # 全程离线：curl 用一个会记录参数并写固定内容的假脚本代替，不碰网络。
 
@@ -171,7 +171,7 @@ else
     fail "解析或参数映射失败"
 fi
 
-echo "========== 下载走 <base>/libexec/curl =========="
+echo "========== 下载走 <prefix>/libexec/curl =========="
 # 重新放回假 curl；它会记录收到的参数并写 8 字节。
 cp "$BASE/libexec/curl" "$BASE/libexec/curl.bak" 2>/dev/null || true
 if [ ! -x "$BASE/libexec/curl" ]; then

@@ -440,7 +440,7 @@ fi
 
 # 算一个文件的 sha256。
 #
-# 优先用自带的 <base>/libexec/openssl —— 否则「谁来校验下载到的字节」由用户的
+# 优先用自带的 <prefix>/libexec/openssl —— 否则「谁来校验下载到的字节」由用户的
 # PATH 决定。同一台 Mac 上 `which -a openssl` 常能列出四份（SeaLane 的包、
 # Homebrew、MacPorts、Apple 的 LibreSSL），而精简 Linux 容器里可能一份都没有。
 #
@@ -471,7 +471,7 @@ mw_sha256_pick() {
 mw_sha256() {
     if ! mw_sha256_pick; then
         echo -e "${RED_BOLD}🌊 Error: no sha256 tool on this machine.${RESET}" >&2
-        echo -e "${RED_BOLD}🌊 Looked for: ${LIBEXEC_DIR:-<base>/libexec}/openssl, "
+        echo -e "${RED_BOLD}🌊 Looked for: ${LIBEXEC_DIR:-<prefix>/libexec}/openssl, "
         echo -e "🌊   /usr/bin/openssl, /usr/bin/shasum, sha256sum${RESET}" >&2
         echo -e "${RED_BOLD}🌊 Without one nothing can be verified, so the install stops here.${RESET}" >&2
         echo -e "${RED_BOLD}🌊 Install one (openssl or coreutils) and run the installer again.${RESET}" >&2
@@ -1661,7 +1661,7 @@ restore_sudo_packages() {
 # 状态文件的权限：管理员组要能写。
 #
 # 安装会把树交给 root:<管理员组> 775，管理员组成员因此不用 sudo 就能装包；
-# 而自更新写的是树内 <base>/var/config.sh，同一个组要是写不进去，每次升级都会
+# 而自更新写的是树内 <prefix>/var/config.sh，同一个组要是写不进去，每次升级都会
 # 退回去要密码（2026-11-24 在 /opt 上实测）。让管理员组写状态文件不扩大权限面 ——
 # 他们本来就能改整棵树。
 state_file_mode() {
@@ -2147,7 +2147,7 @@ SURFBOARD_DIR="$PREFIX/surfboard"
 LIB_DIR="$PREFIX/lib"
 NET_DIR="$PREFIX/net"
 CLI_DIR="$PREFIX/cli"
-# 程序代码目录。与 <base>/var（状态）不是一回事，变量名必须能一眼分开。
+# 程序代码目录。与 <prefix>/var（状态）不是一回事，变量名必须能一眼分开。
 CONFIG_CODE_DIR="$PREFIX/config"
 # 文档资源：装进安装树，但不进 sys.path（见 scripts/assets.txt）
 MAN_DIR="$PREFIX/man"
@@ -2157,13 +2157,13 @@ INFO_DIR="$PREFIX/info"
 KEYS_DIR="$PREFIX/Keys"
 DEPS_DIR="$SHORE_DIR"
 DOWNLOAD_DIR="$PREFIX/downloads/tmp"
-# 自带 curl：网络能力的一部分，不是软件包。绝对路径 <base>/libexec/curl，
+# 自带 curl：网络能力的一部分，不是软件包。绝对路径 <prefix>/libexec/curl，
 # 不链接 Shore/ —— 卸载任何包都不该把下载能力一起卸掉。
 # sbin/ 从 0.3.3 起留给「需要 sudo 的用户命令」；内部工具放 libexec/。
 SBIN_DIR="$PREFIX/sbin"
 LIBEXEC_DIR="$PREFIX/libexec"
 
-# 状态：一棵树一份，就在树里。<base>/var/config.sh 记版本号与构建号，
+# 状态：一棵树一份，就在树里。<prefix>/var/config.sh 记版本号与构建号，
 # 没有 config.json、没有外部配置目录（见 config/configpaths.py）。
 STATE_DIR="$PREFIX/var"
 STATE_FILE="$STATE_DIR/config.sh"
@@ -2246,7 +2246,7 @@ ensure_traversable "$LIBEXEC_DIR"
 
 # 自带 curl 的来源，按优先级：
 #   1. 发布树里的 libexec/curl（构建流水线放置）；
-#   2. 已经装好的 <base>/libexec/curl（升级时保留）；
+#   2. 已经装好的 <prefix>/libexec/curl（升级时保留）；
 #   3. 从 Runtime 下载 curl@<version>.<platform>（按平台校验 sha256）。
 # 复制失败不阻断安装：普通下载仍走 requests，只有显式 --http-version/--proto/
 # --tls-* 时才需要它，那时缺了会给出明确错误。
@@ -2358,7 +2358,7 @@ install_libexec_openssl() {
     _MW_SHA256_KIND=openssl
 }
 
-# 状态文件（<base>/var/config.sh）不在这里写：它是「装好了」的凭据，必须等
+# 状态文件（<prefix>/var/config.sh）不在这里写：它是「装好了」的凭据，必须等
 # 文件真的下完才落盘 —— 见下面「写入版本凭据」一节。
 
 # ==========================================
@@ -2387,7 +2387,7 @@ mw_try install_libexec_curl
 # 后下载，中途失败就会留下「版本号前进、文件还是旧的」这种最难查的状态 ——
 # `wave selfupdate` 比完版本号就说已是最新，永远不会再修。
 #
-# 一棵树只有这一份状态：<base>/var/config.sh。用 .sh 而不是 JSON 的理由见
+# 一棵树只有这一份状态：<prefix>/var/config.sh。用 .sh 而不是 JSON 的理由见
 # config/configpaths.py 里 STATE_FILE_NAME 那段注释：shell 写它是一行 heredoc。
 # MACWAVE_INSTALLED_AT 只给人看（排查「这台机器什么时候装的」），代码不读它。
 if ! mw_dry_run; then

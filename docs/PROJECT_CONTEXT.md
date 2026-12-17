@@ -1,7 +1,7 @@
 # 🌊 Summerwave 项目结构
 
 > ✅ **已按 0.1.0（Summerwave 合并线）复核**：安装位置写死、没有配置文件、没有
-> `--dir-option`；状态只有 `<base>/var/config.sh`；运行时布局是 `Shore/<名>/<版本>/`
+> `--dir-option`；状态只有 `<prefix>/var/config.sh`；运行时布局是 `Shore/<名>/<版本>/`
 > 加 `bin/` 无版本软链；索引不再分架构，瓶子标签写进记录名；客户端只下载 + 解包，
 > 重定位在打包时做；渠道只有 `stable` / `preview`，客户端版本号是发布时刻。
 > 历史叙述（MacWave 4.x 的做法）保留在 `docs/RELEASE-*.md` 与 `docs/BRANCH-HISTORY.md` 里。
@@ -106,7 +106,7 @@ MacWave 的配置只有这一处：**用哪些环境变量、默认值是什么�
 | --- | --- |
 | `wave.py` | 主入口。取写死的安装根（`configpaths.load_prefix()`），把 `lib/`、`net/`、`pkg/`、`surfboard/` 注入 `sys.path`；用 `COMMANDS` 字典把 `install / uninstall / list / search / info / version / selfupdate / link / unlink / linkquery` 分发到对应模块，`ARGUMENTS` 处理 `-h/--help/-V/--version`；命令分发**之前**先拦下 `wave <命令> -h|--help`，交给 `help.print_command_help` 打印该命令自己的用法（否则各 handler 的白名单不认 `--help`：`install` 报错、`list` 静默忽略、`selfupdate` 会真的开始自更新） |
 | `help.py` | 帮助与版本文本：`print_custom_help`（`-h` / `--help` 的用法，命令与旗标列表与 README 的 Command Reference 对齐）、`print_version`、`print_error_help`（未知命令时先报错再打帮助）；另有 `COMMAND_HELP` 表与 `print_command_help`（`wave <命令> --help` 的子命令用法，旗标只列该 handler 白名单里真正接受的，不承诺做不到的事） |
-| `install.sh` | 官方安装脚本：安装根写死 `/opt/macwave`、`sudo` 提权、建运行时目录（`Shore` / `bin` / `pkg` / `surfboard` / `lib` / `net` / `cli` / `config` / `man` / `info` / `Keys` / `var` / `downloads/tmp`，还有 `python` 与 `venv`）、写状态文件 `<base>/var/config.sh`、**取 `macwavedata/<版本>/update_commands.sh` 并执行它来拉取全部程序文件**（4.4 起不再有 `files_info`：清单是生成出来的脚本，自己知道该下哪些文件、放哪里、怎么迁移）、**自带便携 Python**（3.1 起：读 `configdata/pythondata/latest_python` 下载并校验 sha256，解到 `python/<版本>/`，`current` 指向它），用它建 `venv/` 并在其中安装依赖（requests / packaging / rich）；下载失败则回退系统 `python3` 并提示、把 `bin/` + `sbin/` 写入 PATH（`bin/wave` 是 `lib/wave` 的软链接；升级时替换旧版只含 `bin`/`lib` 的行）、清理旧版平铺 `bin/` 文件、检查 Xcode 命令行工具（`otool` / `install_name_tool` / `codesign`）、`set -eE` 加 ERR 陷阱（中途失败时打印「安装未完成」、已下载内容可能残留的路径与重跑指引，**刻意不自动删除**）、用户协议**在动手之前问一次**（安装位置已写死，不再需要选择）（直接回车视为同意；4.7 起不再写 `AGREEMENT.json`，也没有「同意后再回滚」这条路径 —— 答 n 时磁盘上还什么都没改）：**非 macOS 一律不装**：`mw_platform` 先看
+| `install.sh` | 官方安装脚本：安装根写死 `/opt/macwave`、`sudo` 提权、建运行时目录（`Shore` / `bin` / `pkg` / `surfboard` / `lib` / `net` / `cli` / `config` / `man` / `info` / `Keys` / `var` / `downloads/tmp`，还有 `python` 与 `venv`）、写状态文件 `<prefix>/var/config.sh`、**取 `macwavedata/<版本>/update_commands.sh` 并执行它来拉取全部程序文件**（4.4 起不再有 `files_info`：清单是生成出来的脚本，自己知道该下哪些文件、放哪里、怎么迁移）、**自带便携 Python**（3.1 起：读 `configdata/pythondata/latest_python` 下载并校验 sha256，解到 `python/<版本>/`，`current` 指向它），用它建 `venv/` 并在其中安装依赖（requests / packaging / rich）；下载失败则回退系统 `python3` 并提示、把 `bin/` + `sbin/` 写入 PATH（`bin/wave` 是 `lib/wave` 的软链接；升级时替换旧版只含 `bin`/`lib` 的行）、清理旧版平铺 `bin/` 文件、检查 Xcode 命令行工具（`otool` / `install_name_tool` / `codesign`）、`set -eE` 加 ERR 陷阱（中途失败时打印「安装未完成」、已下载内容可能残留的路径与重跑指引，**刻意不自动删除**）、用户协议**在动手之前问一次**（安装位置已写死，不再需要选择）（直接回车视为同意；4.7 起不再写 `AGREEMENT.json`，也没有「同意后再回滚」这条路径 —— 答 n 时磁盘上还什么都没改）：**非 macOS 一律不装**：`mw_platform` 先看
 `uname -s`，只有 `macos` / `linux` / `unknown` 三种，非 macOS 一律拒绝并指路（Linux 去
 LinuxWave，认不出的报出 `uname -s` 原值），都以退出码 2 收场。**iOS / iPadOS / Android /
 ChromeOS 一概不单独识别 —— 这些设备上装不装得成，由用户自己保证**（判据要一种种单独维护，
@@ -161,7 +161,7 @@ ChromeOS 一概不单独识别 —— 这些设备上装不装得成，由用户
 | `scripts/deps_test.sh` | **依赖链端到端回归**：装一个带依赖链的包（默认 `wget@1.25.0`）→ 跑 `--version` 验证 relink → 检查安装日志里没有未解析的库引用 → 检查 `.depped_*` 标记已写入 → 卸载并确认依赖目录与软链接被级联清理 |
 | `scripts/selfupdate_test.sh` | **自更新回归**（必须放最后，它会真的改安装目录）：① 离线单测 `selfupdate.py` 的 `parse_version_data`（含 `<<<`/`>>>` 多行命令）与 `version_key`；② 把 `var/config.sh` 写成 `9999.0`，断言 `wave selfupdate` 短路为「已是最新」且退出码 0；③ 写成 `0.1`，跑真实自更新，最后断言 `var/config.sh` 等于探针（`macwavedata/latest.toml`）声明的版本 |
 | `scripts/link_test.sh` | **不带版本号软链接回归**：装完自动建链接 → 不带版本号能跑 → `link` / `unlink` / `linkquery` → `-a` 批量 → 卸掉最高版自动降级（先复制一份目录造出 2.0，不依赖 infosource 真有该版本）→ `uninstall --no-link` 不降级 → `install --no-link` 不建链接 → 卸掉最后一个版本时删掉链接 |
-| `scripts/configpath_test.sh` | **安装根与布局回归**（离线）：安装根写死、`Shore/` + `bin/` 布局常量、状态只从 `<base>/var/config.sh` 读、软链接越界守卫 |
+| `scripts/configpath_test.sh` | **安装根与布局回归**（离线）：安装根写死、`Shore/` + `bin/` 布局常量、状态只从 `<prefix>/var/config.sh` 读、软链接越界守卫 |
 | `scripts/sandbox_test.sh` | **安装器 / 卸载器隔离回归**（仅 macOS）：用 `sandbox-exec` 起一个「默认拒绝、只允许写沙箱目录 + `/dev` + 临时目录」的沙箱，配合 `file://` 离线镜像与替身 `sudo`，**不需要网络、也写不到 `/opt`、`/usr/local`、`/etc` 与真实家目录**。64 条断言覆盖：用户级安装目录端到端、系统级目录的落位（越过沙箱边界即失败，并打印选中的安装/配置目录）、参数校验、协议顺序与拒绝后的回滚、中途失败的指引且不误删、卸载确认语义（无终端 / n / y / `--force`）、卸载器自删（`$0` 是文件 vs 解释器，且 `/bin/bash` 必须存活）、复用 `link_test.sh`。沙箱自检那组用来证明隔离真的生效 |
 | `.github/workflows/format-test.yml` | 在 `macos-latest` 上按 `scripts/components.txt` 把各组件目录部署到 `/tmp/macwave-test`，依次跑配置目录回归、依赖审计、格式回归、依赖链回归、链接回归、**selfupdate 回归** |
 
@@ -171,7 +171,7 @@ ChromeOS 一概不单独识别 —— 这些设备上装不装得成，由用户
 macOS 是 `/opt/macwave`，Linux 是 `/home/linuxwave/.linuxwave`。
 没有菜单、没有候选目录、没有 `--dir-option`，也没有配置文件可读 —— 一台机器一棵树。
 
-状态只有一份，就在树里：`<base>/var/config.sh`（`MACWAVE_VERSION` / `MACWAVE_BUILD` /
+状态只有一份，就在树里：`<prefix>/var/config.sh`（`MACWAVE_VERSION` / `MACWAVE_BUILD` /
 `MACWAVE_INSTALLED_AT`）。它由 `install.sh` 与 `selfupdate.sh` 在**所有文件到位之后**写，
 是「装好了」的唯一凭据。
 
@@ -235,7 +235,7 @@ deps: "gettext@0.21.0"
 
 ## 五、目录迁移与自更新边界
 
-0.1.0 起**没有任何配置目录**，状态只有 `<base>/var/config.sh` 一份，于是 MacWave 4.x 那套
+0.1.0 起**没有任何配置目录**，状态只有 `<prefix>/var/config.sh` 一份，于是 MacWave 4.x 那套
 「`updatedata/{版本}/dir_structure_change` + `transfer_commands`」的数据驱动迁移
 连同 `MACWAVE_INSTALL_DIR` 注入一起删掉了 —— 结构再变也只有一个方向：往新布局搬。
 

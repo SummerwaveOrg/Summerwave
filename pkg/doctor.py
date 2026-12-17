@@ -112,7 +112,7 @@ def check_prefix():
     if not os.access(str(PREFIX), os.W_OK):
         findings.append(Finding("prefix", f"install root {PREFIX} is not writable",
                                 "fix the permissions of that directory, or run "
-                                "'sudo <base>/lib/wave doctor'"))
+                                "'sudo <prefix>/lib/wave doctor'"))
     return findings
 
 

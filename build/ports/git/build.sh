@@ -119,7 +119,7 @@ sign_and_dedupe() {
 
 build_one() {
     local arch="$1" clang_arch="$2"
-    # stage 摆成**运行时布局**：客户端把整树落到 <base>/bin/<名称>@<版本>/，
+    # stage 摆成**运行时布局**：客户端把整树落到 <prefix>/bin/<名称>@<版本>/，
     # 所以这里就必须是 <stage>/bin/git@<版本>/{bin,libexec,share}，
     # relocate_rpath.py 才能按最终位置算出正确的相对路径。
     local stage="$WORK/stage-$arch"

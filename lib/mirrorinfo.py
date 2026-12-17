@@ -251,7 +251,7 @@ def _resolve_kind(name):
     sys.exit(1)
 
 
-# 一个镜像站点下各类数据的固定位置。`wave mirror set --all <base>` 用它把
+# 一个镜像站点下各类数据的固定位置。`wave mirror set --all <url>` 用它把
 # 「一个地址」摊成七条设置 —— 这正是给「不想一条条敲」的人用的：
 # 站点布局是我们自己定的（mirror-sync 铺出来的那棵树），所以可以推导。
 MIRROR_PATHS = {

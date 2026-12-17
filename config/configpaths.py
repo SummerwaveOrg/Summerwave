@@ -97,7 +97,7 @@ def rooted(path):
 
 # -------------------- 安装树自带的状态 --------------------
 #
-# State lives in the tree: <base>/var/config.sh. 没有外部配置目录，也没有
+# State lives in the tree: <prefix>/var/config.sh. 没有外部配置目录，也没有
 # 「系统级优先」—— 安装根本身写死在 config/platforminfo.py，不需要再去两个
 # 固定目录里找一个写着路径的 JSON。
 #
@@ -175,18 +175,18 @@ def dep_dir(name, version, prefix=None):
 
 
 def self_install_root():
-    # 本模块装在 <base>/config/configpaths.py，所以安装根是它的上两级。
-    # 用 resolve() 是为了兼容经软链接调用的情况（<base>/lib/wave 就是个启动器）。
+    # 本模块装在 <prefix>/config/configpaths.py，所以安装根是它的上两级。
+    # 用 resolve() 是为了兼容经软链接调用的情况（<prefix>/lib/wave 就是个启动器）。
     return Path(__file__).resolve().parent.parent
 
 
 def internal_state_dir():
-    # 树内状态目录；<base>/var/config.sh 不存在时返回 None（开发目录）。
+    # 树内状态目录；<prefix>/var/config.sh 不存在时返回 None（开发目录）。
     #
     # 先看写死的安装根，再看代码自身的位置：正常安装里两者是同一棵树；而直接从
     # 仓库/解开的目录里跑（测试、selfupdate 的临时副本）时，只有后者存在。
-    for base in (load_prefix(), self_install_root()):
-        state_dir = base / STATE_DIR_NAME
+    for prefix in (load_prefix(), self_install_root()):
+        state_dir = prefix / STATE_DIR_NAME
         if (state_dir / STATE_FILE_NAME).is_file():
             return state_dir
     return None
@@ -223,7 +223,7 @@ def load_prefix():
 
 
 def installed_version():
-    # 这棵树的版本号，来自 <base>/var/config.sh。没装好、或状态文件缺这一项时
+    # 这棵树的版本号，来自 <prefix>/var/config.sh。没装好、或状态文件缺这一项时
     # 返回 None（调用方显示 unknown），不要猜。
     state_dir = internal_state_dir()
     if state_dir is None:

@@ -778,7 +778,7 @@ def _download_with_curl(url, temp_path, config, display_name, expected_sha=None)
             "the bundled curl is missing",
             request=domains.redact_url(url),
             response=str(error),
-            hint=["re-run the installer or 'wave selfupdate' to restore <base>/sbin/curl",
+            hint=["re-run the installer or 'wave selfupdate' to restore <prefix>/sbin/curl",
                   "nothing was downloaded"],
             code=errorcode.NETWORK)
 
@@ -1861,7 +1861,7 @@ def _install_single_locked(input_string):
 
     # sudo 包的最终权限是 root:wheel 0700；非 root 安装会留下一份
     # “管理员是 owner”的文件，0700 拦不住安装者本人。所以在下载前就拒绝，
-    # 让调用方改用绝对路径的 sudo —— sudo 的 secure_path 不含 <base>/bin。
+    # 让调用方改用绝对路径的 sudo —— sudo 的 secure_path 不含 <prefix>/bin。
     if needs_sudo and os.geteuid() != 0:
         launcher = PREFIX / "bin" / "wave"
         steplog.fail(

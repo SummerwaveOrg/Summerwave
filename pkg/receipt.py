@@ -59,7 +59,7 @@ def client_version():
     # 打这条记录的是哪个客户端版本。读不到就是 None —— 收据不该因为这件事失败。
     #
     # 两个来源，按可靠程度排：
-    #   1. 树内状态 <base>/var/config.sh（正式安装都有）；
+    #   1. 树内状态 <prefix>/var/config.sh（正式安装都有）；
     #   2. 配置里的 prefix（开发目录里代码不在安装树中，只能这样找）。
 
     candidates = []

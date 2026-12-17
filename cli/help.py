@@ -76,7 +76,7 @@ def _print_note(text, indent=2):
 
 
 def get_project_version():
-    """主程序版本号：来自安装树内的 <base>/var/config.sh。"""
+    """主程序版本号：来自安装树内的 <prefix>/var/config.sh。"""
     return installed_version() or "unknown"
 
 

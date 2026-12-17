@@ -72,7 +72,7 @@ are parsed, validated and translated by `net/curl.py`, for four reasons:
   the only place the tool asks before lowering a safeguard; `net/tls.py`
   enables `-k` only after it.
 - **`-o` / `--output-dir` would defeat the temp-file check.** Downloads land in
-  `<base>/downloads/tmp` under a computed name and are then checked with
+  `<prefix>/downloads/tmp` under a computed name and are then checked with
   `assert_inside`; a user-supplied `-o` wins over ours and writes wherever it
   points.
 - **`-K` / `--config` would re-enable `~/.curlrc`.** `net/curl.py` passes `-q`

@@ -337,14 +337,14 @@ def _trusted_pub():
     优先 MACWAVE_RSA_PUB（运维/测试自备）。否则从**当前安装树里的 lib/install.sh**
     里把内嵌的那份 PEM 抠出来 —— 与 bash 侧同一个锚点。
 
-    为什么不用 <base>/Keys/macwave-rsa.pub.pem：那份与安装器/数据走同一条下载通道，
+    为什么不用 <prefix>/Keys/macwave-rsa.pub.pem：那份与安装器/数据走同一条下载通道，
     能换数据的人也能换公钥，拿它验等于自证。
     """
     override = os.environ.get("MACWAVE_RSA_PUB")
     if override and os.path.isfile(override):
         return override
     if RSA_PUBLIC_KEY.strip():
-        # 安装在 <base>/lib/install.sh 不存在的树上也能验：公钥随代码走，
+        # 安装在 <prefix>/lib/install.sh 不存在的树上也能验：公钥随代码走，
         # 不再依赖 Keys/ 目录（安装器的 prune 可能把它当旧文件清掉）。
         handle, path = tempfile.mkstemp(prefix="macwave-pub-", suffix=".pem")
         with os.fdopen(handle, "w") as stream:
@@ -378,7 +378,7 @@ def _trusted_pub():
 def openssl_executable():
     """用哪个 openssl 验签：自带的那个，找不到才算系统的。
 
-    顺序是有意的。自 `<base>/libexec/openssl` 起找，而不是直接 `openssl`：
+    顺序是有意的。自 `<prefix>/libexec/openssl` 起找，而不是直接 `openssl`：
     一台 Mac 上 PATH 里常有三四份 openssl（SeaLane 的包、Homebrew、MacPorts、
     Apple 的 LibreSSL），让「谁在验我们的签名」取决于 PATH 顺序是没道理的；
     精简 Linux 容器里那份可能压根不存在。
@@ -648,7 +648,7 @@ def _handle_selfupdate_locked(input_string=""):
     # 先看本机装的是什么，再决定要不要联网 —— 判断渠道不需要网络，
     # 早退一步就少一次「Fetching the latest version...」之后的失败。
     #
-    # 渠道是**这棵树跟的是哪条流**，记在 <base>/var/config.sh 的 MACWAVE_CHANNEL 里。
+    # 渠道是**这棵树跟的是哪条流**，记在 <prefix>/var/config.sh 的 MACWAVE_CHANNEL 里。
     # 0.1.0 起版本号是发布时刻，没有再能从版本串推出渠道的后缀。
     current = installed_version()
     current_build = installed_build()

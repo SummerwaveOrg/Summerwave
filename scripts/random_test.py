@@ -316,7 +316,7 @@ def setup_environment(layout):
     for target in executables + [layout.prefix / "lib" / "wave"]:
         target.chmod(0o755)
 
-    # 状态只有一份：<base>/var/config.sh。
+    # 状态只有一份：<prefix>/var/config.sh。
     # build 必须一起写：探针里带了构建号，而 selfupdate 的「有没有新版」
     # 是「版本优先、版本相同再看构建号」。只写 version 时，同版本不同构建号会被
     # 判成「有新版」，于是随机测试真的去更新安装树。

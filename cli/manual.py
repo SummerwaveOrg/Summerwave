@@ -164,7 +164,7 @@ def _page(text):
 
 def show_hint():
     """安装完成后的「怎么查手册」那两行 —— 由 install.sh 之类调用。"""
-    base = load_prefix()
-    print(f"  {base / 'man' / 'man1'}   man wave   (needs MANPATH from: "
-          f"eval \"$({base / 'lib' / 'wave'} shellenv)\")")
-    print(f"  {base / 'info'}   info wave   (needs texinfo), or: wave manual")
+    prefix = load_prefix()
+    print(f"  {prefix / 'man' / 'man1'}   man wave   (needs MANPATH from: "
+          f"eval \"$({prefix / 'lib' / 'wave'} shellenv)\")")
+    print(f"  {prefix / 'info'}   info wave   (needs texinfo), or: wave manual")

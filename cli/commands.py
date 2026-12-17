@@ -447,7 +447,7 @@ COMMANDS = (
         takes_input=True,
         listed=True,
         summary="Show which addresses packages are fetched from",
-        usage="wave mirror | wave mirror get [<name>] | wave mirror set <name> <value> | wave mirror set --all <base> | wave mirror unset <name>",
+        usage="wave mirror | wave mirror get [<name>] | wave mirror set <name> <value> | wave mirror set --all <url> | wave mirror unset <name>",
         desc="Show the address each kind of data is fetched from, including the built-in "
              "defaults for anything not overridden. `set` and `unset` write those settings "
              "into a per-user file that every wave command reads (macOS: "
@@ -455,7 +455,7 @@ COMMANDS = (
              "~/.config/summerwave/env.sh), which is what makes a mirror reachable from a "
              "GUI started by the Finder — no shell environment involved. A real environment "
              "variable still wins over the file. "
-             "`set --all <base>` takes one site address (e.g. "
+             "`set --all <url>` takes one site address (e.g. "
              "https://user:pass@mirror.example.cn/Summerwave) and writes all six entries — "
              "the site layout is ours, so it can be derived.",
         flags=[

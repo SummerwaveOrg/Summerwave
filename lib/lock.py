@@ -8,7 +8,7 @@
 # （它的内容完全可以从 Shore/<名>/<版本>/ 推导出来）。于是同时跑两个 wave 会撞在
 # 这几处，而且症状都不指向真正的原因：
 #
-#   - <base>/Shore/<名>/<版本>/：depsmanager.sh 先 `rm -rf` 再 `mv`，两个进程
+#   - <prefix>/Shore/<名>/<版本>/：depsmanager.sh 先 `rm -rf` 再 `mv`，两个进程
 #     同时进来的话，一个会把另一个刚写进去的文件删掉；
 #   - bin/：不带版本号的软链接互相踩；
 #   - .depped_pkg_* / .depped_dep_*：引用计数是"读-改-写"，并发就是丢更新，

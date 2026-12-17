@@ -61,7 +61,7 @@ pkg_key(v)      # 软件包版本：PEP 440 + 社区后缀
 - **`beta` / `rc` 不再是版本属性**。它们原本是「质量阶段」，而唯一真实的需求是
   「我跟不跟这条流」。合并成 `preview` 之后，`refuse_on_prerelease` 那段
   「beta 不许自更新」的逻辑整段消失——beta 就在 preview 流里，正常更新。
-- **渠道必须记在本机**（`<base>/var/config.sh` 的 `MACWAVE_CHANNEL`）。
+- **渠道必须记在本机**（`<prefix>/var/config.sh` 的 `MACWAVE_CHANNEL`）。
   旧设计是从版本号后缀（`-rc`）推出来的，时间戳版本让这个推导不可能。
   这不是退步：「我在跟哪条流」本来就是状态，不是版本号的属性。
 - **跨流升级走全量**：preview → stable 时，按目标版本的清单整体替换，避免两条

@@ -52,7 +52,7 @@ wave install hamc                        # 之后想装什么，先把它加进�
 三个容易踩的坑，脚本已经处理：
 
 - **目录结构必须是 `<root>/sealane/HEAD/<包>/…` 与 `<root>/bottle/<包>/…`** —— 这是
-  `wave mirror set --all <base>` 拼出来的路径，多一层或少一层都会 404。
+  `wave mirror set --all <url>` 拼出来的路径，多一层或少一层都会 404。
 - **必须有 `<api>/versions` 与 `<api>/<包>/versions`** —— 安装不带版本号时要先查版本
   列表，缺这一份会停在「cannot reach the package list」。
 - 回环 `http://` 是白名单里的例外（`net/domains.py` 的 `LOOPBACK_HOSTS`），不需要
