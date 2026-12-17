@@ -50,7 +50,7 @@ MacPorts has for `/opt/local/libexec/openssl3` and `xz-bootstrap`:
 - self-update is a bootstrap path: if the verifier is a system binary that
   disappears, no update can repair it. The bundled copy is a single static
   file (no dylibs), built from a pinned source tarball by
-  `build/ports/openssl-cli/build.sh`.
+  `SummerwaveOrg/Ports` (`openssl-cli/build.sh`).
 
 `install.sh` prefers, in order: the tree it just downloaded, the copy already in
 `<install root>/libexec/`, a download from `SummerwaveOrg/Runtime`. If none of

@@ -85,7 +85,7 @@ Apple 自带的第三方库，版本随 macOS 漂，甚至会被删（OpenSSL �
 
 ### 自编端口
 
-`build/ports/scripts/build-env.sh` 默认：
+`SummerwaveOrg/Ports` 的 `scripts/build-env.sh` 默认：
 
 ```bash
 MW_STRICT_SYSTEM_LIBS=1
@@ -98,7 +98,7 @@ MW_STRICT_SYSTEM_LIBS=1
 临时放行历史构建：
 
 ```bash
-MW_STRICT_SYSTEM_LIBS=0 bash build/ports/<包>/build.sh arm64
+MW_STRICT_SYSTEM_LIBS=0 bash ../Ports/<包>/build.sh arm64
 ```
 
 ### 上游重打

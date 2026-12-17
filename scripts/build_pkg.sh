@@ -120,7 +120,7 @@ chmod 755 "$RES/install.sh"
 # 只铺**安装器清单里那些文件**，不是整个仓库。清单就在 install.sh 里
 # （`MANIFEST_EOF` 那一段），是这一版真正会写进 /opt/macwave 的集合。
 # 直接把 git archive 整棵树铺进去也能装（多出来的没人读），但那是白扛 6 MB 的
-# release-4.6.0/ 与整个 build/ —— 而我们要发给朋友的文件越小越好。
+# release-4.6.0/ 历史快照 —— 而我们要发给朋友的文件越小越好。
 step "Laying out the tree (only what the installer installs)"
 mkdir -p "$WORK/tree"
 git -C "$REPO_DIR" archive --format=tar "$REF" | tar -xf - -C "$WORK/tree" \

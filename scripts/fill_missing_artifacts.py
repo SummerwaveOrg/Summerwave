@@ -20,7 +20,7 @@
 #   ssh <镜像> /root/mirror-sync/sync-run.sh  # 同步产物与 versions 清单
 #
 # 记住：这一条命令只能补「上游本来就有对应产物」的包。上游只发源码的包
-# （没有 macOS 二进制）会被 prepare_bottle 拦下并提示去 build/ports 加端口 ——
+# （没有 macOS 二进制）会被 prepare_bottle 拦下并提示去 SummerwaveOrg/Ports 加端口 ——
 # 那是另一件事，不能指望自动补。
 
 import argparse

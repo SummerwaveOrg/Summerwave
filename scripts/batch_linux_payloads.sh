@@ -22,6 +22,7 @@ set -o pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(dirname "$SCRIPT_DIR")"
+PORTS_DIR="${PORTS_DIR:-$(dirname "$REPO_DIR")/Ports}"
 BASE="${BASE:-$HOME/MacWaveOrg/bottle-1.0}"
 
 INFOSOURCE="${INFOSOURCE:-$HOME/Projects/SummerwaveOrg/SeaLane}"
@@ -106,7 +107,7 @@ fi
 if [[ "$UPLOAD" == "true" && -d "$OUT" ]]; then
     note "$(date '+%H:%M:%S') uploading from $OUT"
     # upload-bottle.sh 是「传一个删一个」的节奏；Linux 与 macOS 同一条 release 通道
-    if bash "$SCRIPT_DIR/../build/ports/scripts/upload-bottle.sh" "$OUT" >> "$LOG" 2>&1; then
+    if bash "$PORTS_DIR/scripts/upload-bottle.sh" "$OUT" >> "$LOG" 2>&1; then
         note "$(date '+%H:%M:%S') upload done"
     else
         note "$(date '+%H:%M:%S') upload FAILED — see $LOG"

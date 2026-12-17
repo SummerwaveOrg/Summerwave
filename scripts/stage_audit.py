@@ -357,7 +357,7 @@ def _check_macho_refs(report, root, strict_system_libs=False):
     """Mach-O 的 `LC_LOAD_DYLIB` / `LC_ID_DYLIB` 不许指向构建机的绝对路径。
 
     这一项只在 stage 是真实目录、且有 `otool` 时做 —— 归档里没有可执行的二进制。
-    与 `build/ports/scripts/selfbuilt_check.sh` 的同类检查判据一致，只是那边是给
+    与 `SummerwaveOrg/Ports` 的 `scripts/selfbuilt_check.sh` 同类检查判据一致，只是那边是给
     自编产物用的闸门，这里一样要拦上游产物。
 
     `strict_system_libs` 打开时，Apple 自带的第三方库（libz/libiconv/libcurl/...）

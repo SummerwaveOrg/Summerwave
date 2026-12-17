@@ -643,7 +643,7 @@ jobs:
   #   2. 实跑：真装真跑一次（静态只是必要条件，跑不通照样是坏包）
   #
   # 钉的标签要跟着地板走：地板从 15 抬到 16 时，这里改成 macos-16，
-  # 同时改 build/ports/scripts/build-env.sh 的 MW_DEPLOYMENT_TARGET_ARM64。
+  # 同时改 SummerwaveOrg/Ports 的 scripts/build-env.sh 的 MW_DEPLOYMENT_TARGET_ARM64。
   min-os-smoke:
     runs-on: macos-15
     timeout-minutes: 40

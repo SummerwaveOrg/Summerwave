@@ -300,7 +300,7 @@ if [[ "$BLOCKING" -eq 0 ]]; then
         printf '✅ 可以上线，但有 %d 项提醒（见上）\n' "$WARNED"
     fi
     printf '   下一步：原始产物传到 SummerwaveOrg/Bottle 的 <包名> release，再写索引记录；\n'
-    printf '          构建配方与溯源传到 MacWaveOrg/Ports 的同名 release\n'
+    printf '          构建配方与溯源提交到 SummerwaveOrg/Ports\n'
     exit 0
 fi
 printf '❌ 不可上线：%d 项阻塞（见上）\n' "$BLOCKING"

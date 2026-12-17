@@ -1015,7 +1015,7 @@ def prepare(infosource, kind, name, version, arch, out_dir, keep, prune=(), ca_b
                     f"🌊 Error: {current_name}@{current_version} ({current_kind}, {arch}) "
                     f"resolves to an upstream **source** tarball ({payload.name}), not an "
                     "installable payload.\n"
-                    "   这条记录从来没有发过 macOS 产物 —— 要走源码编：在 MacWaveOrg/Ports "
+                    "   这条记录从来没有发过 macOS 产物 —— 要走源码编：在 SummerwaveOrg/Ports "
                     "下加一个整树端口（照 zlib/build.sh），再把产物当 prebuilt 回填。")
             for ref in dep_list(fields):
                 dep_name, _, dep_version = ref.partition("@")

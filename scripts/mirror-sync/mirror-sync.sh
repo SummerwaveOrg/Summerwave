@@ -760,7 +760,7 @@ mw_say "第 7/8 步 · 部署地板审计（产物能不能在声明的最低 ma
 # 判据（不传 --infosource 时就是「比地板」）：
 #   记录声明了 min_os → 产物不得超过声明（声明诚实就不算问题）
 #   记录没声明        → 产物不得超过地板（超了就是谎报兼容性）
-# 地板与 build/ports/scripts/build-env.sh 是同一组值：arm64 = 15.0、amd64 = 12.0。
+# 地板与 SummerwaveOrg/Ports 的 scripts/build-env.sh 是同一组值：arm64 = 15.0、amd64 = 12.0。
 # **在服务器上对本地目录跑**：几千个文件的解压与读取都在本机，不用下载，几十秒。
 if (( DRY_RUN )); then
     note "演练模式：跳过"

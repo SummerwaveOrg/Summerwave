@@ -73,8 +73,8 @@ for path in sorted(repo.rglob("*.sh")):
     if ".git" in path.parts:
         continue
     _top = path.relative_to(repo).parts[0]
-    if _top.startswith("release-") or _top == "build":
-        # release-*/ 是发版资产的扁平副本；build/ 是内部构建工具集。
+    if _top.startswith("release-"):
+        # release-*/ 是发版资产的扁平副本。
         # 理由同下面 say 那一处：它们不会被用户粘贴到终端。
         continue
     text = path.read_text(encoding="utf-8", errors="replace")
@@ -153,9 +153,8 @@ for path in sorted(repo.rglob("*.sh")):
     # release-*/ 是 scripts/build_release_assets.sh 的产出（.gitignore 里就有它）：
     # 里面是某个旧版本快照的扁平副本，lint 它既没意义、又会让这里永远红。
     _top = path.relative_to(repo).parts[0]
-    if _top.startswith("release-") or _top == "build":
-        # release-*/ 是发版资产的扁平副本；build/ 是内部构建工具集
-        # （build/ports/*/build.sh 与 scripts/），不会被用户粘贴到终端。
+    if _top.startswith("release-"):
+        # release-*/ 是发版资产的扁平副本，不会被用户粘贴到终端。
         # 让它们守「不许 call say」这条没有收益，纳入规范是另一件事。
         continue
     for lineno, line in enumerate(path.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
@@ -222,7 +221,6 @@ BARE_BASH=$(cd "$REPO_DIR" && grep -rnE '(^[[:space:]]*|&&[[:space:]]*|\|\|[[:sp
     --include=*.sh --include=*.py --include=*.yml --include=*.md --include=*.mdc . 2>/dev/null \
     | grep -v '^\./\.git/' \
     | grep -v '^\./release-' \
-    | grep -v '^\./build/' \
     | grep -v 'shell_lint\.sh:' \
     | grep -vE ':[0-9]+:[[:space:]]*#' \
     | grep -vE ':[0-9]+:[[:space:]]*[a-z0-9._+-]+[[:space:]]{2,}by[[:space:]]' \

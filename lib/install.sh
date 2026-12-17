@@ -385,7 +385,7 @@ CORE_URL="$(mw_domain SUMMERWAVE_CORE_DOMAIN "${SUMMERWAVE_CORE_DOMAIN:-https://
 RUNTIME_URL="$(mw_domain SUMMERWAVE_RUNTIME_DOMAIN "${SUMMERWAVE_RUNTIME_DOMAIN:-https://github.com/SummerwaveOrg/Runtime/releases/download}")"
 CURL_VERSION="8.23.0"
 # 内置 openssl：安装器自己算 sha256、`wave selfupdate` 验安装器签名都用它。
-# 放在 libexec 而不是依赖 PATH，理由见 build/ports/openssl-cli/build.sh 的文件头。
+# 放在 libexec 而不是依赖 PATH，理由见 SummerwaveOrg/Ports 的 openssl-cli/build.sh 文件头。
 OPENSSL_VERSION="3.5.10"
 # 自带 CPython 的清单
 # 解释器单独一个仓库（体积与发布节奏都和自更新数据不同）

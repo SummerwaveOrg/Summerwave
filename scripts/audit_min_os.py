@@ -32,7 +32,7 @@
 # 注意地板以下不许挑刺：记录声明 10.12 而产物要 11.0，只影响 10.13 那批早就
 # 停更的机器，不在我们承诺范围内，报了也只是噪音。
 #
-# 地板与 build/ports/scripts/build-env.sh 同一组值。
+# 地板与 SummerwaveOrg/Ports 的 scripts/build-env.sh 同一组值。
 #
 # 注意：minos ≤ 地板只是**必要条件**。它能证明「没声明要更新的系统」，
 # 但证明不了「在旧系统上真的能跑」—— 那需要真机（或 CI 的固定版本 runner）。
@@ -47,7 +47,7 @@ import sys
 import tarfile
 from pathlib import Path
 
-# 与 build/ports/scripts/build-env.sh 同一组值。改那里时这里一起改。
+# 与 SummerwaveOrg/Ports 的 scripts/build-env.sh 同一组值。改那里时这里一起改。
 FLOOR = {"arm64": "15.0", "amd64": "12.0"}
 
 MACHO_MAGICS = {
@@ -438,7 +438,7 @@ def main():
         problems, checked, oldest = audit_tree(root, args.arch, floor, args.verbose)
         if checked == 0:
             # 一个 Mach-O 都没读到时报「通过」是最坏的一种绿：它看起来验证过了，
-            # 实际上什么也没查。常见手误是把 build/ports/out 这种**装着 .tar.bz2
+            # 实际上什么也没查。常见手误是把 Ports/out 这种**装着 .tar.bz2
             # 的目录**当 --tree 传进来 —— 归档不是解开的树，扫不到任何文件。
             archives = sum(1 for path in walk(root) if is_archive(os.path.basename(path)))
             hint = (f"（这里看起来装着 {archives} 个归档，用 --mirror 或先解开）"

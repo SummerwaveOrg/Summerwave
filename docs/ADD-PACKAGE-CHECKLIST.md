@@ -30,7 +30,7 @@
 | 3 | `SeaLane/README.md` 的 Supported Packages | 人 | 说明与事实不符 |
 | 4 | **`MacWave/README.md` + `README.zh-Hans.md`** | 人 | 同上，中英各一份 |
 | 5 | **`Pages/index.html`（summerwave.org）** | 人 | 官网清单少一个包 |
-| 6 | **recipe 与产物**（0.1.0 起在 `SummerwaveOrg/Summerwave` 的 `build/ports/`；历史产物在 `MacWaveOrg/Ports` 的 Release） | 人、审计 | 只有自建包才有这一处；缺了等于自建产物没有溯源（见[五之二](#五之二自建包上游不发-macos-产物怎么办)） |
+| 6 | **recipe 与产物**（recipe 在 `SummerwaveOrg/Ports`；历史产物在 `MacWaveOrg/Ports` 的 Release） | 人、审计 | 只有自建包才有这一处；缺了等于自建产物没有溯源（见[五之二](#五之二自建包上游不发-macos-产物怎么办)） |
 
 第 3、4、5 处是**同一份清单的三个副本**，格式一字不差。改就要三处一起改，
 下面第 6 步给了自动核对的办法。第 6 处只对自建包存在 —— 上游发了 macOS 产物的
@@ -175,7 +175,7 @@ MACWAVE_TEST=/tmp/s1 bash install.sh --ci && MACWAVE_TEST=/tmp/s1 /tmp/s1/opt/ma
 
 | 现象 | 含义 |
 | --- | --- |
-| `resolves to an upstream source tarball` | 这个包上游只发源码，没有 macOS 产物 —— 要去 `build/ports/` 加端口，脚本帮不了 |
+| `resolves to an upstream source tarball` | 这个包上游只发源码，没有 macOS 产物 —— 要去 `SummerwaveOrg/Ports` 加端口，脚本帮不了 |
 | `not provided by staging tree: /opt/homebrew/…` | 产物链着构建机的库，要么上游本来就这样（换版本），要么要自己编 |
 | 同一个 dylib 有两份（`zlib` 与 `libzlib`） | 依赖闭包里有两个提供者，重定位会判「歧义」，得统一到其中一个 |
 | `the payload cannot start on this machine` | 冒烟失败：依赖没装全，或者根本跑不起来 —— 不要上传 |
@@ -188,7 +188,7 @@ MACWAVE_TEST=/tmp/s1 bash install.sh --ci && MACWAVE_TEST=/tmp/s1 /tmp/s1/opt/ma
 三条规矩：
 
 1. **我们自己编的包**守地板：`arm64 = 15.0`、`amd64 = 12.0`
-   （`build/ports/scripts/build-env.sh` 的 `MW_DEPLOYMENT_TARGET_*`）。
+   （`SummerwaveOrg/Ports` 的 `scripts/build-env.sh` 的 `MW_DEPLOYMENT_TARGET_*`）。
 2. **上游产物**的部署目标是别人的构建机定的，我们改不了 —— 只能在索引记录里
    如实写 `min_os`，让客户端在旧系统上给出提示。
 3. `min_os` 缺失而产物实际要更高系统 = **谎报兼容性**，是最该修的一种。
@@ -369,9 +369,9 @@ python3 scripts/prepare_bottle.py --kind pkg --name python3 --version 3.15.2 \
     --graft https://conda.anaconda.org/conda-forge/noarch/pip-26.2.2-pyh145f28c_2.conda \
     --graft-sha256 05d34ae3b49973c05c0f2f0f742e202acc6145f733460a0798944b231efd5c1a
 
-# 源码交叉编（swipl / watch / gstat）：build/ports/<名>/build.sh <arch>
+# 源码交叉编（swipl / watch / gstat）：../Ports/<名>/build.sh <arch>
 SUMMERWAVE_DEPS_DOMAIN=https://<凭据>@mirror.repohub.top/Summerwave/deps \
-    /bin/bash build/ports/swipl/build.sh amd64
+    /bin/bash ../Ports/swipl/build.sh amd64
 ```
 
 交叉编有两处必须显式给，否则产物在 Intel 上是坏的：`-DSWIPL_ARCH=x86_64-darwin`
@@ -574,7 +574,7 @@ gh release list -R <owner>/<repo> --limit 40 --json tagName,publishedAt,isPrerel
 
 | 放哪 | 放什么 | 谁读 |
 | --- | --- | --- |
-| **`build/ports/`**（0.1.0 起在本仓；历史产物在 `MacWaveOrg/Ports` 的 Release） | 构建脚本 + recipe | 人、审计 |
+| **`SummerwaveOrg/Ports`**（独立仓库；历史产物在 `MacWaveOrg/Ports` 的 Release） | 构建脚本 + recipe | 人、审计 |
 | **`MacWaveOrg/Bottle`** 的 Release（tag = 包名） | 同样两个架构的产物，文件名按 `<包名>@<版本>.<架构>` | **客户端与镜像** |
 
 **这不是重复劳动，是硬约束。** 客户端的取件地址是拼出来的：
@@ -732,7 +732,7 @@ universal —— 索引里每个架构各一条记录）；编完 `codesign --fo
   写成别的值会在参数校验阶段就以 exit 2 退出；早期版本会一路走到架构比对，
   报成「架构不符」，看起来像产物的问题。
 
-实测数据与逐步命令在 `MacWaveOrg/Ports` 的 `aria2c/notes.md`。
+实测数据与逐步命令在 `SummerwaveOrg/Ports` 的 `aria2c/notes.md`。
 
 ### 坏了怎么止损
 
