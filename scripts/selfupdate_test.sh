@@ -472,15 +472,22 @@ def run(marker):
     return selfupdate.run_installer("v0.1.0@test", env, 60)
 
 
-# ① 好签名 → 执行
+# ① 好签名 → 执行，且明确告知安装器这是升级模式
 script = os.path.join(work, "install.sh")
 marker = os.path.join(work, "ran")
+mode_file = os.path.join(work, "installer-selfupdate")
 with open(script, "w", encoding="utf-8") as handle:
-    handle.write("#!/bin/bash\n: > " + marker + "\n")
+    handle.write(
+        "#!/bin/bash\n"
+        ": > " + marker + "\n"
+        "printf '%s' \"${MACWAVE_SELFUPDATE:-}\" > " + mode_file + "\n"
+    )
 sig = sign(script)
 fake_release(script, sig)
 result = run(marker)
 check("好签名 → install.sh 真的被执行", result.returncode == 0 and os.path.exists(marker))
+check("install.sh 收到 MACWAVE_SELFUPDATE=1",
+      os.path.exists(mode_file) and open(mode_file, encoding="utf-8").read() == "1")
 
 # ② 数据被改 → 拒绝，且不执行
 if os.path.exists(marker):

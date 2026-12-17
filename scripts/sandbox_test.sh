@@ -185,6 +185,38 @@ scenario_install() {
         "$([[ -e "$FAKE_HOME/.zshrc" ]] && echo yes || echo no)" "no"
 }
 
+scenario_selfupdate_mode() {
+    echo ""
+    echo "========== 1.1 selfupdate 升级模式 =========="
+
+    reset_state
+    install_run --ci
+    check "升级测试前置安装成功" "$?" "0"
+
+    # MACWAVE_SELFUPDATE=1 与旧版 selfupdate 只传 MACWAVE_UPDATE_VERSION 都必须
+    # 进入升级模式：只报更新结果，不再打印首次安装的 PATH 指引。
+    local label
+    for label in explicit legacy; do
+        if [[ "$label" == "explicit" ]]; then
+            OUT=$(MACWAVE_SELFUPDATE=1 /bin/bash -c "$(cat "$OFFLINE_INSTALLER")" \
+                  < /dev/null 2>&1)
+            RC=$?
+        else
+            OUT=$(MACWAVE_UPDATE_VERSION="$SANDBOX_VERSION" \
+                  /bin/bash -c "$(cat "$OFFLINE_INSTALLER")" < /dev/null 2>&1)
+            RC=$?
+        fi
+        check "升级模式（${label}）成功" "$RC" "0"
+        if [[ "$OUT" == *"Updated Summerwave"* ]] \
+           && [[ "$OUT" != *"wave shellenv"* ]] \
+           && [[ "$OUT" != *"add wave to your PATH"* ]]; then
+            pass "升级模式（${label}）不打印首次安装的 PATH 指引"
+        else
+            fail "升级模式（${label}）仍打印了 PATH 指引"
+        fi
+    done
+}
+
 scenario_cli_errors() {
     echo ""
     echo "========== 2. 参数校验 =========="
@@ -353,6 +385,7 @@ scenario_link_regression() {
 run_scenarios() {
     reset_state
     scenario_install
+    scenario_selfupdate_mode
     scenario_cli_errors
     scenario_mid_failure
     scenario_uninstall_confirm

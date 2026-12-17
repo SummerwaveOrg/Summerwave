@@ -1085,8 +1085,11 @@ fi
 #
 #   MACWAVE_SELFUPDATE=1        我在升级一棵已有的树（装哪棵树不传 —— 位置写死）
 #   MACWAVE_NEED_SUDO=1|0       提权结论沿用调用方的，不重新探测
+#
+# 0.3.12 及更早的 selfupdate 只设置了 MACWAVE_UPDATE_*，没有 MACWAVE_SELFUPDATE；
+# 同样按升级处理，否则从旧版本 selfupdate 上来会多打印一段首次安装的 PATH 指引。
 SELFUPDATE_MODE=false
-if [[ "${MACWAVE_SELFUPDATE:-}" == "1" ]]; then
+if [[ "${MACWAVE_SELFUPDATE:-}" == "1" || -n "${MACWAVE_UPDATE_VERSION:-}" ]]; then
     SELFUPDATE_MODE=true
 fi
 

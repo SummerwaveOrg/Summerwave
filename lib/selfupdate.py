@@ -486,6 +486,9 @@ def run_installer(tag, environment, overall_timeout):
         else:
             print("🌊 Installer signature OK.")
 
+        # 升级模式：不打印首次安装才需要的 PATH 指引。
+        environment = dict(environment)
+        environment["MACWAVE_SELFUPDATE"] = "1"
         return subprocess.run(["/bin/bash", script], env=environment, timeout=overall_timeout)
     finally:
         shutil.rmtree(work, ignore_errors=True)
@@ -769,7 +772,7 @@ def _handle_selfupdate_locked(input_string=""):
     else:
         print(f"{YELLOW}🌊 No installed version found, updating to {latest}...{RESET}")
 
-    # 分支与目标版本通过环境变量传给 selfupdate.sh，避免脚本自己去猜。
+    # 分支与目标版本通过环境变量传给目标版本的 install.sh，避免脚本自己去猜。
     # --max-time 也这样传：原样传文本，让脚本自己解析（它才是真正发请求的那一层）。
     #
     # 安装根不传：它是写死的（config/platforminfo.py），脚本自己就知道，
