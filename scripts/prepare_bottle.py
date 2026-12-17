@@ -727,19 +727,36 @@ def flatten_wrapper(target, force=False):
     （python-build-standalone 的 `install_only`）的顶目录就叫 `python/`，按名字看
     像内容目录，实际是包装目录。默认仍然不动它们：conda 的包有可能真的在根上
     放一个 `python/`，悄悄摊平就是丢结构。
+
+    macOS 应用包布局（OpenJDK 的 `jdk-*/Contents/Home/…`）按 `Contents/Home`
+    这一层收口：那里才是运行时根，`Info.plist`、`_CodeSignature`、`Contents/MacOS`
+    不属于要装进 Shore 的树。
     """
-    entries = list(target.iterdir())
-    if len(entries) != 1:
-        return None
-    only = entries[0]
-    if not only.is_dir() or only.is_symlink():
-        return None
-    if not force and only.name in CONTENT_DIRS:
-        return None
-    for entry in sorted(only.iterdir()):
-        shutil.move(str(entry), str(target / entry.name))
-    only.rmdir()
-    return only.name
+    flattened = []
+    allow_content = force
+    while True:
+        entries = list(target.iterdir())
+        if len(entries) != 1:
+            break
+        only = entries[0]
+        if not only.is_dir() or only.is_symlink():
+            break
+        if only.name == "Contents" and (only / "Home").is_dir():
+            home = only / "Home"
+            for entry in sorted(home.iterdir()):
+                shutil.move(str(entry), str(target / entry.name))
+            shutil.rmtree(only)
+            flattened.append("Contents/Home")
+            allow_content = False
+            continue
+        if not allow_content and only.name in CONTENT_DIRS:
+            break
+        for entry in sorted(only.iterdir()):
+            shutil.move(str(entry), str(target / entry.name))
+        only.rmdir()
+        flattened.append(only.name)
+        allow_content = False
+    return "/".join(flattened) if flattened else None
 
 
 def stage_target(stage, kind, name, version):

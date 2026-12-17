@@ -105,7 +105,7 @@ def find_missing(infosource, assets, kinds):
     return sorted(set(missing))
 
 
-def build_one(item, out_dir, cache, tsv, log, allow_apple_third_party=False):
+def build_one(item, out_dir, cache, tsv, log, allow_apple_third_party=False, no_smoke=False):
     kind, os_name, arch, name, version, filename = item
     target = out_dir / filename
     if target.is_file():
@@ -126,6 +126,8 @@ def build_one(item, out_dir, cache, tsv, log, allow_apple_third_party=False):
         cmd += ["--os", os_name]
     if allow_apple_third_party:
         cmd += ["--allow-apple-third-party"]
+    if no_smoke:
+        cmd += ["--no-smoke"]
     done = subprocess.run(cmd, capture_output=True, text=True)
     if done.returncode != 0:
         with lock:
@@ -185,6 +187,9 @@ def main():
                         help="pass through to prepare_bottle: accept payloads that link an "
                              "Apple system library (libiconv et al). Some upstream macOS "
                              "builds do, and the static audit otherwise rejects them")
+    parser.add_argument("--no-smoke", action="store_true",
+                        help="pass through to prepare_bottle: skip running every executable "
+                             "(needed for packages with interactive/GUI launchers)")
     args = parser.parse_args()
 
     infosource = pathlib.Path(args.infosource)
@@ -222,7 +227,7 @@ def main():
     with ThreadPoolExecutor(max_workers=args.jobs) as pool:
         results = list(pool.map(
             lambda item: build_one(item, out_dir, args.cache, tsv, log,
-                                          args.allow_apple_third_party), missing))
+                                   args.allow_apple_third_party, args.no_smoke), missing))
     failed = [item for item, ok in zip(missing, results) if not ok]
     print(f"🌊 built {len(missing) - len(failed)}, failed {len(failed)}")
     if failed:

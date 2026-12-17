@@ -472,6 +472,15 @@ want("默认不摊平 python/", pb.flatten_wrapper(pyflat), None)
 want("--flatten 时提上来", pb.flatten_wrapper(pyflat, force=True), "python")
 want("摊平后 bin 在根上", (pyflat / "bin" / "python3").is_file(), True)
 
+# macOS 应用包布局（OpenJDK）：jdk-*/Contents/Home 才是运行时根
+jdk = work / "jdk"
+(jdk / "jdk-25" / "Contents" / "Home" / "bin").mkdir(parents=True)
+(jdk / "jdk-25" / "Contents" / "Home" / "bin" / "java").write_text("#!/bin/sh\n", encoding="utf-8")
+(jdk / "jdk-25" / "Contents" / "Info.plist").write_text("plist", encoding="utf-8")
+want("Contents/Home 被摊平", pb.flatten_wrapper(jdk), "jdk-25/Contents/Home")
+want("JDK bin 在根上", (jdk / "bin" / "java").is_file(), True)
+want("应用包元数据不进树", not (jdk / "Contents").exists(), True)
+
 sys.exit(0 if ok else 1)
 PYEOF
 if [[ $? -eq 0 ]]; then
