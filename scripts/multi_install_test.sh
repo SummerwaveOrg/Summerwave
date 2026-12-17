@@ -138,6 +138,16 @@ if [ -L "$BASE/bin/test_x" ]; then
 else
     fail "test_x 没装上（一个坏名字拖垮了整批）"
 fi
+if [ -L "$BASE/bin/test_x@1.0" ]; then
+    pass "安装同时建了带版本号的链接 bin/test_x@1.0"
+else
+    fail "安装没有建带版本号的链接 bin/test_x@1.0"
+fi
+if [ -x "$BASE/bin/test_x@1.0" ] && [[ "$("$BASE/bin/test_x@1.0")" == "test_x" ]]; then
+    pass "test_x@1.0 可以直接调用"
+else
+    fail "test_x@1.0 不能直接调用"
+fi
 
 echo
 echo "========== 2. 逗号后面不带空格 =========="
@@ -220,6 +230,11 @@ if [ -L "$BASE/bin/test_y" ]; then
     fail "--no-link 仍然建出了 bin/test_y"
 else
     pass "--no-link 没有建 bin/test_y"
+fi
+if [ -L "$BASE/bin/test_y@1.0" ]; then
+    pass "--no-link 仍然建了带版本号的链接 bin/test_y@1.0"
+else
+    fail "--no-link 连带版本号的链接也没建"
 fi
 case "$OUT" in
     *"Link created at"*) fail "--no-link 还在宣称建了链接" ;;

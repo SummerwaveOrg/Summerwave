@@ -2,14 +2,18 @@
 
 # linker.py
 
-# 软件包的“不带版本号软链接”管理。0.1.0 的布局（见 configpaths）：
+# 软件包的软链接管理。0.1.0 的布局（见 configpaths）：
 #   binary -> ../Shore/{名称}/{版本号}/{名称}
 #   tree   -> ../Shore/{名称}/{版本号}/bin/{名称}   （安装目录里有 .is_a_tree）
 #   tree 的其余命令（dtc 的 fdtget、testdisk 的 photorec…）各链一条。
 # 链接全部落在 <根>/bin/（PATH 里唯一的目录），包与依赖同构地放在 Shore/ 下，
 # 靠 Note 里的 requested 区分 —— 所以这里不用再分「包目录」与「依赖目录」。
-# 装完软件包后会自动改指到最高版本；早期装的包可以用 `wave link` 补上，
-# 用 `wave unlink` 撤掉。
+#
+# 每个可执行文件有两条链接：
+#   - 不带版本号 {命令}        —— 跟随最高版本，安装/卸载会自动改指，`wave link` / `unlink` 管它；
+#   - 带版本号   {命令}@{版本} —— 每个已装版本各一条，`{命令}@{版本}` 永远可以直接调用，
+#                                 不受 `wave unlink` 与 `--no-link` 影响。
+# 早期装的包可以用 `wave link` 补上不带版本号的链接，`wave relink` 补上缺的链接。
 
 import os
 import sys
@@ -225,8 +229,35 @@ def unversioned_links():
 
 # -------------------- 链接操作 --------------------
 
+def _replace_symlink(directory, link_name, target):
+    # 建立或重指一条链接；已存在（含悬空链接）先删掉再建。
+    # 这个链接由我们自己按固定形状生成（相对路径，永远指向 bin/ 下），不来自产物，
+    # 所以它不可能越界 —— 与「包自带的符号链接必须检查目标」那条规则（见
+    # SECURITY.md）是两回事。产物里的链接由解压产生，需要在解压后单独遍历检查。
+    link = directory / link_name
+    assert_inside_entry(link, directory, "link path")
+    if link.is_symlink() or link.exists():
+        link.unlink()
+    link.symlink_to(target)
+    return link
+
+
+def _link_commands(name, version):
+    # 一个版本要链出去的全部命令：主命令 name，加整树包 bin/ 下的其余可执行文件。
+    return [name] + extra_bin_names(name, version)
+
+
+def _create_versioned_links(name, version, target_dir):
+    # 带版本号的链接：{命令}@{版本}。每个已装版本各一条，永远可用。
+    for bin_name in _link_commands(name, version):
+        if "@" in bin_name:
+            continue
+        _replace_symlink(target_dir, f"{bin_name}@{version}",
+                         link_target(name, version, bin_name))
+
+
 def create_link(name, version):
-    # 建立或重指 bin/{名称}（sudo 包是 sbin/{名称}）；已存在（含悬空链接）先删掉再建
+    # 建立或重指 bin/{名称}（sudo 包是 sbin/{名称}），连同带版本号的链接。
     name = require_safe_token(name, "package name")
     version = require_safe_token(version, "package version")
     target_dir = link_dir_for(name, version)
@@ -236,40 +267,34 @@ def create_link(name, version):
 
     # 改分类（旧版本在 bin、新版本声明 sudo）时，先清掉另一个目录里指向本包的所有链接。
     # 不能只看主命令：整树包的 fdtget、git-upload-pack 这些附属命令也要跟着搬。
+    # 带版本号的旧链接只清「同包同版本」那一条 —— 其它版本的链接还要留着。
     for directory in link_dirs():
         if directory == target_dir or not directory.is_dir():
             continue
         for stale in directory.iterdir():
-            if not stale.is_symlink() or "@" in stale.name:
+            if not stale.is_symlink():
                 continue
             target = os.readlink(stale)
+            if "@" in stale.name:
+                if _owner_from_target(target) == (name, version):
+                    stale.unlink()
+                continue
             if os.path.basename(target) != stale.name:
                 continue
             owner = _owner_from_target(target)
             if owner and owner[0] == name:
                 stale.unlink()
 
-    link = target_dir / name
-    assert_inside_entry(link, target_dir, "link path")
-    if link.is_symlink() or link.exists():
-        link.unlink()
     # 安装/重装是「我要这个命令」，之前 unlink 的意图作废（不然装完还是没链接）。
     _forget_unlinked(name)
 
-    # 这个链接由我们自己按固定形状生成（相对路径，永远指向 bin/ 下），不来自产物，
-    # 所以它不可能越界 —— 与「包自带的符号链接必须检查目标」那条规则（见
-    # SECURITY.md）是两回事。产物里的链接由解压产生，需要在解压后单独遍历检查。
-    link.symlink_to(link_target(name, version))
-
     # 整树包里的其余命令也各链一条，否则 dtc/testdisk 这类装完只剩主命令可用
-    for extra in extra_bin_names(name, version):
-        extra_link = target_dir / extra
-        assert_inside_entry(extra_link, target_dir, "link path")
-        if extra_link.is_symlink() or extra_link.exists():
-            extra_link.unlink()
-        extra_link.symlink_to(link_target(name, version, extra))
+    for bin_name in _link_commands(name, version):
+        _replace_symlink(target_dir, bin_name, link_target(name, version, bin_name))
 
-    return link
+    _create_versioned_links(name, version, target_dir)
+
+    return target_dir / name
 
 
 def linked_bin_names(name):
@@ -313,10 +338,10 @@ def remove_package_links(name):
 
 
 def remove_versioned_links(name, version):
-    """摘掉 `bin/{链接名}@{版本}` 这一类链接 —— 旧布局（MacWave 4.x）安装时留下的。
+    """摘掉 `bin/{链接名}@{版本}` 这一类链接（安装时与不带版本号的一起建）。
 
     整树包的每个可执行文件各有一条（`git-upload-pack@2.56.1`），链接名不等于包名，
-    只能靠目标路径里的 `{包名}@{版本}` 段认领。卸载只删主命令那一条会留下这些，
+    只能靠目标路径里的 `{包名}/{版本}` 段认领。卸载只删主命令那一条会留下这些，
     random_test 的「bin/ 没有残留」就是这么红的。
     """
     name = require_safe_token(name, "package name")
@@ -433,12 +458,31 @@ def relink_missing(packages=None):
         versions = installed_versions(name)
         if not versions:
             continue
+
+        # 带版本号的链接：每个已装版本都补齐（`{命令}@{版本}` 永远可调用）。
+        # 它们不以 created 计数/报告：`relink` 的输出沿用「不带版本号链接」的语义。
+        for one in versions:
+            target_dir = link_dir_for(name, one)
+            if not target_dir.is_dir() and not os.access(str(target_dir.parent), os.W_OK):
+                continue
+            if target_dir.is_dir() and not os.access(str(target_dir), os.W_OK):
+                continue
+            target_dir.mkdir(parents=True, exist_ok=True)
+            for bin_name in _link_commands(name, one):
+                if "@" in bin_name:
+                    continue
+                link = target_dir / f"{bin_name}@{one}"
+                if link.is_symlink() or link.exists():
+                    continue
+                assert_inside_entry(link, target_dir, "link path")
+                link.symlink_to(link_target(name, one, bin_name))
+
         version = linked_version(name)
         if version not in versions:
             version = get_max_version(versions)
 
         target_dir = link_dir_for(name, version)
-        for bin_name in [name] + extra_bin_names(name, version):
+        for bin_name in _link_commands(name, version):
             if "@" in bin_name or bin_name in refused:
                 continue
             link = target_dir / bin_name

@@ -365,6 +365,8 @@ wave install jq --proxy http://proxy.corp:3128
 
 手动 `wave unlink {package_name}` 过的软件包会被记住，之后的卸载不会重新为它建立链接。
 
+已有安装树可以用 `wave relink --all` 补齐缺失的链接（包括本版补上的 `{命令}@{版本}` 带版本号链接）。
+
 ## 🌊 命令参考
 
 ```

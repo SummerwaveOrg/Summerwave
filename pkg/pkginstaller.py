@@ -2012,7 +2012,8 @@ def _install_single_locked(input_string):
     # 以前这里对绝对路径的旧产物跑一遍 transfer.sh，那条兼容路径已删除。
     steplog.detail("bottles are position-independent at build time; no rewrite needed")
 
-    # 12. 把不带版本号的软链接指到刚装好的版本（--no-link 可跳过）
+    # 12. 把不带版本号的软链接指到刚装好的版本（--no-link 可跳过）。
+    #     带版本号的链接（`{命令}@{版本}`）已经由 shell 那一步建好，--no-link 不影响它们。
     linked = False
     if not no_link:
         try:

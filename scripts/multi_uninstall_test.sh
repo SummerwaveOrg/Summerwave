@@ -157,6 +157,12 @@ case "$LIST" in
     *two@*) fail "two 没卸掉：$LIST" ;;
     *) pass "two 也没了" ;;
 esac
+if [ ! -e "$BASE/bin/one@1.0" ] && [ ! -e "$BASE/bin/one@2.0" ] \
+        && [ ! -e "$BASE/bin/two@1.0" ]; then
+    pass "卸载把带版本号的链接一并清掉了"
+else
+    fail "卸载后 bin/ 里还留着带版本号的链接"
+fi
 case "$LIST" in
     *three@*) pass "没点名的 three 没被碰" ;;
     *) fail "three 被误删" ;;

@@ -132,6 +132,11 @@ check "linkquery 报告 $PKG => $VER" "$(python3 "$WAVE_BIN" linkquery "$PKG")" 
 RUN_OUTPUT=$("$UNV")
 check "不带版本号也能跑" "$([[ "$RUN_OUTPUT" == *"Test Successful! (no-extension)"* ]] && echo yes || echo no)" "yes"
 check "带版本号的链接不受影响" "$(link_state "$VERSIONED_LINK")" "yes"
+# 带版本号的链接可能缺失（老安装树 / 手工删掉）：wave link 要一并补齐。
+rm -f "$VERSIONED_LINK"
+python3 "$WAVE_BIN" link "$PKG" </dev/null >/dev/null
+check "link 补齐带版本号的链接" "$(link_state "$VERSIONED_LINK")" "yes"
+check "带版本号可以直接调用" "$("$VERSIONED_LINK")" "Test Successful! (no-extension)"
 
 echo ""
 echo "========== 2. unlink 与 link =========="
@@ -283,6 +288,8 @@ check "9.11 全部正常时 -a 退出码为 0" "$TREE_ALL_EXIT" "0"
 python3 "$WAVE_BIN" unlink "$PKG" >/dev/null
 check "9.12 unlink 后主命令链接消失" "$(link_state "$UNV")" "no"
 check "9.13 unlink 后其余命令的链接也消失" "$(link_state "$EXTRA_UNV")" "no"
+check "9.13b unlink 不动带版本号的链接" "$(link_state "$BIN_DIR/$PKG@$VER")" "yes"
+check "9.13c 附属命令的带版本号链接也还在" "$(link_state "$BIN_DIR/$PKG-extra@$VER")" "yes"
 # 卸载同样要摘掉它们。只删「链接名 == 包名」那一条会留下死链：命令变成 command not
 # found，`linkquery -a` 还会把它报成孤儿（random_test 就是这么发现的）。
 install_fake_tree "$VER"
@@ -318,6 +325,7 @@ check "10.2 新命令一开始没有链接" "$(link_state "$BIN_DIR/$PKG-new")" 
 
 RE_OUT=$(python3 "$WAVE_BIN" relink "$PKG" </dev/null)
 check "10.3 relink 之后新命令有链接" "$(link_state "$BIN_DIR/$PKG-new")" "yes"
+check "10.3b relink 也给新命令补了带版本号的链接" "$(link_state "$BIN_DIR/$PKG-new@3.0")" "yes"
 check "10.4 relink 报告补了哪个命令" \
     "$(printf '%s\n' "$RE_OUT" | grep -c "$PKG-new")" "1"
 
@@ -331,7 +339,7 @@ RE_OUT=$(python3 "$WAVE_BIN" relink "$PKG" </dev/null)
 check "10.7 没有可补的时候直说" \
     "$(printf '%s\n' "$RE_OUT" | grep -c "Nothing to relink")" "1"
 
-rm -f "$BIN_DIR/$PKG-new"
+rm -f "$BIN_DIR/$PKG-new" "$BIN_DIR/$PKG-new@3.0"
 rm -rf "${PAYLOAD_DIR:?}/${PKG:?}/3.0"
 
 echo ""
@@ -350,6 +358,7 @@ check "11.2 sudo 包不再出现在 bin/" "$(link_state "$BIN_DIR/$PKG")" "no"
 check "11.3 linkquery 仍能看到版本" "$(python3 "$WAVE_BIN" linkquery "$PKG")" "🌊 $PKG => 4.0"
 python3 "$WAVE_BIN" unlink "$PKG" </dev/null >/dev/null
 check "11.4 unlink 摘掉的是 sbin/ 的链接" "$(link_state "$SBIN_DIR/$PKG")" "no"
+check "11.4b unlink 不动带版本号的链接" "$(link_state "$SBIN_DIR/$PKG@4.0")" "yes"
 python3 "$WAVE_BIN" link "$PKG" </dev/null >/dev/null
 check "11.5 link 重新建到 sbin/" "$(link_state "$SBIN_DIR/$PKG")" "yes"
 rm -rf "${PAYLOAD_DIR:?}/${PKG:?}/4.0" "${PAYLOAD_DIR:?}/${PKG:?}/3.9"

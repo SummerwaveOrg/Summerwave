@@ -381,6 +381,8 @@ Since MacWave 2.4, once a versionless link exists, Summerwave keeps it pointing 
 
 A manual `wave unlink {package_name}` is remembered: a later uninstall will not re-create the link for that package.
 
+`wave relink --all` backfills missing links in an existing installation (including the versioned `{command}@{version}` links introduced in this build).
+
 ## 🌊 Command Reference
 
 ```

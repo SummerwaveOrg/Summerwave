@@ -133,6 +133,13 @@ if python3 "$WAVE_BIN" install "test_bin_zip@1.0" --no-link </dev/null >/dev/nul
         echo -e "${GREEN}🌊 PASS: install --no-link skipped the unversioned link${RESET}"
         PASSED=$((PASSED + 1))
     fi
+    if [[ -L "$BIN_DIR/test_bin_zip@1.0" ]]; then
+        echo -e "${GREEN}🌊 PASS: install --no-link still created the versioned link${RESET}"
+        PASSED=$((PASSED + 1))
+    else
+        echo -e "${RED_BOLD}🌊 FAIL: install --no-link skipped the versioned link bin/test_bin_zip@1.0${RESET}"
+        FAILED=$((FAILED + 1))
+    fi
     python3 "$WAVE_BIN" uninstall "test_bin_zip@1.0" >/dev/null 2>&1 || true
 else
     echo -e "${RED_BOLD}🌊 FAIL: install test_bin_zip@1.0 --no-link${RESET}"

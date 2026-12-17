@@ -436,8 +436,48 @@ mw_link_tree_binaries() {
 
 # -------------------- 软链接 --------------------
 
+mw_remove_link_in_other_subdir() {
+    # 重装/改分类：清掉另一个目录里指向同一个包同一个版本的旧链接。
+    # 只看“名字”会误删别的包的同名命令，所以必须核对目标路径。
+    local prefix="$1"
+    local link_name="$2"
+    local other other_path
+    for other in bin sbin; do
+        [[ "$other" == "${MW_LINK_SUBDIR:-bin}" ]] && continue
+        other_path="$prefix/$other/$link_name"
+        [[ -L "$other_path" ]] || continue
+        case "$(readlink "$other_path")" in
+            *"/$MW_NAME/"*) rm -f "$other_path" ;;
+        esac
+    done
+}
+
+mw_create_versioned_link() {
+    # bin/{链接名}@{版本号} -> ../{相对目录}/{目标名}
+    # 带版本号的链接永远建（`{命令}@{版本}` 任何已装版本都能直接调用）；
+    # `--no-link` 只关掉不带版本号的那条，不影响这里。
+    local prefix="$1"
+    local relative_dir="$2"
+    local target_name="$3"
+    local link_name="$4"
+    local version="$5"
+
+    local links_dir="$prefix/${MW_LINK_SUBDIR:-bin}"
+    local link_path="$links_dir/${link_name}@${version}"
+    mw_assert_inside "$link_path"
+
+    mkdir -p "$links_dir"
+    if [[ -L "$link_path" || -e "$link_path" ]]; then
+        rm -f "$link_path"
+    fi
+
+    ln -s "../$relative_dir/$target_name" "$link_path"
+}
+
 mw_create_link() {
-    # bin/{链接名} -> ../{相对目录}/{目标名}（无版本号：0.1.0 起 links/ 并入 bin/）
+    # 建两条链接：
+    #   bin/{链接名}@{版本号} -> ../{相对目录}/{目标名}（永远建）
+    #   bin/{链接名}          -> ../{相对目录}/{目标名}（不带版本号；--no-link 跳过）
     # 软件包：链接名 = 可执行文件名；依赖：每个 bin/ 下的可执行文件各一条
     local prefix="$1"
     local relative_dir="$2"
@@ -445,9 +485,13 @@ mw_create_link() {
     local link_name="$4"
     local version="$5"
 
+    mw_create_versioned_link "$prefix" "$relative_dir" "$target_name" "$link_name" "$version"
+    mw_remove_link_in_other_subdir "$prefix" "${link_name}@${version}"
+
     # `wave install --no-link` 由 pkg/pkginstaller.py 通过这个变量传下来。
     # 以前只 Python 那一步认得旗标，而链接其实是这里建的 —— 于是旗标形同虚设，
     # `install --no-link` 照样会建出 bin/<名>（scripts/format_test.sh 一直在报）。
+    # 它只跳过不带版本号的那条；`{命令}@{版本}` 照建。
     if [[ -n "${MW_NO_LINK:-}" ]]; then
         return 0
     fi
@@ -457,18 +501,7 @@ mw_create_link() {
     mw_assert_inside "$link_path"
 
     mkdir -p "$links_dir"
-
-    # 重装/改分类：清掉另一个目录里指向同一个包同一个版本的旧链接。
-    # 只看“名字”会误删别的包的同名命令，所以必须核对目标路径。
-    local other_path
-    for other in bin sbin; do
-        [[ "$other" == "${MW_LINK_SUBDIR:-bin}" ]] && continue
-        other_path="$prefix/$other/$link_name"
-        [[ -L "$other_path" ]] || continue
-        case "$(readlink "$other_path")" in
-            *"/$MW_NAME/"*) rm -f "$other_path" ;;
-        esac
-    done
+    mw_remove_link_in_other_subdir "$prefix" "$link_name"
 
     # 重装场景：软链接已存在则先删除再创建
     if [[ -L "$link_path" || -e "$link_path" ]]; then
