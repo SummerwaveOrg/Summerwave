@@ -623,6 +623,7 @@ hurl             by Orange-OpenSource
 hx               by Helix contributors
 hyperfine        by sharkdp
 ipsw             by blacktop
+java             by Eclipse Adoptium
 jj               by Jujutsu contributors
 jless            by Paul Julius Martinez
 jq               by Stephen Dolan, Nicolas Williams, et al.
