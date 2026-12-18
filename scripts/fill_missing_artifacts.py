@@ -40,7 +40,6 @@ import components  # noqa: E402
 
 components.add_to_sys_path()
 
-import domains  # noqa: E402
 import platforminfo  # noqa: E402
 from sync_payloads import read_record, records  # noqa: E402
 
@@ -147,7 +146,12 @@ def build_one(item, out_dir, cache, tsv, log, allow_apple_third_party=False, no_
 
 
 def upload(row_groups, out_dir, repo, create_missing):
-    """按包名分组上传；release 不存在就建（产物仓库是「一个包一个 release」）。"""
+    """按包名分组上传；release 不存在就建（产物仓库是「一个包一个 release」）。
+
+    返回 (uploaded, failures)：uploaded 是**确实上传成功**的产物文件名集合。
+    回填索引只认这一份 —— 某个包上传失败时，它的记录不能指向不存在的字节。
+    """
+    uploaded = set()
     failures = []
     for name, files in sorted(row_groups.items()):
         existing = subprocess.run(["gh", "release", "view", name, "--repo", repo],
@@ -163,8 +167,21 @@ def upload(row_groups, out_dir, repo, create_missing):
         if done.returncode != 0:
             failures.append((name, done.stderr.strip()[-200:]))
         else:
+            uploaded.update(files)
             print(f"   uploaded {name}: {len(files)}")
-    return failures
+    return uploaded, failures
+
+
+def filter_uploaded_rows(tsv_path, uploaded):
+    """从 tsv 里挑出产物**确实上传成功**的行；没上传的不许回填索引。"""
+    rows, skipped = [], 0
+    for line in tsv_path.read_text(encoding="utf-8").splitlines():
+        fields = line.split("\t")
+        if len(fields) == 6 and fields[4] in uploaded:
+            rows.append(line)
+        else:
+            skipped += 1
+    return rows, skipped
 
 
 def main():
@@ -182,7 +199,8 @@ def main():
     parser.add_argument("--jobs", type=int, default=4)
     parser.add_argument("--apply", action="store_true",
                         help="真的打、上传、回填（默认只报告）")
-    parser.add_argument("--no-upload", action="store_true")
+    parser.add_argument("--no-upload", action="store_true",
+                        help="只构建，不上传，也不回填索引")
     parser.add_argument("--allow-apple-third-party", action="store_true",
                         help="pass through to prepare_bottle: accept payloads that link an "
                              "Apple system library (libiconv et al). Some upstream macOS "
@@ -233,24 +251,36 @@ def main():
     if failed:
         print(f"   详见 {log}")
 
-    if not args.no_upload and not failed:
+    uploaded = set()
+    if not args.no_upload:
+        # 部分构建失败也要上传成功的那些；否则下次重跑时这些产物还要再打一遍，
+        # 而且索引回填会被整批拖住。只有上传成功的产物才允许回填索引。
         groups = {}
         for _kind, _os_name, _arch, name, _version, filename in missing:
             if (out_dir / filename).is_file():
                 groups.setdefault(name, []).append(filename)
-        print(f"\n🌊 uploading {sum(len(v) for v in groups.values())} file(s) "
-              f"to {args.repo} …", flush=True)
-        problems = upload(groups, out_dir, args.repo, create_missing=True)
-        for name, error in problems:
-            print(f"   ❌ {name}: {error}")
-        if problems:
-            failed.extend(problems)
+        if groups:
+            print(f"\n🌊 uploading {sum(len(v) for v in groups.values())} file(s) "
+                  f"to {args.repo} …", flush=True)
+            uploaded, problems = upload(groups, out_dir, args.repo, create_missing=True)
+            for name, error in problems:
+                print(f"   ❌ {name}: {error}")
+            if problems:
+                failed.extend(problems)
+    else:
+        print("\n🌊 --no-upload: skipping upload and index write-back.", flush=True)
 
-    if tsv.is_file():
+    if tsv.is_file() and uploaded:
+        rows, skipped = filter_uploaded_rows(tsv, uploaded)
         print("\n🌊 writing sha256/file back into the index …")
-        subprocess.run([sys.executable, str(SCRIPT_DIR / "apply_rebuilt_records.py"),
-                        "--tsv", str(tsv), "--prebuilt", str(out_dir), "--apply"],
-                       check=False)
+        if skipped:
+            print(f"   skipped {skipped} row(s) whose artifact was not uploaded")
+        if rows:
+            uploaded_tsv = tsv.with_name(tsv.name + ".uploaded")
+            uploaded_tsv.write_text("\n".join(rows) + "\n", encoding="utf-8")
+            subprocess.run([sys.executable, str(SCRIPT_DIR / "apply_rebuilt_records.py"),
+                            "--tsv", str(uploaded_tsv), "--prebuilt", str(out_dir), "--apply"],
+                           check=False)
 
     print("\n🌊 Next:")
     print(f"   git -C {infosource} commit -am 'feat(index): 回填新版本的 sha256/file' && git push")
