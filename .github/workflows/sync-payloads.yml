@@ -68,7 +68,7 @@ jobs:
           python-version: "3.14"
 
       - name: Install requests
-        run: python3 -m pip install --quiet requests
+        run: python3 -m pip install --quiet requests packaging
 
       - name: Resolve inputs
         id: opts
