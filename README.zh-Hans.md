@@ -655,6 +655,7 @@ oh-my-posh       by Jan De Dobbeleer
 ollama           by ollama
 palera1n         by palera1n Team
 pandoc           by John MacFarlane
+pipx             by pipx contributors
 protoc           by Google LLC
 pyenv            by pyenv contributors
 raku             by The Raku community
