@@ -50,7 +50,7 @@ signed at build time and never rewritten afterwards. Full method, the two cases 
 
 ## 🌊 Latest Version
 
-0.3.12, released 2026-12-17
+0.4.0, released 2026-12-19
 
 ## 🌊 About Summerwave 
 
@@ -496,7 +496,8 @@ wave search --all                  List every package in the index
     --json                         Print {query, all, packages} — for GUIs and scripts
 
 Installed Packages:
-wave list                          Two columns, one 🌊 per line
+wave list                          Two columns, one 🌊 per line; an index alias is
+                                   shown in parentheses, e.g. java@1.0 (alias: openjdk)
 wave list --raw                    One name per line, no 🌊 — for scripts
 wave list --json                   One object: each package and all its installed versions
 wave linkquery                     Where every versionless link points (name => version)
@@ -534,6 +535,14 @@ wave outdated                      Only the installed packages that have an upda
     --all                          Keep the up-to-date rows too
 
 ```
+
+**Aliases.** If the index declares an alias for a package (for example `openjdk`
+for `java`), you can pass it anywhere a package name is accepted (`wave install
+openjdk`, `wave info openjdk`, `wave uninstall openjdk`, `wave search openjdk`).
+It resolves to the canonical package before anything is fetched, so the install
+directory and the command link are still `Shore/java/<version>` and `bin/java`.
+`wave list` shows `java@21.0.13.1 (alias: openjdk)`; `which openjdk` prints
+nothing, because an alias is not a command link.
 
 **Questions without a terminal.** Installing asks up to three things: the package declares
 a newer macOS than yours, you passed `--skip-ssl`, and `-X` would delete old versions.

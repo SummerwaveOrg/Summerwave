@@ -49,7 +49,7 @@ macOS 12.7.6（Intel）上端到端实测通过——也就是说 12 技术上�
 
 ## 🌊 最新版本
 
-0.3.12，发布于 2026-12-17
+0.4.0，发布于 2026-12-19
 
 ## 🌊 关于Summerwave
 
@@ -476,7 +476,8 @@ wave search --all                  List every package in the index
     --json                         Print {query, all, packages} — for GUIs and scripts
 
 Installed Packages:
-wave list                          Two columns, one 🌊 per line
+wave list                          Two columns, one 🌊 per line; an index alias is
+                                   shown in parentheses, e.g. java@1.0 (alias: openjdk)
 wave list --raw                    One name per line, no 🌊 — for scripts
 wave list --json                   One object: each package and all its installed versions
 wave linkquery                     Where every versionless link points (name => version)
@@ -514,6 +515,13 @@ wave outdated                      Only the installed packages that have an upda
     --all                          Keep the up-to-date rows too
 
 ```
+
+**别名。** 索引里可以给软件包声明别名（例如 `java` 的别名 `openjdk`），凡是接受
+包名的地方都能写它（`wave install openjdk`、`wave info openjdk`、`wave uninstall
+openjdk`、`wave search openjdk`）。别名在取任何文件之前就解析成规范包名，所以安装
+目录仍是 `Shore/java/<版本>`、命令链接仍是 `bin/java`；`wave list` 显示
+`java@21.0.13.1 (alias: openjdk)`，而 `which openjdk` 什么也不输出 —— 别名不是命令
+链接。
 
 **没有终端时的询问。** 安装过程中最多会问三件事：包声明的 macOS 比本机新、你写了
 `--skip-ssl`、`-X` 会删掉旧版本。`-y / --yes` 一次回答这三件。没有它时，问不到人的
