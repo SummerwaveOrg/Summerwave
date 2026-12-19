@@ -6,7 +6,7 @@
 #
 # 一张表同时喂四个地方：
 #
-#   1. lib/wave.py          命令分发（名字 → 模块 / 处理函数 / 要不要传命令行）
+#   1. cli/args.py          命令分发（名字 → 模块 / 处理函数 / 要不要传命令行）
 #   2. `wave -h`            Commands 一节的每一行（名字 + 一句话）
 #   3. `wave <cmd> --help`  用法 / 说明 / 旗标 / 示例
 #   4. man/ 与 info/        由 scripts/build_docs.py 从 2、3 生成
@@ -265,8 +265,9 @@ COMMANDS = (
         summary="List installed packages",
         usage="wave list [--raw|--json]",
         desc="List the packages you have installed, with their versions, in two "
-             "columns. --json prints one object instead, with every installed "
-             "version of each package.",
+             "columns. Index aliases are shown in parentheses after the installed "
+             "name (for example `java@21.0.13.1 (alias: openjdk)`). --json prints "
+             "one object instead, with every installed version of each package.",
         flags=[
             ("--raw", "Plain output for scripts: one name per line, no emoji, no columns"),
             ("--json", "Print as JSON: one object with each package and all its installed versions"),
@@ -326,7 +327,8 @@ COMMANDS = (
         listed=True,
         summary="Display detailed information about a package",
         usage="wave info <package> [--json|--yaml|--toml|--raw]",
-        desc="Show author, description, homepage and the installed / available versions.",
+        desc="Show author, description, homepage, aliases and the installed / "
+             "available versions. Accepts any alias declared by the index.",
         flags=[
             ("--json", "Print as JSON"),
             ("--yaml", "Print as YAML"),

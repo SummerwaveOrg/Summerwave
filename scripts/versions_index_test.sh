@@ -60,7 +60,7 @@ EOF
 }
 
 SHA="$(printf 'a%.0s' {1..64})"
-printf 'kind: "pkg"\nbin_name: "jq"\n' > "$INFO/jq/_jq@common"
+printf 'kind: "pkg"\nbin_name: "jq"\naliases: "jqj"\n         "json"\n' > "$INFO/jq/_jq@common"
 record "$INFO/jq/_jq@1.8.2.macos-arm64" "$SHA" "jq-macos-arm64"
 record "$INFO/jq/_jq@1.8.2.macos-amd64" "$SHA" "jq-macos-amd64"
 # yq 有记录但镜像里没有产物 —— 必须被排除
@@ -80,6 +80,8 @@ check "包名清单写成 jq" "$(cat "$INFO/versions")" "jq"
 check "两个架构都进同一份版本清单" \
     "$(tr '\n' ' ' < "$INFO/jq/versions")" \
     "jq@1.8.2.macos-amd64 jq@1.8.2.macos-arm64 "
+check "多个别名都写成 ALIASES.toml 的 [aliases] 条目" "$(cat "$INFO/ALIASES.toml")" \
+    "$(printf '# ALIASES.toml — alias = canonical package name (generated; do not edit)\n[aliases]\njqj = \"jq\"\njson = \"jq\"')"
 
 echo
 echo "========== 1b. 根目录的 INDEX.md（给人看的） =========="
@@ -129,6 +131,8 @@ check "旧的版本清单也删掉了" \
     "$([[ -f "$INFO/jq/versions" ]] && echo present || echo gone)" "gone"
 check "INDEX.md 也跟着删掉（不留下一个指向空索引的总览）" \
     "$([[ -f "$INFO/INDEX.md" ]] && echo present || echo gone)" "gone"
+check "别名映射也删掉（不留下一个指向已清空索引的别名）" \
+    "$([[ -f "$INFO/ALIASES.toml" ]] && echo present || echo gone)" "gone"
 
 echo
 echo ""

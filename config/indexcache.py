@@ -13,6 +13,7 @@
 import json
 import os
 import time
+import tomllib
 from pathlib import Path
 
 import configpaths
@@ -22,6 +23,7 @@ import platforminfo
 CATALOG_NAME = "catalog.json"
 SHA_NAME = "catalog.sha256"
 ETAG_NAME = "catalog.etag"
+ALIASES_NAME = "aliases"
 TMP_SUFFIX = ".tmp"
 
 # 客户端认得的最高 schema。比自己高的快照一律当「读不懂」处理：新版生成端可能
@@ -51,6 +53,10 @@ def sha_path(prefix=None):
 
 def etag_path(prefix=None):
     return cache_dir(prefix) / ETAG_NAME
+
+
+def aliases_path(prefix=None):
+    return cache_dir(prefix) / ALIASES_NAME
 
 
 # -------------------- 读 --------------------
@@ -154,10 +160,55 @@ def discard_etag(prefix=None):
         pass
 
 
+def parse_aliases(text):
+    # ALIASES.toml：`[aliases]` 表里 `别名 = "包名"` 一行一条。
+    # 读不懂（错误页、半个文件、表形状不对）一律当「没有别名」——
+    # 它只是输入解析的加速条目，不该让 install / info 这种命令失败。
+    try:
+        document = tomllib.loads(text or "")
+    except (tomllib.TOMLDecodeError, ValueError):
+        return {}
+    table = document.get("aliases")
+    if not isinstance(table, dict):
+        return {}
+    mapping = {}
+    for alias, package in table.items():
+        if isinstance(alias, str) and alias and isinstance(package, str) and package:
+            mapping.setdefault(alias, package)
+    return mapping
+
+
+def load_aliases(prefix=None):
+    # 上次取到的 ALIASES.toml 文件（可选缓存，没有就返回空映射）。
+    try:
+        text = aliases_path(prefix).read_text(encoding="utf-8")
+    except OSError:
+        return {}
+    return parse_aliases(text)
+
+
+def store_aliases(text, prefix=None):
+    directory = cache_dir(prefix)
+    target = aliases_path(prefix)
+    scratch = target.with_name(target.name + TMP_SUFFIX)
+    try:
+        directory.mkdir(parents=True, exist_ok=True)
+        scratch.write_text(text, encoding="utf-8")
+        scratch.replace(target)
+        return True
+    except OSError:
+        try:
+            scratch.unlink()
+        except OSError:
+            pass
+        return False
+
+
 def discard(prefix=None):
     # 删除整份快照（`wave index clear`）。返回删掉的路径数，0 表示本来就没有。
     removed = 0
-    for path in (catalog_path(prefix), etag_path(prefix), sha_path(prefix)):
+    for path in (catalog_path(prefix), etag_path(prefix), sha_path(prefix),
+                 aliases_path(prefix)):
         try:
             path.unlink()
             removed += 1
@@ -213,3 +264,51 @@ def versions(name, arch, document=None, prefix=None):
 
 def latest(name, document=None, prefix=None):
     return (find(name, document, prefix) or {}).get("latest") or ""
+
+
+def aliases(name, document=None, prefix=None):
+    value = meta(name, document, prefix).get("aliases")
+    return list(value) if isinstance(value, list) else []
+
+
+def alias_table(document=None, prefix=None):
+    # 规范包名 → 别名列表（只含声明了别名的包）。快照没有时退回 aliases 缓存文件。
+    pkgs = packages(document, prefix)
+    table = {}
+    if pkgs:
+        for package_name in sorted(pkgs):
+            values = sorted(alias for alias in aliases(package_name, document={"packages": pkgs})
+                            if isinstance(alias, str) and alias)
+            if values:
+                table[package_name] = values
+        return table
+    for alias, package in load_aliases(prefix).items():
+        table.setdefault(package, []).append(alias)
+    return {package: sorted(values) for package, values in table.items()}
+
+
+def resolve_alias(name, document=None, prefix=None):
+    # 用户输入的别名 → 规范包名；不是别名就原样返回。
+    # 精确包名永远优先：别名不能覆盖一个真实存在的包名。
+    pkgs = packages(document, prefix)
+    if pkgs:
+        if name in pkgs:
+            return name
+        folded = name.casefold()
+        for candidate in pkgs:
+            if candidate.casefold() == folded:
+                return candidate
+        mapping = {}
+        for package_name in sorted(pkgs):
+            for alias in aliases(package_name, document={"packages": pkgs}):
+                if alias not in mapping:
+                    mapping[alias] = package_name
+    else:
+        mapping = load_aliases(prefix)
+    if name in mapping:
+        return mapping[name]
+    folded = name.casefold()
+    for alias, package_name in mapping.items():
+        if alias.casefold() == folded:
+            return package_name
+    return name

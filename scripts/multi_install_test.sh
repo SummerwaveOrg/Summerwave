@@ -68,7 +68,7 @@ copy_components "$BASE/" >/dev/null
 printf "MACWAVE_VERSION='4.5.0'\n" > "$BASE/var/config.sh"
 
 make_pkg() {
-    local name="$1" dir
+    local name="$1" alias="${2:-}" alias2="${3:-}" dir
     dir="$WORK/src-$name"
     mkdir -p "$dir" "$MIRROR/bottle/$name" "$MIRROR/infosource/$name"
     printf '#!/bin/sh\necho %s\n' "$name" > "$dir/$name"
@@ -84,6 +84,10 @@ hom: "https://example.invalid/"
 lic: "MIT"
 aut: "probe"
 EOF
+    if [[ -n "$alias" ]]; then
+        echo "aliases: \"$alias\"" >> "$MIRROR/infosource/$name/_$name@common"
+        [[ -n "$alias2" ]] && echo "         \"$alias2\"" >> "$MIRROR/infosource/$name/_$name@common"
+    fi
     cat > "$MIRROR/infosource/$name/_$name@1.0.$BOTTLE_TAG" <<EOF
 sha256: "$sha"
 file: "${name}_${ARCH}.tar.bz2"
@@ -95,6 +99,7 @@ EOF
 for name in test_x test_y test_z; do
     make_pkg "$name"
 done
+make_pkg test_a test_alias test_alias2
 
 "$PYTHON" "$REPO_DIR/scripts/build_versions_index.py" \
     --infosource "$MIRROR/infosource" --mirror "$MIRROR" >/dev/null 2>&1
@@ -294,6 +299,56 @@ if [ "$RC" -eq 0 ]; then
     pass "拼写正确的 --limit-rate 仍然可用"
 else
     fail "--limit-rate 被误判（rc=${RC}）：$(printf '%s' "$OUT" | tail -3)"
+fi
+
+echo
+echo "========== 7. 别名：wave install <别名> 装到规范名下 =========="
+if [ -f "$MIRROR/infosource/ALIASES.toml" ]; then
+    pass "镜像生成了 ALIASES.toml 映射文件"
+else
+    fail "镜像没有 ALIASES.toml 映射文件"
+fi
+
+OUT=$(run_wave install test_alias 2>&1); RC=$?
+if [ "$RC" -eq 0 ]; then
+    pass "wave install test_alias 成功（没有快照，走 ALIASES.toml 文件）"
+else
+    fail "别名安装失败（rc=${RC}）：$(printf '%s' "$OUT" | tail -4)"
+fi
+if [ -d "$BASE/Shore/test_a/1.0" ]; then
+    pass "装到规范包名的目录 Shore/test_a/1.0"
+else
+    fail "安装目录不对：$(ls "$BASE/Shore" 2>&1)"
+fi
+if [ -L "$BASE/bin/test_a" ] && [[ "$("$BASE/bin/test_a")" == "test_a" ]]; then
+    pass "链接仍是 bin/test_a（与直接装 test_a 完全一样）"
+else
+    fail "bin/test_a 链接不对"
+fi
+if [ -e "$BASE/Shore/test_alias" ] || [ -e "$BASE/bin/test_alias" ]; then
+    fail "别名不应该产生第二个目录或命令"
+else
+    pass "别名不产生第二个安装目录，也不建 bin/test_alias"
+fi
+
+LIST_OUT=$(run_wave list 2>&1)
+case "$LIST_OUT" in
+    *"test_a@1.0 (aliases: test_alias, test_alias2)"*) pass "wave list 显示安装名与多个别名" ;;
+    *) fail "wave list 没显示别名：$LIST_OUT" ;;
+esac
+
+OUT=$(run_wave uninstall test_alias 2>&1); RC=$?
+if [ "$RC" -eq 0 ] && [ ! -d "$BASE/Shore/test_a/1.0" ]; then
+    pass "uninstall 认别名（用缓存下来的 aliases 映射）"
+else
+    fail "uninstall 别名失败（rc=${RC}）：$(printf '%s' "$OUT" | tail -3)"
+fi
+
+OUT=$(run_wave install test_alias2 2>&1); RC=$?
+if [ "$RC" -eq 0 ] && [ -d "$BASE/Shore/test_a/1.0" ]; then
+    pass "第二个别名 test_alias2 同样解析到 test_a（TOML 里多条映射）"
+else
+    fail "第二个别名失败（rc=${RC}）：$(printf '%s' "$OUT" | tail -3)"
 fi
 
 echo

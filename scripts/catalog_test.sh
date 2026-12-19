@@ -122,12 +122,12 @@ EOF
 # 用来证明「包清单来自快照，不是来自逐文件清单」。
 cat > "$INDEX/catalog.json" <<EOF
 {"schema":1,"generated_at":"2026-12-03T00:00:00Z","index_commit":"deadbee","packages":{
-"extra":{"meta":{"kind":"pkg","des":"Only in the snapshot","bin_name":"extra"},
+"extra":{"meta":{"kind":"pkg","des":"Only in the snapshot","bin_name":"extra","aliases":["ex","x"]},
  "versions":{"3.1.$TAG":{"kind":"pkg","sha256":"3333333333333333333333333333333333333333333333333333333333333333",
   "file":"extra@3.1.$TAG.tar.gz","url":"https://example.invalid/extra-3.1.tar.gz"}},
  "latest":"3.1"},
 "jq":{"meta":{"kind":"pkg","des":"Command-line JSON processor","hom":"https://jqlang.github.io/jq/",
-  "lic":"MIT","aut":"Stephen Dolan","bin_name":"jq"},
+  "lic":"MIT","aut":"Stephen Dolan","bin_name":"jq","aliases":["json"]},
  "versions":{
   "1.7.1.$TAG":{"kind":"pkg","sha256":"4444444444444444444444444444444444444444444444444444444444444444",
    "file":"jq@1.7.1.$TAG.tar.gz","url":"https://example.invalid/jq-1.7.1.tar.gz"},
@@ -237,6 +237,48 @@ ok "search 用的是快照里的包名"      "$out" "extra"
 out=$(wave catalog --json)
 json_ok "catalog 用本地快照，不重下" "$doc" 'pass'
 ok "catalog 安静地用了缓存"        "$(wave catalog)" "via cache"
+
+echo
+echo "========== 3b. 别名（离线，来自快照 meta） =========="
+
+out=$(wave info json --json 2>&1)
+ok "info 的别名解析到规范包名"   "$out" '"name": "jq"'
+ok "info 的 aliases 字段列出别名" "$out" '"aliases"'
+ok "aliases 里是 json"          "$out" '"json"'
+out=$(wave info json 2>&1)
+ok "人读输出的 Name 是规范名"    "$out" "🌊 Name:               jq"
+ok "人读输出列出别名"            "$out" "Aliases:            json"
+
+out=$(wave search json 2>&1)
+ok "search 按别名命中规范包"     "$out" "🌊 - jq (alias: json)"
+
+out=$(wave latest json 2>&1)
+ok "latest 认别名"              "$out" "jq"
+
+out=$(wave list 2>&1)
+ok "list 显示安装名与别名"       "$out" "jq@1.7.1 (alias: json)"
+out=$(wave list --raw 2>&1)
+ok "list --raw 仍然是真实安装名" "$out" "jq@1.7.1"
+not_ok "list --raw 不带别名"     "$out" "alias"
+out=$(wave list --json 2>&1)
+json_ok "list --json 带上 aliases" "$out" '
+p = [p for p in doc["packages"] if p["name"] == "jq"][0]
+assert p["aliases"] == ["json"], p
+'
+
+mkdir -p "$BASE/Shore/extra/3.1"
+out=$(wave list 2>&1)
+ok "多个别名在 list 里列成 aliases" "$out" "extra@3.1 (aliases: ex, x)"
+out=$(wave link x 2>&1)
+ok "link 认别名"                "$out" "extra"
+out=$(wave linkquery x 2>&1)
+ok "linkquery 认别名"           "$out" "extra => 3.1"
+out=$(wave unlink x 2>&1)
+ok "unlink 认别名"              "$out" "extra"
+out=$(wave uninstall x 2>&1)
+ok "uninstall 认别名"           "$out" "extra"
+[[ ! -d "$BASE/Shore/extra/3.1" ]] && pass "uninstall 别名卸掉了规范版本目录" \
+    || fail "uninstall 别名后 Shore/extra/3.1 还在"
 
 echo "========== 4. wave latest 也走快照 =========="
 

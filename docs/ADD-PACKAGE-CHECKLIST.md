@@ -265,6 +265,11 @@ url: "https://github.com/dandavison/delta/releases/download/0.20.1/delta-0.20.1-
 - `aut` 写**上游作者**，会原样出现在四份清单里
 - 上游没有官方 digest 时，`sha256` 先写 64 个 `0`，第 3 步会把它换掉
 - 不要留空字段，也不要省略 `bin_name`
+- 别名是可选的：在 `_<包名>@common` 加 `aliases: "openjdk"`（多个就照 `deps` 的
+  多行引号写法），并同步在索引根的 `ALIASES.toml`（`[aliases]` 表）里加一行
+  `openjdk = "java"`。别名只用于
+  输入解析（`wave install openjdk`、`wave info openjdk` 等），**不改变**包名、安装目录
+  `Shore/<bin_name>/` 和链接 `bin/<bin_name>`，也不会生成 `bin/openjdk`
 
 ### 第 3 步：在 GitHub Runner 上补齐 sha256
 

@@ -482,6 +482,7 @@ def handle_latest(input_string):
                          hint=[f"wave latest {raw.partition('@')[0]}",
                                f"wave info {raw}"])
         package_name = require_safe_token(raw, "package name")
+        package_name = catalog.resolve_alias(package_name, timeout)
         targets = [package_name]
         packages = [package_name]
         index_names = None

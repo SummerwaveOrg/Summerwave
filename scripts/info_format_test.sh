@@ -233,6 +233,23 @@ ok "--json 未知字段为 null" "$out" '"author": null'
 ok "--json 仍列出可装版本" "$out" '"1.0"'
 
 echo
+echo "========== 7b. 不存在的包 =========="
+
+out=$(wave info nosuchpkg 2>&1)
+ok "不存在的包明说不在索引里" "$out" "nosuchpkg is not in the index"
+not_ok "不再只打 Installed versions: None" "$out" "Installed versions: None"
+ok "提示怎么搜"               "$out" "wave search"
+wave info nosuchpkg >/dev/null 2>&1
+if [[ $? -eq 1 ]]; then pass "不存在的包退出码 1"; else fail "不存在的包退出码应当为 1"; fi
+
+out=$(wave info jqq 2>&1)
+ok "拼错时给出最接近的名字" "$out" 'did you mean `jq`?'
+ok "并给出可执行的命令"     "$out" "try: wave info jq"
+
+out=$(wave info nosuchpkg --json 2>&1)
+ok "--json 对不存在的包仍是结构" "$out" '"name": "nosuchpkg"'
+
+echo
 echo "========== 8. 帮助 =========="
 
 out=$(wave info --help)

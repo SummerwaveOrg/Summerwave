@@ -20,7 +20,7 @@
 import silent
 import progressjson
 
-# 两个方向的事先表态，都由 cli/common.py 解析、lib/wave.py 在分发前设好。
+# 两个方向的事先表态，都由 cli/common.py 解析、cli/args.py 在分发前设好。
 #   --yes  所有询问答「是」，不提问（脚本与图形界面用）
 #   --no   所有询问答「不」，不提问（脚本要「一定不许降级」时用）
 # 两者互斥，同时在命令行里出现由 common.parse() 报错。

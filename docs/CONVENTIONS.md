@@ -58,8 +58,9 @@ MacWave 4.x 的自更新要读 `MacWaveOrg/Selfupdate` 里的 `macwavedata/lates
 ## 三、索引（`SummerwaveOrg/SeaLane`）
 
 ```
-<名>/_<名>@common                      元数据（bin_name / des / hom / lic / aut）
+<名>/_<名>@common                      元数据（bin_name / des / hom / lic / aut / [aliases]）
 <名>/_<名>@<版本>.macos-<arch>         一条版本记录
+ALIASES.toml                          别名映射（TOML 的 [aliases] 表；生成物）
 ```
 
 - **单一命名空间，直接在仓库根**。没有 `pkg/` 与 `deps/` 之分，也没有按架构分目录。
@@ -67,6 +68,12 @@ MacWave 4.x 的自更新要读 `MacWaveOrg/Selfupdate` 里的 `macwavedata/lates
   `Shore/<名>/<版本>/`。
 - **平台标签在记录名里**：`macos-arm64` / `macos-amd64`（词表封闭，见
   `config/platforminfo.py` 的 `bottle_tag`）。一个目录放所有平台的记录。
+- **别名（可选）**：`@common` 里的 `aliases:` 与 `deps:` 同形（引号串，多个时每行
+  一条）。别名只用于**输入解析**：`wave install openjdk` 解析为规范包名 `java` 之后，
+  URL、安装目录（`Shore/<bin_name>/<版本>/`）与命令链接（`bin/<bin_name>`）都按规范名
+  走，不会出现第二个身份，也不会多建 `bin/openjdk`。`build_versions_index.py` 把它投影
+  成根目录的 `ALIASES.toml`（全大写；`[aliases]` 表，`别名 = "包名"`），供没有
+  catalog 快照的客户端解析；`build_catalog.py` 把同一份别名放进快照的 `meta.aliases`。
 - 客户端默认地址：`raw.githubusercontent.com/SummerwaveOrg/SeaLane/HEAD`。
 
 MacWave 4.x 的索引 `MacWaveOrg/infosource`（`pkg/pkginfo_<arch>/…`）**冻结保留**，

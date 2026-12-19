@@ -113,7 +113,7 @@ out=$(run_wave -V 2>&1)
     && pass "-V 仍是一行给人看的版本号" \
     || fail "-V 的输出形状变了：$out"
 
-echo "========== 5. -V 不调用 defaults =========="
+echo "========== 5. 版本号与早期旗标不调用 defaults =========="
 
 # cfprefsd 卡住时 `defaults read` 可能长时间不返回。版本号是 GUI 的探活命令，
 # 它不该为了语言判断去碰 defaults。用一个会留下标记并 sleep 的假 defaults 钉住。
@@ -125,12 +125,94 @@ sleep 5
 SH
 chmod +x "$WORK/bin/defaults"
 
-DEFAULTS_CALLED="$WORK/defaults.called" PATH="$WORK/bin:$PATH"     env -u LANG -u LC_ALL -u LC_MESSAGES -u MACWAVE_LANG     MACWAVE_TEST="$ROOT" "$PYTHON" "$BASE/lib/wave.py" -V     >"$WORK/version.out" 2>&1
-out=$(cat "$WORK/version.out")
+run_with_slow_defaults() {
+    rm -f "$WORK/defaults.called"
+    DEFAULTS_CALLED="$WORK/defaults.called" PATH="$WORK/bin:$PATH" \
+        env -u LANG -u LC_ALL -u LC_MESSAGES -u MACWAVE_LANG \
+        MACWAVE_TEST="$ROOT" "$PYTHON" "$BASE/lib/wave.py" "$@" \
+        >"$WORK/slow-defaults.out" 2>&1
+}
+
+run_with_slow_defaults -V
+out=$(cat "$WORK/slow-defaults.out")
 if [[ "$out" == "🌊 Summerwave 9.9.9@2026-01-01T0000Z" && ! -e "$WORK/defaults.called" ]]; then
     pass "-V 不调用 defaults，版本号不依赖 cfprefsd"
 else
     fail "-V 仍在调用 defaults 或输出变了：$out"
+fi
+
+run_with_slow_defaults -V --json
+out=$(cat "$WORK/slow-defaults.out")
+if [[ "$out" == *'"protocol": 1'* && ! -e "$WORK/defaults.called" ]]; then
+    pass "-V --json 也不调用 defaults"
+else
+    fail "-V --json 调用了 defaults 或输出不对：$(printf '%s' "$out" | head -3)"
+fi
+
+run_with_slow_defaults version --json
+out=$(cat "$WORK/slow-defaults.out")
+if [[ "$out" == *'"version": "9.9.9@2026-01-01T0000Z"'* && ! -e "$WORK/defaults.called" ]]; then
+    pass "wave version --json 也不调用 defaults（GUI 另一条探活路径）"
+else
+    fail "wave version --json 调用了 defaults 或输出不对：$(printf '%s' "$out" | head -3)"
+fi
+
+run_with_slow_defaults version
+out=$(cat "$WORK/slow-defaults.out")
+if [[ "$out" == "🌊 Summerwave 9.9.9@2026-01-01T0000Z" && ! -e "$WORK/defaults.called" ]]; then
+    pass "wave version 也不调用 defaults"
+else
+    fail "wave version 调用了 defaults 或输出不对：$out"
+fi
+
+run_with_slow_defaults prefix
+out=$(cat "$WORK/slow-defaults.out")
+if [[ "$out" == "🌊 $BASE" && ! -e "$WORK/defaults.called" ]]; then
+    pass "普通命令（wave prefix）不为了分发去探测语言"
+else
+    fail "wave prefix 调用了 defaults 或输出不对：$out"
+fi
+
+echo
+echo "========== 5b. -V / --prefix 不跑 git（状态文件缺失时） =========="
+
+# check_environment 在状态文件缺失时会跑 `git rev-parse`；有的机器上 git 会卡住
+# （例如 Xcode 命令行工具未装而弹出安装提示）。早期旗标必须在它之前返回。
+ROOT2="$WORK/root2"
+BASE2="$(sandbox_prefix "$ROOT2")"
+mkdir -p "$BASE2/var"
+copy_components "$BASE2/"
+# 故意不写 config.sh：状态文件缺失，check_environment 会想跑 git
+
+mkdir -p "$WORK/gitbin"
+cat > "$WORK/gitbin/git" <<'SH'
+#!/bin/sh
+: > "$GIT_CALLED"
+echo "true"
+SH
+chmod +x "$WORK/gitbin/git"
+
+run_with_slow_git() {
+    rm -f "$WORK/git.called"
+    GIT_CALLED="$WORK/git.called" PATH="$WORK/gitbin:$PATH" \
+        MACWAVE_TEST="$ROOT2" "$PYTHON" "$BASE2/lib/wave.py" "$@" \
+        >"$WORK/slow-git.out" 2>&1
+}
+
+run_with_slow_git -V
+out=$(cat "$WORK/slow-git.out")
+if [[ "$out" == *"Summerwave"* && ! -e "$WORK/git.called" ]]; then
+    pass "-V 在状态文件缺失时也不跑 git"
+else
+    fail "-V 跑了 git 或输出不对：$out"
+fi
+
+run_with_slow_git --prefix
+out=$(cat "$WORK/slow-git.out")
+if [[ "$out" == "$BASE2" && ! -e "$WORK/git.called" ]]; then
+    pass "--prefix 在状态文件缺失时也不跑 git"
+else
+    fail "--prefix 跑了 git 或输出不对：$out"
 fi
 
 echo "========== 6. 帮助 =========="

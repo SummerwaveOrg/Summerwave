@@ -1684,6 +1684,13 @@ def _install_single_locked(input_string):
     ParsePkgName = require_safe_token(ParsePkgName, "package name")
     steplog.detail(f"package {ParsePkgName}")
 
+    # 别名只影响输入解析：解析到规范包名后，URL、安装目录（Shore/<bin_name>/）、
+    # 链接名全都按规范名走，安装树里不会多出第二个目录。
+    resolved = catalog.resolve_alias(ParsePkgName, config["timeout"])
+    if resolved != ParsePkgName:
+        steplog.detail(f"{ParsePkgName} is an alias for {resolved}")
+        ParsePkgName = resolved
+
     # 2. 获取架构
     steplog.begin("detect architecture")
     ARCH = detect_arch()

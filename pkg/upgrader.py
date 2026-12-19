@@ -295,6 +295,9 @@ def _handle_upgrade_locked(input_string, assume_yes=False):
     budget = common.parse(probe).timeouts
     budget.start()
 
+    import catalog
+    package_name = catalog.resolve_alias(package_name, budget)
+
     silent.say(f"🌊 Checking the latest version of {package_name}...")
     latest = fetch_max_version(package_name, budget)
 

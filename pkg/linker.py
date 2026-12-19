@@ -19,6 +19,7 @@ import os
 import sys
 
 import common
+import indexcache
 import silent
 
 
@@ -536,6 +537,8 @@ def handle_link_command(input_string=""):
     linked = 0
     for target in targets:
         name, _, version = target.partition("@")
+        if not installed_versions(name):
+            name = indexcache.resolve_alias(name)
 
         versions = installed_versions(name)
         if not versions:
@@ -585,7 +588,8 @@ def handle_unlink_command(input_string=""):
 
     unlinked = 0
     for target in targets:
-        name = target.partition("@")[0]
+        raw_name = target.partition("@")[0]
+        name = raw_name if installed_versions(raw_name) else indexcache.resolve_alias(raw_name)
         # 整树包的其余命令也一起摘掉，不然 bin/ 里会留下没人认领的软链
         removed = remove_package_links(name)
         if removed:
@@ -709,7 +713,8 @@ def handle_linkquery_command(input_string=""):
     missing = 0
     rows = []
     for target in targets:
-        name = target.partition("@")[0]
+        raw_name = target.partition("@")[0]
+        name = raw_name if installed_versions(raw_name) else indexcache.resolve_alias(raw_name)
         version = linked_version(name)
         if version is None:
             # 整树包的附属命令：名字不是包，但链接确实是 Summerwave 建的。

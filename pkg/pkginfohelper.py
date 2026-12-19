@@ -21,12 +21,14 @@ from configpaths import bin_dir, sbin_dir, load_prefix, payload_root, require_sa
 import catalog
 import common
 import domains
+import errorcode
 import indexcache
 import indexrecord
 import platforminfo
 import flags
 import steplog
 import tls
+from suggest import closest_name
 
 
 def github_api_headers(url):
@@ -185,6 +187,24 @@ def fetch_remote_info(pkg_name, arch, budget=None, want_text=False):
     return parse_record_fields(resp.text), resp.text
 
 
+def _index_names(budget=None):
+    # 索引里的全部包名；拿不到时返回 None —— 调用方据此区分
+    # 「名字确实不在索引里」与「索引 / 网络读不到」，别把后者说成前者。
+    document = _snapshot(budget)
+    if document is not None:
+        return indexcache.names(document)
+    api_url = domains.index_list_url()
+    try:
+        resp = requests.get(api_url, timeout=_to(budget or _fallback()),
+                            headers=github_api_headers(api_url),
+                            **tls.request_kwargs())
+        if resp.status_code != 200:
+            return None
+    except Exception:
+        return None
+    return [name for name in domains.listing_names(resp.text, dirs_only=True) if name]
+
+
 def fetch_version_record(pkg_name, arch, version, budget=None):
 
     # 读某个版本的记录，返回解析后的字段（拉不到时返回空字典）。
@@ -237,18 +257,37 @@ def handle_list(budget=None, raw=False, as_json=False):
             if versions:
                 installed[package.name] = versions
 
+    # 别名只从本地读（list 保持不发请求）：优先 catalog 快照，没有就退回上次取到的
+    # aliases 缓存文件（`wave install <别名>` 时会写入）。
+    alias_table = indexcache.alias_table(indexcache.load())
+    aliases_of = {name: alias_table[name] for name in installed if alias_table.get(name)}
+
     if as_json:
-        payload = {"packages": [{"name": name, "installed": versions}
-                                for name, versions in installed.items()]}
+        packages = []
+        for name, versions in installed.items():
+            entry = {"name": name, "installed": versions}
+            if aliases_of.get(name):
+                entry["aliases"] = aliases_of[name]
+            packages.append(entry)
+        payload = {"packages": packages}
         print(json.dumps(payload, indent=2, ensure_ascii=False))
         return
 
-    entries = [f"{name}@{version}"
+    def annotation(name):
+        found = aliases_of.get(name)
+        if not found:
+            return ""
+        label = "alias" if len(found) == 1 else "aliases"
+        return f" ({label}: {', '.join(found)})"
+
+    entries = [f"{name}@{version}{annotation(name)}"
                for name, versions in installed.items() for version in versions]
 
     if raw:
-        for name in entries:
-            print(name)
+        # --raw 给脚本用：保留真实安装名（与 status --raw 同形），别名不进脚本输出。
+        for name, versions in installed.items():
+            for version in versions:
+                print(f"{name}@{version}")
         return
 
     if not entries:
@@ -271,7 +310,8 @@ def handle_search(query, budget=None, all_packages=False, as_json=False):
     document = _snapshot(budget)
     if document is not None:
         names = indexcache.names(document)
-        return _emit_search(names, query, all_packages, as_json)
+        return _emit_search(names, query, all_packages, as_json,
+                            indexcache.alias_table(document))
 
     api_url = domains.index_list_url()
 
@@ -297,16 +337,29 @@ def handle_search(query, budget=None, all_packages=False, as_json=False):
         sys.exit(1)
 
     names = [name for name in domains.listing_names(resp.text, dirs_only=True) if name]
-    return _emit_search(names, query, all_packages, as_json)
+    alias_table = {}
+    for alias, package in catalog.fetch_aliases(budget).items():
+        alias_table.setdefault(package, []).append(alias)
+    return _emit_search(names, query, all_packages, as_json, alias_table)
 
 
-def _emit_search(names, query, all_packages, as_json):
+def _emit_search(names, query, all_packages, as_json, alias_table=None):
 
+    matched_via = {}
     if all_packages:
-        matches = names
+        matches = list(names)
     else:
         query_lower = query.lower()
-        matches = [p for p in names if query_lower in p.lower()]
+        matches = []
+        for name in names:
+            if query_lower in name.lower():
+                matches.append(name)
+                continue
+            for alias in (alias_table or {}).get(name, ()):
+                if query_lower in alias.lower():
+                    matches.append(name)
+                    matched_via[name] = alias
+                    break
 
     if as_json:
         payload = {"query": query, "all": all_packages, "packages": matches}
@@ -322,7 +375,9 @@ def _emit_search(names, query, all_packages, as_json):
     else:
         print(f"🌊 Found {len(matches)} package(s) matching '{query}':")
     for pkg in matches:
-        print(f"🌊 - {pkg}")
+        alias = matched_via.get(pkg)
+        suffix = f" (alias: {alias})" if alias else ""
+        print(f"🌊 - {pkg}{suffix}")
 
 
 # -------------------- status --------------------
@@ -569,6 +624,8 @@ def info_fields(pkg_name, remote, installed_versions, available_versions, min_os
         deps = remote.get("deps")
     if deps is not None:
         fields["deps"] = list(deps)
+    if remote.get("aliases"):
+        fields["aliases"] = sorted(remote["aliases"])
     return fields
 
 
@@ -634,6 +691,10 @@ def handle_info(pkg_name, output_format=None, budget=None):
     # 先扫描本地 bin 目录，已安装则输出本地信息；
     # 未安装则拉远程 @common 文件。
 
+    # 别名（_<包名>@common 的 aliases 字段）在输入解析这一层就换成规范包名：
+    # 之后扫 Shore、读索引、显示 Name 都用规范名，别名不会成为第二个身份。
+    pkg_name = catalog.resolve_alias(pkg_name, budget)
+
     arch = get_arch()
 
     # 1. 扫描 <根>/Shore/<包名>，找出所有该包的已安装版本
@@ -660,6 +721,34 @@ def handle_info(pkg_name, output_format=None, budget=None):
         version_fields = fetch_version_record(pkg_name, arch, available_versions[0], budget)
     min_os = version_fields.get("min_os")
 
+    # 3.2 完全查不到：既没装、索引里也没有这条记录与版本记录。之前只打两行
+    # 「Name / Installed versions: None」，看起来像「包存在但没装」，
+    # 与「压根没有这个包」分不开。
+    # 只改人读的输出：--json / --yaml / --toml 是给脚本和图形界面的，结构要保持；
+    # --raw 在 render_info 里已经单独报错。
+    if output_format is None and not (remote or installed_versions or available_versions):
+        names = _index_names(budget)
+        if names is None:
+            steplog.fail(f"{pkg_name} is not installed, and the index could not be read",
+                         hint=["check the network and any --proxy setting, then retry",
+                               "list every match for part of a name: wave search <part of a name>"],
+                         code=errorcode.NETWORK)
+        folded = {name.casefold() for name in names}
+        if pkg_name.casefold() not in folded:
+            hints = []
+            close = closest_name(pkg_name, names)
+            if close:
+                hints.append(f"did you mean `{close}`?  try: wave info {close}")
+            hints.append(f"the name was checked against all {len(names)} package name(s) "
+                         f"in the index, so this is not a network or mirror problem")
+            hints.append("list every match for part of a name: wave search <part of a name>")
+            steplog.fail(f"{pkg_name} is not in the index", hint=hints,
+                         code=errorcode.NOT_FOUND)
+        steplog.fail(f"the index has no record or version list for {pkg_name}",
+                     hint=["if every package is like this, the mirror has not generated "
+                           "its versions lists yet (see docs/MIRROR-SETUP.md)"],
+                     code=errorcode.NOT_FOUND)
+
     # 4. 输出
     if output_format:
         text = render_info(output_format, pkg_name, remote, record_text,
@@ -676,6 +765,8 @@ def handle_info(pkg_name, output_format=None, budget=None):
         print(f"🌊 Description:        {remote.get('des', 'No description')}")
         if remote.get("hom"):
             print(f"🌊 Homepage:           {remote.get('hom')}")
+        if remote.get("aliases"):
+            print(f"🌊 Aliases:            {', '.join(sorted(remote['aliases']))}")
 
     if installed_versions:
         print(f"🌊 Installed versions: {installed_versions[0]}")

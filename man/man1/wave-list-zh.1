@@ -1,18 +1,19 @@
 .TH WAVE-LIST-ZH 1 "" "Summerwave" "Summerwave Manual"
 
 .SH 名称
-wave-list-zh \- 列出已安装的软件包及其版本，排成两竖列。
+wave-list-zh \- 列出已安装的软件包及其版本，排成两竖列。索引里声明的别名会跟在安装名后面，例如 `java@21.0.13.1 (alias: openjdk)`。
 .SH 用法
 .B wave list [\-\-raw|\-\-json]
 .SH 说明
-列出已安装的软件包及其版本，排成两竖列。
+列出已安装的软件包及其版本，排成两竖列。索引里声明的别名会跟在安装名后面，
+例如 `java@21.0.13.1 (alias: openjdk)`。
 .SH 选项
 .TP
 .B \-\-raw
-给脚本用的纯文本：一行一个，不带 🌊，不分列
+给脚本用的纯文本：一行一个，不带 🌊，不分列（只写真实安装名）
 .TP
 .B \-\-json
-以 JSON 输出：每个包只出现一次，已装版本收进数组
+以 JSON 输出：每个包只出现一次，已装版本收进数组；有别名时带 aliases
 
 .SH 示例
 .nf

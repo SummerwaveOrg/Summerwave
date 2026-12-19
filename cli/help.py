@@ -415,7 +415,7 @@ def _print_command_line(words, bad_index, prefix="   wave "):
 def print_error_help(suggestion=None, unknown_flags=None, argv=None):
     """未知命令或参数时：先回显命令行并指出错在哪个词，能猜到就给出改法。
 
-    suggestion 由 wave.py 传入（打错的词表与命令清单都只在那里一份，这里不重复维护）。
+    suggestion 由 cli/args.py 传入（打错的词表与命令清单都只在那里一份，这里不重复维护）。
     unknown_flags 是「不属于任何命令」的旗标：命令名错了时它们轮不到校验，
     不单独报出来就会被一起吞掉，而下面那句建议会把它原样抄进去。
 

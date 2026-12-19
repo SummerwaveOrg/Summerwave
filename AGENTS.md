@@ -12,11 +12,11 @@
 | --- | --- | 
 | 构建/打包发布 | Build.md |
 | 网络相关 | Network.md |
-| 测试 | test.md |
+| 测试 | Test.md |
 | 安全 | Security.md |
 | 和用户对话 | Communication.md |
 | 代码风格 | Style.md |
-|
+| 杂项 | Chore.md |
 
 ## 0.1.0 的约定看哪份文件
 

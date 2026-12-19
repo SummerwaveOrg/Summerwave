@@ -137,6 +137,13 @@ jobs:
         run: |
           /bin/bash scripts/multi_install_test.sh
 
+      # 包别名：ALIASES.toml / catalog.json 的 meta.aliases 解析、安装到规范包名、
+      # list/info/search/latest/upgrade/reinstall/link/uninstall 认别名，且不生成
+      # bin/<别名>；坏的 ALIASES.toml 不崩、真实包名优先于别名。
+      - name: Run alias test
+        run: |
+          /bin/bash scripts/alias_test.sh
+
       # 网络策略旗标：--http-version/--proto*/--tls-* 的空格与等号写法、
       # 以 - / = 开头的值，以及 <prefix>/libexec/curl 的绝对路径调用。
       - name: Run network flags test

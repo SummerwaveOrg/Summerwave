@@ -15,6 +15,7 @@
 
 import hashlib
 import json
+import os
 import sys
 
 RED_BOLD = '\033[1;31m'
@@ -133,6 +134,100 @@ def ensure(max_age=indexcache.DEFAULT_MAX_AGE, force=False, timeout=None):
         # 过期这件事由 `wave index` 明说。
         return document, "stale"
     return None, "missing"
+
+
+# -------------------- 别名 --------------------
+#
+# 别名声明在 `_<包名>@common` 的 `aliases:` 字段里，经 build_catalog 投影进快照的
+# meta。没有快照（或快照里没有声明）时退回索引根目录的 `ALIASES.toml` 文件
+# （全大写；`<别名> <包名>` 一行一条，build_versions_index 生成），这样默认源也能解析。
+
+def _timeout_value(timeout):
+    return timeout.request_timeout if hasattr(timeout, "request_timeout") else timeout
+
+
+def fetch_aliases(timeout=None):
+    """读索引根的 ALIASES.toml 文件，返回 {别名: 包名}；不存在或读不到时返回 {}。
+
+    读到就顺手写进本地缓存（indexcache.store_aliases），这样没有 catalog 快照时
+    离线的 list / uninstall 也能认出别名。
+    """
+    url = f"{domains.api_domain()}/ALIASES.toml"
+    try:
+        response = requests.get(url, timeout=_timeout_value(timeout),
+                                **tls.request_kwargs())
+    except Exception:
+        return {}
+    if response.status_code != 200:
+        return {}
+    indexcache.store_aliases(response.text)
+    return indexcache.parse_aliases(response.text)
+
+
+def _snapshot_document(timeout=None):
+    document, source = ensure(timeout=_timeout_value(timeout))
+    return document if source != "missing" else None
+
+
+def fetch_index_names(timeout=None):
+    """索引里的全部包名；读不到时返回 []。给「没有快照时真实包名优先」用。"""
+    url = domains.index_list_url()
+    headers = {}
+    if "api.github.com" in url:
+        token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")
+        if token:
+            headers["Authorization"] = f"Bearer {token}"
+    try:
+        response = requests.get(url, timeout=_timeout_value(timeout),
+                                headers=headers or None, **tls.request_kwargs())
+    except Exception:
+        return []
+    if response.status_code != 200:
+        return []
+    return [name for name in domains.listing_names(response.text, dirs_only=True) if name]
+
+
+def resolve_alias(name, timeout=None):
+    """把用户输入的别名解析成规范包名；不是别名就原样返回。"""
+    document = _snapshot_document(timeout)
+    if document is not None:
+        return indexcache.resolve_alias(name, document)
+    mapping = fetch_aliases(timeout) or indexcache.load_aliases()
+    if not mapping:
+        return name
+    folded = name.casefold()
+    mapped = None
+    if name in mapping:
+        mapped = mapping[name]
+    else:
+        for alias, package in mapping.items():
+            if alias.casefold() == folded:
+                mapped = package
+                break
+    if mapped is None:
+        return name
+    # 真实包名优先于别名：没有快照时也要先问一次索引名字清单，
+    # 不能让手写/过期的 ALIASES 把同名真实包带偏。
+    names = fetch_index_names(timeout)
+    for candidate in names:
+        if candidate == name:
+            return candidate
+    for candidate in names:
+        if candidate.casefold() == folded:
+            return candidate
+    return mapped
+
+
+def aliases_by_package(timeout=None):
+    """包名 → 别名列表（给搜索匹配别名用）。"""
+    document = _snapshot_document(timeout)
+    if document is not None:
+        return indexcache.alias_table(document)
+    mapping = fetch_aliases(timeout) or indexcache.load_aliases()
+    table = {}
+    for alias, package in mapping.items():
+        table.setdefault(package, []).append(alias)
+    return table
 
 
 # -------------------- 命令：wave catalog --------------------

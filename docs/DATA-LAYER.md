@@ -120,6 +120,30 @@ min_os: "12.1"
 行为矩阵与转正清单见 [`AGENTS.md`](../AGENTS.md) 的「包级元数据」与
 [`RELEASE-CHECKLIST.md`](./RELEASE-CHECKLIST.md) 第 1 步。
 
+MacWave 0.3 起 `@common` 可以有**可选**字段 `aliases`。它是别名（输入解析用），
+不是第二个包名：
+
+```
+aliases: "openjdk"
+```
+
+- 与 `deps` 同形：第一项跟在 `aliases:` 后面，多个时每行一条引号串。
+- **只影响用户输入**：`wave install openjdk` 先解析成规范包名 `java`，再按规范名取
+  版本记录、下载产物；安装目录仍是 `Shore/java/<版本>/`，链接仍是 `bin/java`。
+  别名**不会**生成 `bin/openjdk`，`wave list` 显示
+  `java@21.0.13.1 (alias: openjdk)`，不是把安装名改成别名。
+- 解析顺序：精确包名 → 忽略大小写的包名 → 精确别名 → 忽略大小写的别名。真实包名永远
+  优先于别名，别名不能覆盖包名。
+- 客户端从两处读到别名，按顺序降级：`catalog.json` 的 `meta.aliases`（离线、快）→
+  索引根的 `ALIASES.toml`（全大写；`[aliases]` 表里 `别名 = "包名"`）。后者由
+  `build_versions_index.py` 从所有 `@common` 生成，缺失时等同于「没有别名」。
+  取到后缓存到 `<安装根>/var/cache/index/aliases`，所以之后离线运行 `wave list` /
+  `wave uninstall <别名>` 也能识别。
+- 使用别名的命令：`install` / `upgrade` / `reinstall` / `uninstall` / `info` /
+  `latest` / `search` / `link` / `unlink` / `linkquery`。其中 `uninstall` /
+  `reinstall` / `link*` 只读本地 `catalog.json` 快照（不联网）；其余命令在没有快照时
+  会取一次 `ALIASES.toml` 文件。
+
 「列出版本 / 列出软件包」目前走 GitHub contents API，它属于 `api.github.com`，与索引不是
 一台机器，镜像站无法等价提供。因此设置了 `SUMMERWAVE_API_DOMAIN` 时要求镜像自己提供清单：
 
@@ -140,7 +164,7 @@ min_os: "12.1"
 
 ```json
 {"schema":1,"generated_at":"2026-12-03T00:00:00Z","index_commit":"…",
- "packages":{"jq":{"meta":{"des":"…","hom":"…","lic":"…","aut":"…","bin_name":"jq","kind":"pkg"},
+ "packages":{"jq":{"meta":{"des":"…","hom":"…","lic":"…","aut":"…","bin_name":"jq","kind":"pkg","aliases":["json"]},
    "versions":{"1.8.2.macos-arm64":{"kind":"pkg","sha256":"…","file":"…","url":"…","min_os":"11.0"},
                "1.8.2.macos-amd64":{…}},
    "latest":"1.8.2"}}}

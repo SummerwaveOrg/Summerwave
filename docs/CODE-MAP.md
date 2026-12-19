@@ -43,7 +43,7 @@
 | 路径 | 是什么 | 维护建议 |
 | --- | --- | --- |
 | `lib/` | 入口、步骤追踪、`latest` / `mirror` 两个只读命令、安装与自更新脚本 | 核心，改动需测试 |
-| `cli/` | 命令行层：帮助文本、公共旗标解析、旗标清单与 argv 拆解、拼写建议、`-s`/`-S` | 纯逻辑为主，改动需跑 `flags_test` / `message_test` / `suggest_test` |
+| `cli/` | 命令行层：顶层参数与命令分发、帮助文本、公共旗标解析、旗标清单与 argv 拆解、拼写建议、`-s`/`-S` | 纯逻辑为主，改动需跑 `flags_test` / `message_test` / `suggest_test` |
 | `config/` | **所有配置放的位置**：环境变量名单与默认值（`envvar`）、配置目录与安装位置（`configpaths`）、装没装的自检（`configerror`） | 配置只有一个出处，别在别处再写死一遍名字或路径。契约见 3.3；改它要同时想 `MACWAVE_TEST` 与系统级/用户级回落。**只允许标准库依赖**：`lib/selfupdate.py` 会在「什么都没装」的解释器下导入这条路径 |
 | `net/` | 传输层：地址表、TLS 策略、三档超时。**唯一允许发请求的层** | 契约由 `scripts/net_policy_test.sh` 盯着，新增请求点必须带策略 |
 | `pkg/` | 软件包安装、查询、卸载、链接、解压、版本比较 | 核心，改动需跑端到端 |
@@ -73,10 +73,11 @@
 
 | 文件 | 职责 | 关键点 |
 | --- | --- | --- |
+| `args.py` | **顶层参数与命令分发**：早期参数（`-V` / `--prefix`）、`--zh` / `--en`、静默旗标剥离、命令表分发、未知命令 / 旗标提示、启动期 Ctrl-C 处理 | `wave.py` 只保留入口职责；argv 怎么认、命令怎么分派都在这里。分发命令前先调 `common.parse()`，再拦下 `wave <cmd> -h/--help` 交给 `help.py` |
 | `help.py` | 三套文本：总帮助、版本信息、子命令帮助 | 子命令帮助只列该命令真正接受的旗标，不承诺做不到的事。新增旗标时必须同步这里，否则模糊测试会把它当「未知选项」而预测错 |
-| `silent.py` | `-s` / `-S` 的**全部实现**，分两段：A 段参数层（`SILENT_COMMANDS` / `strip()` / `apply()`），B 段运行期闸门（`say` / `ask` / `show` / `silence_everything` / `machine_readable`） | 两段共用同一份状态与同一张命令清单，所以合在一个文件里（原名 `quiet.py` 的那半已并入）。**A 段只被 `wave.py` 调用**，必须在分发前跑完：哪些命令能静默（只读命令给 `-s` 要报错而不是静默）、怎么剥掉旗标（`-sX`、`-CsX` 也认）、剥完落到状态。**B 段被 `pkg/` 与 `surfboard/` 调用**：`-s` 在 fd 层把 1、2 指向 `/dev/null`，子进程一起闭嘴；`-sS` 只剥行首 🌊；**错误不走这里**，静默只压噪音。`SILENT_COMMANDS` 是**权威**，`flags.COMMAND_FLAGS` 里那份只用来生成提示文案（`flags.describe("-s")`），两边由 `flags_test.sh` 比对 |
+| `silent.py` | `-s` / `-S` 的**全部实现**，分两段：A 段参数层（`SILENT_COMMANDS` / `strip()` / `apply()`），B 段运行期闸门（`say` / `ask` / `show` / `silence_everything` / `machine_readable`） | 两段共用同一份状态与同一张命令清单，所以合在一个文件里（原名 `quiet.py` 的那半已并入）。**A 段只被 `cli/args.py` 调用**，必须在分发前跑完：哪些命令能静默（只读命令给 `-s` 要报错而不是静默）、怎么剥掉旗标（`-sX`、`-CsX` 也认）、剥完落到状态。**B 段被 `pkg/` 与 `surfboard/` 调用**：`-s` 在 fd 层把 1、2 指向 `/dev/null`，子进程一起闭嘴；`-sS` 只剥行首 🌊；**错误不走这里**，静默只压噪音。`SILENT_COMMANDS` 是**权威**，`flags.COMMAND_FLAGS` 里那份只用来生成提示文案（`flags.describe("-s")`），两边由 `flags_test.sh` 比对 |
 | `progressjson.py` | `--json-progress` 的**全部实现**：`enable()` 把真正的 stdout dup 一份私有 fd，再把 fd 1 指向 `/dev/null`；`event()` 及其包装函数往私有 fd 写一行一个 JSON 对象 | 给图形界面（WaveUI）与脚本消费安装过程。**stdout 上只允许 NDJSON**，人读输出整体丢弃；stderr 不动，意外 traceback 仍可直接显示。事件种类：plan / step / progress / package / status / summary / done / error —— 失败一律经 `steplog.fail()` 发 error 事件，退出码仍是结论。只接受 `install` / `reinstall` / `upgrade`（`silent.JSON_PROGRESS_COMMANDS`），其余命令给这个旗标会被拒绝；离线契约测试见 `scripts/json_progress_test.sh` |
-| `commands.py` | **子命令元数据的唯一来源**：每条命令的 `name` / `module` / `handler` / `takes_input` / `listed` / `summary` / `usage` / `desc` / `flags` / `examples` | 一张表同时喂 `wave.py` 的分发、`wave -h` 的 Commands 一节、`wave <cmd> --help` 与 man/info 的生成。以前这三处各写一遍，删命令时漏一处就会留下「帮助里有、敲下去 unknown command」的僵尸条目（`wave -h` 从 MacWave 1.x 一直挂到 MacWave 2.3.1 才被发现）。加命令只改这里；`scripts/commands_test.sh` 验证模块/函数存在、帮助旗标在 `flags.ALL` 里、README 的命令表与它一致 |
+| `commands.py` | **子命令元数据的唯一来源**：每条命令的 `name` / `module` / `handler` / `takes_input` / `listed` / `summary` / `usage` / `desc` / `flags` / `examples` | 一张表同时喂 `cli/args.py` 的分发、`wave -h` 的 Commands 一节、`wave <cmd> --help` 与 man/info 的生成。以前这三处各写一遍，删命令时漏一处就会留下「帮助里有、敲下去 unknown command」的僵尸条目（`wave -h` 从 MacWave 1.x 一直挂到 MacWave 2.3.1 才被发现）。加命令只改这里；`scripts/commands_test.sh` 验证模块/函数存在、帮助旗标在 `flags.ALL` 里、README 的命令表与它一致 |
 | `common.py` | **公共旗标的唯一解析入口**：`parse()` 返回 `Options`（`verbose` / `resume` / `skip_ssl` / `install_python_from_source` / `proxy` / `limit_rate` / `timeout_raws` / `timeouts`），外加 `value()`（只有某条命令认识的取值旗标）与 `apply_proxy()`（把 `--proxy` 写进 `*_PROXY` 环境变量） | `cli/flags.py` 管词法、`net/timeouts.py` 管时长语义，**值抠出来与校验（协议前缀、限速、三档超时）只在这里**，报错文案与退出码因此全命令一致。以前 `--proxy` 在 `install` 里校验、在 `selfupdate` 里被静默忽略，同一个旗标两条命令行为不同；`pkginstaller.parse_timeout`、`pkginfohelper._budget`、`latest.resolve_timeout`、`selfupdate.timeouts_from`、`depsinstaller.request_timeout` 也都并到这里。白名单校验仍归各命令自己 |
 | `flags.py` | **argv 拆解的唯一实现**（`flag_name` / `split` / `tokens` / `short_cluster` / `remove_short`），外加「全部旗标」的诊断清单 | 下半部分全是纯函数：不打印、不退出、不读配置，所以 `pkg/` 与 `lib/` 都能直接用。`--name=value` 归一化、`-abc` 拆开、`-sX` 里拿掉 `s`、单独 `-` 终止，这四条规则以前在 `pkginstaller.parse_flags`、`silent.strip`、`upgrader.split_input`、`latest.split_arguments` 各写一遍。清单那一半**只用于诊断**，校验仍归各命令的白名单，`scripts/flags_test.sh` 盯着两边不走散 |
 | `suggest.py` | 两类「你是不是想敲……」：`command()`（命令名）、`closest_name()` / `name_examples()`（包名） | 命令名先查 `MISTYPED` 语义表再按拼写猜，两个阈值（0.7 / 0.83）是穷举 4670 种单字母错误测出来的；包名用编辑距离 + 相似度，install 与 latest **共用这一份**，别再各写一个 |
@@ -110,7 +111,7 @@ MacWave 4.4.0 起，命令行文本与旗标拆去了 `cli/`（见 2.2），安�
 
 | 文件 | 职责 | 关键点 |
 | --- | --- | --- |
-| `wave.py` | 唯一入口。读配置、注入模块路径、按命令表分发 | 命令分发**之前**先拦下各命令的帮助请求，交给 `help.py`。否则各处理函数不认识帮助旗标，会出现「安装命令报错」「列表命令静默忽略」「自更新真的开始更新」三种坏结果。同样在分发之前跑一次 `cli/common.py` 的 `parse()`：公共旗标在这里统一校验（不合法的 `--proxy` / 时长在任何命令下都是同一句错），`--proxy` 再由 `common.apply_proxy()` 写进 `HTTPS_PROXY` 等环境变量 —— `requests`、`urllib` 与子脚本里的 `curl` 都读环境变量，一处生效、全部覆盖 |
+| `wave.py` | 唯一入口，只做入口职责：读配置、注入模块路径、环境与依赖自检，然后把 argv 交给 `cli/args.py` | 参数怎么认、命令怎么分派都在 `cli/args.py`：分发**之前**先拦下各命令的帮助请求，交给 `help.py`（否则各处理函数不认识帮助旗标，会出现「安装命令报错」「列表命令静默忽略」「自更新真的开始更新」三种坏结果）；同样在分发之前跑一次 `cli/common.py` 的 `parse()`，公共旗标统一校验后由 `common.apply_proxy()` 写进 `HTTPS_PROXY` 等环境变量 —— `requests`、`urllib` 与子脚本里的 `curl` 都读环境变量，一处生效、全部覆盖 |
 | `wave`（生成） | **不在仓库里**：`install.sh` / `selfupdate.sh` 生成的最外层入口，是一个 sh 启动器 | 按「私有 venv → 安装时记录的解释器 → PATH 上的 python3」挑选**真正能 import 依赖**的解释器，再 exec `wave.py`。改入口逻辑要同时改两个脚本里的 `write_launcher` |
 | `mirrorinfo.py` | `wave mirror`：打印每类数据**实际**从哪个地址取，并标明来自环境变量还是内置默认值 | 未设置也打印默认值（空值分不清「没设」和「设成了空」）；密码一律打印固定 6 个星号，与真实长度无关，否则星号个数会泄露密码长度；`--show-password` 才给真实值，`--hide-user` 连用户名一起盖掉 |
 | `latest.py` | `wave latest`：只报告有没有新版，不下载任何东西 | 比较基准是**已安装的最高版本**，不是不带版本号的链接；链接指向更旧版本时附一行 `(linked: x.y.z)`。并发取清单（`MAX_WORKERS`），装了几十个包时串行会让「看一眼」变成等半分钟。拼错的包名从索引自己的名字表里给建议 |

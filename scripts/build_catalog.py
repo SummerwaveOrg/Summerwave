@@ -49,7 +49,7 @@ import versioncompare  # noqa: E402
 from sync_payloads import read_record, records  # noqa: E402
 
 SCHEMA = 1
-META_KEYS = ("des", "hom", "lic", "aut", "bin_name", "kind")
+META_KEYS = ("des", "hom", "lic", "aut", "bin_name", "kind", "aliases")
 VERSION_KEYS = ("sha256", "file", "url", "min_os", "relocated", "install", "deps")
 
 

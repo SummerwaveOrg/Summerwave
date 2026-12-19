@@ -35,6 +35,7 @@ import silent
 # 这个函数里已经有个局部变量叫 flags（argv 里剥出来的旗标集合）。
 from flags import GLOBAL as GLOBAL_FLAGS, NO_LINK, NO_LINK_CANONICAL, describe as describe_flag
 import common
+import indexcache
 import tagger
 
 
@@ -403,6 +404,13 @@ def refuse_if_required(pkg_name, versions, force=False):
 
 def _uninstall_spec(spec, keep_link, all_versions, force=False):
     """卸掉一个条目：`名字`、`名字@版本`、`名字@版本@版本`，或 `名字@all`。"""
+    # 别名解析成本地快照里查（uninstall 不联网）：装的是规范名，直接按别名找会找不到。
+    # 已经装着的真实名字优先：不能让缓存的别名把同名的已安装包带偏。
+    name, separator, rest = spec.partition("@")
+    if not find_installed_versions(name):
+        name = indexcache.resolve_alias(name)
+    spec = f"{name}@{rest}" if separator else name
+
     if "@" not in spec:
         pkg_name = spec
         versions = find_installed_versions(pkg_name)

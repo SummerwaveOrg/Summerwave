@@ -22,8 +22,12 @@ SCALARS = ("des", "hom", "lic", "aut", "bin_name",
            "sha256", "file", "url", "min_os", "relocated", "install",
            "kind", "channel", "selfupdate", "selfupdate_reason")
 
+# 引号列表（第一项跟在字段名后面，其余各行各一条）：deps 在版本记录里，
+# aliases 在 @common 里（别名只用于输入解析，不改包名/安装目录/链接名）。
+LIST_KEYS = ("deps", "aliases")
+
 _SCALAR_RE = {key: re.compile(rf'^{key}:\s*"([^"]*)"', re.M) for key in SCALARS}
-_DEPS_RE = re.compile(r'^deps:\s*"([^"]*)"', re.M)
+_LIST_RE = {key: re.compile(rf'^{key}:\s*"([^"]*)"', re.M) for key in LIST_KEYS}
 
 
 def parse_fields(text):
@@ -34,14 +38,16 @@ def parse_fields(text):
         if match:
             fields[key] = match.group(1)
 
-    match = _DEPS_RE.search(text)
-    if match:
-        deps = [match.group(1)] if match.group(1) else []
+    for key, pattern in _LIST_RE.items():
+        match = pattern.search(text)
+        if not match:
+            continue
+        items = [match.group(1)] if match.group(1) else []
         for line in text[match.end():].splitlines():
             stripped = line.strip()
             if len(stripped) >= 2 and stripped.startswith('"') and stripped.endswith('"'):
-                deps.append(stripped[1:-1])
+                items.append(stripped[1:-1])
             elif stripped:
                 break
-        fields["deps"] = deps
+        fields[key] = items
     return fields

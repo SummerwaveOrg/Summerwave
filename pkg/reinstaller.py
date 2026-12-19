@@ -54,9 +54,14 @@ def _resolve_targets(specs):
     never_installed = []
     wrong_version = []
 
+    import indexcache
+
     for spec in specs:
         name, _, version = spec.partition("@")
         installed = find_installed_versions(name)
+        if not installed:
+            name = indexcache.resolve_alias(name)
+            installed = find_installed_versions(name)
 
         if not installed:
             never_installed.append(name)

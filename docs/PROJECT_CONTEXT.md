@@ -104,7 +104,7 @@ MacWave 的配置只有这一处：**用哪些环境变量、默认值是什么�
 
 | 文件 | 作用 |
 | --- | --- |
-| `wave.py` | 主入口。取写死的安装根（`configpaths.load_prefix()`），把 `lib/`、`net/`、`pkg/`、`surfboard/` 注入 `sys.path`；用 `COMMANDS` 字典把 `install / uninstall / list / search / info / version / selfupdate / link / unlink / linkquery` 分发到对应模块，`ARGUMENTS` 处理 `-h/--help/-V/--version`；命令分发**之前**先拦下 `wave <命令> -h|--help`，交给 `help.print_command_help` 打印该命令自己的用法（否则各 handler 的白名单不认 `--help`：`install` 报错、`list` 静默忽略、`selfupdate` 会真的开始自更新） |
+| `wave.py` | 唯一入口：取写死的安装根（`configpaths.load_prefix()`），把 `cli/`、`config/`、`lib/`、`net/`、`pkg/`、`surfboard/` 注入 `sys.path`，做环境与依赖自检，然后把 argv 交给 `cli/args.py`。命令名与参数的解析、按命令表分发、`wave <命令> -h|--help` 的拦截都在 `cli/args.py` |
 | `help.py` | 帮助与版本文本：`print_custom_help`（`-h` / `--help` 的用法，命令与旗标列表与 README 的 Command Reference 对齐）、`print_version`、`print_error_help`（未知命令时先报错再打帮助）；另有 `COMMAND_HELP` 表与 `print_command_help`（`wave <命令> --help` 的子命令用法，旗标只列该 handler 白名单里真正接受的，不承诺做不到的事） |
 | `install.sh` | 官方安装脚本：安装根写死 `/opt/macwave`、`sudo` 提权、建运行时目录（`Shore` / `bin` / `pkg` / `surfboard` / `lib` / `net` / `cli` / `config` / `man` / `info` / `Keys` / `var` / `downloads/tmp`，还有 `python` 与 `venv`）、写状态文件 `<prefix>/var/config.sh`、**取 `macwavedata/<版本>/update_commands.sh` 并执行它来拉取全部程序文件**（4.4 起不再有 `files_info`：清单是生成出来的脚本，自己知道该下哪些文件、放哪里、怎么迁移）、**自带便携 Python**（3.1 起：读 `configdata/pythondata/latest_python` 下载并校验 sha256，解到 `python/<版本>/`，`current` 指向它），用它建 `venv/` 并在其中安装依赖（requests / packaging / rich）；下载失败则回退系统 `python3` 并提示、把 `bin/` + `sbin/` 写入 PATH（`bin/wave` 是 `lib/wave` 的软链接；升级时替换旧版只含 `bin`/`lib` 的行）、清理旧版平铺 `bin/` 文件、检查 Xcode 命令行工具（`otool` / `install_name_tool` / `codesign`）、`set -eE` 加 ERR 陷阱（中途失败时打印「安装未完成」、已下载内容可能残留的路径与重跑指引，**刻意不自动删除**）、用户协议**在动手之前问一次**（安装位置已写死，不再需要选择）（直接回车视为同意；4.7 起不再写 `AGREEMENT.json`，也没有「同意后再回滚」这条路径 —— 答 n 时磁盘上还什么都没改）：**非 macOS 一律不装**：`mw_platform` 先看
 `uname -s`，只有 `macos` / `linux` / `unknown` 三种，非 macOS 一律拒绝并指路（Linux 去
@@ -315,7 +315,7 @@ links/*           → bin/（无版本号的软链接）
 
 | # | 程序 | 做什么 |
 | --- | --- | --- |
-| 1 | `lib/wave.py` | 取写死的安装根并把 `cli/`、`config/`、`lib/`、`net/`、`pkg/`、`surfboard/` 注入 `sys.path`；按 `COMMANDS` 字典把 `install` 分发给 `pkginstaller.handle_install("wave install wget@1.25.0")` |
+| 1 | `lib/wave.py` → `cli/args.py` | 取写死的安装根并把 `cli/`、`config/`、`lib/`、`net/`、`pkg/`、`surfboard/` 注入 `sys.path`；`cli/args.py` 按命令表把 `install` 分发给 `pkginstaller.handle_install("wave install wget@1.25.0")` |
 | 2 | `pkg/pkginstaller.py` | 解析下载参数（`-v` / `-C` / `--skip-ssl` / `--limit-rate` / `--proxy`，白名单校验）；解析包名与架构 |
 | 3 | `pkg/pkginstaller.py` | 定版本：`@版本号` → `--ver` → 都没有则调 `fetch_max_version()`（GitHub API，`SummerwaveOrg/SeaLane` 仓库的 main，带 `?ref=main`） |
 | 4 | `pkg/pkginstaller.py` | 拉 `_wget@common`，解析出 `bin_name`（缺失即报错） |

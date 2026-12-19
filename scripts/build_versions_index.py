@@ -23,6 +23,7 @@
 #       --mirror /www/wwwroot/mirror.repohub.top/MacWave
 
 import argparse
+import json
 import sys
 from pathlib import Path
 
@@ -33,6 +34,7 @@ import components  # noqa: E402
 components.add_to_sys_path()
 
 import domains  # noqa: E402
+import indexrecord  # noqa: E402  —— 别名解析只有一份实现
 import versioncompare  # noqa: E402  —— 版本排序只有这一份实现，INDEX.md 不另造一套
 from sync_payloads import read_record, records  # noqa: E402
 
@@ -77,6 +79,25 @@ def collect(infosource, mirror, keep_missing=False):
         versions_of.setdefault(name, []).append(version)
 
     return tree, versions_of, missing
+
+
+def collect_aliases(infosource, packages):
+    # 别名声明在 _<包名>@common 的 aliases 字段里；没有快照（catalog.json）的客户端
+    # 读索引根这份很小的映射文件（全大写，突出它是人/客户端都会看的根文件）
+    # 来解析 `wave install <别名>`。
+    # 真实包名永远优先：撞上任何索引目录名（忽略大小写）的别名直接跳过。
+    taken = {path.name.casefold() for path in infosource.iterdir() if path.is_dir()}
+    mapping = {}
+    for name in sorted(packages):
+        common = infosource / name / f"_{name}@common"
+        if not common.is_file():
+            continue
+        fields = indexrecord.parse_fields(common.read_text(encoding="utf-8"))
+        for alias in fields.get("aliases", []):
+            if alias and alias != name and alias.casefold() not in taken \
+                    and alias not in mapping:
+                mapping[alias] = name
+    return mapping
 
 
 def latest_of(versions):
@@ -144,6 +165,7 @@ def main():
     for stale in args.infosource.glob("*/versions"):
         stale.unlink()
     (args.infosource / "versions").unlink(missing_ok=True)
+    (args.infosource / "ALIASES.toml").unlink(missing_ok=True)
     (args.infosource / "INDEX.md").unlink(missing_ok=True)
 
     if not tree:
@@ -162,6 +184,18 @@ def main():
         (directory / name).mkdir(parents=True, exist_ok=True)
         (directory / name / "versions").write_text(
             "".join(f"{entry}\n" for entry in sorted(entries)))
+
+    aliases = collect_aliases(args.infosource, packages)
+    if aliases:
+        lines = [
+            "# ALIASES.toml — alias = canonical package name (generated; do not edit)",
+            "[aliases]",
+        ]
+        for alias, package in sorted(aliases.items()):
+            bare = alias and all(ch.isascii() and (ch.isalnum() or ch in "-_") for ch in alias)
+            key = alias if bare else json.dumps(alias)
+            lines.append(f"{key} = {json.dumps(package)}")
+        (directory / "ALIASES.toml").write_text("\n".join(lines) + "\n")
 
     total = sum(len(v) for v in packages.values())
     print(f"  {len(packages)} 个包, {total} 条版本")
