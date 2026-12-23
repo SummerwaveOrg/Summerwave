@@ -50,7 +50,8 @@ def allowed_keys():
 
 
 def config_dir():
-    if platforminfo.IS_MAC:
+    host = platforminfo.host_os_name()
+    if host == "macos":
         return Path.home() / "Library" / "Application Support" / "Summerwave"
     base = os.environ.get("XDG_CONFIG_HOME") or str(Path.home() / ".config")
     return Path(base) / "summerwave"

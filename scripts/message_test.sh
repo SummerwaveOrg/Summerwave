@@ -87,11 +87,7 @@ printf "MACWAVE_VERSION='4.1.0'\n" > "$BASE/var/config.sh"
 
 MIRROR="$WORK/mirror"
 
-ARCH=$(python3 -c 'import platform; m = platform.machine().lower(); print("arm64" if m in ("arm64", "aarch64") else "amd64")')
-case "$(uname -s)" in
-    Darwin) BOTTLE_TAG="macos-$ARCH" ;;
-    *)      BOTTLE_TAG="linux-$ARCH" ;;
-esac
+BOTTLE_TAG="$(host_bottle_tag)"
 
 # 0.1.0 起索引不再按架构分目录，平台与架构编在记录名里。
 mkdir -p "$MIRROR/tree" "$MIRROR/jq" "$MIRROR/nolist"

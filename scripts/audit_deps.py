@@ -23,7 +23,7 @@ from urllib.parse import quote
 sys.path[:0] = [str(Path(__file__).resolve().parent.parent / name)
                 for name in ("config", "pkg")]
 from configpaths import PAYLOAD_ROOT_NAME  # noqa: E402
-from platforminfo import DEFAULT_PREFIX  # noqa: E402
+from platforminfo import default_prefix  # noqa: E402
 from receipt import read_note              # noqa: E402
 
 
@@ -400,7 +400,7 @@ def audit_data(files, check_urls=False):
 
 def resolve_prefix(prefix):
     # 安装根写死（config/platforminfo.py），不再从 config.json 里找。
-    root = Path(prefix).expanduser() if prefix else Path(DEFAULT_PREFIX)
+    root = Path(prefix).expanduser() if prefix else Path(default_prefix())
     return root if root.is_dir() else None
 
 
@@ -485,7 +485,7 @@ def main():
     parser.add_argument("mode", nargs="?", default="all", choices=["data", "edges", "all"],
                         help="data: 只查数据；edges: 只查本机依赖边；all: 两者都查（默认）")
     parser.add_argument("--data-dir", help="infosource 数据仓库检出的目录（默认：本地有就用，否则从 GitHub 拉取）")
-    parser.add_argument("--prefix", help=f"MacWave 安装目录（默认写死的 {DEFAULT_PREFIX}）")
+    parser.add_argument("--prefix", help=f"MacWave 安装目录（默认写死的 {default_prefix()}）")
     parser.add_argument("--arch", choices=["arm64", "amd64"], help="目标架构（默认本机架构）")
     parser.add_argument("--check-urls", action="store_true",
                         help="联网确认每个 url 可访问（默认关闭；依赖网络，按需开启）")

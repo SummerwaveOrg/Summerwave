@@ -86,11 +86,8 @@ if [[ -d "$USER_SITE" ]]; then
     export PYTHONPATH="${PYTHONPATH:+$PYTHONPATH:}$USER_SITE"
 fi
 
-ARCH=$(python3 -c 'import platform; m=platform.machine().lower(); print("arm64" if m in ("arm64","aarch64") else "amd64")')
-case "$(uname -s)" in
-    Darwin) BOTTLE_TAG="macos-$ARCH" ;;
-    *)      BOTTLE_TAG="linux-$ARCH" ;;
-esac
+ARCH="$(host_arch)"
+BOTTLE_TAG="$(host_bottle_tag)"
 
 # -------------------- 假索引 + 假产物 --------------------
 

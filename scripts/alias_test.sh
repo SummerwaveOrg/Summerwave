@@ -34,10 +34,6 @@ case "$(uname -m)" in
     arm64|aarch64) ARCH=arm64 ;;
     *) ARCH=amd64 ;;
 esac
-case "$(uname -s)" in
-    Darwin) BOTTLE_TAG="macos-$ARCH" ;;
-    *)      BOTTLE_TAG="linux-$ARCH" ;;
-esac
 
 PASSED=0
 FAILED=0
@@ -46,6 +42,8 @@ fail() { echo -e "  ${RED_BOLD}❌ $1${RESET}"; FAILED=$((FAILED + 1)); }
 
 # shellcheck source=./components.sh
 source "$SCRIPT_DIR/components.sh"
+
+BOTTLE_TAG="$(host_bottle_tag)"
 
 WORK=$(mktemp -d)
 PORT=$((20000 + RANDOM % 1000))

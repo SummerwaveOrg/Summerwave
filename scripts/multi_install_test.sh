@@ -34,13 +34,6 @@ case "$(uname -m)" in
     arm64|aarch64) ARCH=arm64 ;;
     *) ARCH=amd64 ;;
 esac
-# 0.1.0 的产物标签：<os>-<arch>，写进版本记录名（与 config/platforminfo.py 的
-# bottle_tag() 一致）。
-case "$(uname -s)" in
-    Darwin) BOTTLE_TAG="macos-$ARCH" ;;
-    *)      BOTTLE_TAG="linux-$ARCH" ;;
-esac
-
 PASSED=0
 FAILED=0
 pass() { echo -e "  ${GREEN}✅ $1${RESET}"; PASSED=$((PASSED + 1)); }
@@ -48,6 +41,10 @@ fail() { echo -e "  ${RED_BOLD}❌ $1${RESET}"; FAILED=$((FAILED + 1)); }
 
 # shellcheck source=./components.sh
 source "$SCRIPT_DIR/components.sh"
+
+# 0.1.0 的产物标签：<os>-<arch>，写进版本记录名（与 config/platforminfo.py 的
+# bottle_tag() 一致）。
+BOTTLE_TAG="$(host_bottle_tag)"
 
 WORK=$(mktemp -d)
 PORT=$((18000 + RANDOM % 1000))

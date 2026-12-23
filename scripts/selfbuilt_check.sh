@@ -183,7 +183,7 @@ PREFIX="$(python3 -c '
 import sys
 sys.path.insert(0, sys.argv[1])
 import platforminfo
-print(platforminfo.DEFAULT_PREFIX)
+print(platforminfo.default_prefix())
 ' "$REPO_DIR/config" 2>/dev/null)"
 [[ -d "$PREFIX" ]] || PREFIX=""
 

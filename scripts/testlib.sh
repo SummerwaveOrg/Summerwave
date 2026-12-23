@@ -22,7 +22,11 @@ TESTLIB_REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 host_os() {
     case "$(uname -s)" in
         Darwin) echo macos ;;
-        *) echo linux ;;
+        Linux)  echo linux ;;
+        *)
+            echo "🌊 testlib: unsupported platform $(uname -s)" >&2
+            exit 1
+            ;;
     esac
 }
 

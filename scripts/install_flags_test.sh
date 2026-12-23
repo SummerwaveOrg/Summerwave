@@ -12,8 +12,8 @@
 # 与其它安装参数连用要报错：`--help --ci` 读起来像「按这些参数装」，
 # 实际却只打帮助 —— 静默忽略比报错更容易让人以为装过了。
 #
-# 第 7 节另测「平台守卫」：非 macOS 时第一句就请用户去 LinuxWave，
-# 连安装都不开始（给网站与安装命令，退出码 2）。
+# 第 7 节另测「平台守卫」：只放行 macOS 与 Linux，其它报出 uname -s 的原值
+# 并退出 2（连安装都不开始）。
 #
 # 全程离线、隔离测试根、只用 --dry-run（或干脆什么都不做）。
 
@@ -441,6 +441,28 @@ if [[ "$RC" -eq 2 ]] && has "$OUT" "not recognised" && has "$OUT" "FreeBSD"; the
     pass "未知平台：报出 uname -s 的原值并拒绝（rc=2）"
 else
     fail "未知平台的提示不对（rc=${RC}）"
+fi
+
+# 未知平台也不许猜安装根：MACWAVE_TEST 下平台守卫放行，但定安装根那一步仍要报错
+# （旧行为是按「不是 Linux 就是 macOS」落到 /opt/macwave）。
+OUT=$(PATH="$STUB_BIN:$PATH" MACWAVE_TEST="$WORK/unknown-root" \
+      SUMMERWAVE_RELEASE_DOMAIN="file://$SELFUPDATE_DIR" \
+      /bin/bash "$INSTALL_SH" --dry-run < /dev/null 2>&1)
+RC=$?
+if [[ "$RC" -eq 2 ]] && has "$OUT" "not recognised"; then
+    pass "未知平台 + MACWAVE_TEST：定安装根前报错，不猜 /opt/macwave"
+else
+    fail "未知平台 + MACWAVE_TEST 没有报错（rc=${RC}）：$OUT"
+fi
+
+# uninstall.sh 同一套规则：未知平台报错退出 2，不删任何东西
+OUT=$(PATH="$STUB_BIN:$PATH" MACWAVE_TEST="$WORK/unknown-uninstall" \
+      /bin/bash "$REPO_DIR/lib/uninstall.sh" --force < /dev/null 2>&1)
+RC=$?
+if [[ "$RC" -eq 2 ]] && has "$OUT" "not recognised"; then
+    pass "uninstall.sh：未知平台报错退出 2，不猜安装根"
+else
+    fail "uninstall.sh 未知平台行为不对（rc=${RC}）：$OUT"
 fi
 
 write_uname "$(uname -s)"

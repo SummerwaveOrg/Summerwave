@@ -67,18 +67,15 @@ discover_pkgs() {
     # 扫 infosource 的 pkginfo（0.1.0 起不再按架构分目录，标签在记录名里），
     # 输出「包名@最高版本 bin_name」。只有声明了 deps: 的包才算「带依赖链」。
     # test_* 是测试夹具，不进池子。
-    python3 - "$1" <<'PY'
+    python3 - "$1" "$(host_bottle_tag)" <<'PY'
 import pathlib
-import platform
 import re
 import sys
 
 root = pathlib.Path(sys.argv[1])
-machine = platform.machine().lower()
-arch = "arm64" if machine in ("arm64", "aarch64") else "amd64"
 # 记录名是 _<名>@<版本>.<os>-<arch>，客户端会自己接上本机标签 —— 拿整串当版本号
 # 会被接成 pkg@1.4.7.macos-arm64.macos-arm64，然后 404。
-wanted = f".{('macos' if sys.platform == 'darwin' else 'linux')}-{arch}"
+wanted = f".{sys.argv[2]}"
 pkg_root = root
 if not pkg_root.is_dir():
     sys.exit(0)

@@ -21,9 +21,41 @@ import sys
 IS_MAC = sys.platform == "darwin"
 IS_LINUX = sys.platform.startswith("linux")
 
+
+class UnsupportedPlatform(RuntimeError):
+    """不是 macOS 也不是 Linux。
+
+    认不出平台时**一律报错**，不再按「不是 macOS 就当 Linux」猜一个默认值：
+    猜出来的安装根一边是 /opt/macwave、一边是 /home/linuxwave/.linuxwave，
+    同一台未知平台的机器在不同代码路径上会落到两棵不同的树。
+    """
+
+
+def supported():
+    """当前平台是否在支持范围内（macOS / Linux）。"""
+    return IS_MAC or IS_LINUX
+
+
+def host_os_name():
+    """本机的产物 os 一侧（macos / linux）；认不出就抛 UnsupportedPlatform。"""
+    if IS_MAC:
+        return "macos"
+    if IS_LINUX:
+        return "linux"
+    raise UnsupportedPlatform(describe())
+
+
 # 默认安装根。两个平台的共享安装位置不同，理由见 docs 里「共享安装放在哪里」：
 # macOS 用 /opt（没人占的空地、不受 SIP 保护）；Linux 用服务账户的家目录。
-DEFAULT_PREFIX = "/opt/macwave" if IS_MAC else "/home/linuxwave/.linuxwave"
+_PREFIX_BY_OS = {
+    "macos": "/opt/macwave",
+    "linux": "/home/linuxwave/.linuxwave",
+}
+
+
+def default_prefix():
+    """写死的安装根；认不出平台就抛 UnsupportedPlatform（不猜）。"""
+    return _PREFIX_BY_OS[host_os_name()]
 
 
 def system_version():
@@ -91,7 +123,7 @@ def bottle_tag(machine=None, os_name=None):
     if os_name is not None and os_name not in BOTTLE_OSES:
         raise ValueError(f"unknown os {os_name!r}, expected one of {BOTTLE_OSES}")
 
-    return f"{os_name or ('macos' if IS_MAC else 'linux')}-{arch_of(machine)}"
+    return f"{os_name or host_os_name()}-{arch_of(machine)}"
 
 
 _BOTTLE_TAG_RE = re.compile(r"\.(?:macos|linux)-(?:arm64|amd64)$")

@@ -73,11 +73,7 @@ mkdir -p "$HOME_DIR" "$BASE/var"
 copy_components "$BASE/"
 printf "MACWAVE_VERSION='4.1.0'\n" > "$BASE/var/config.sh"
 
-ARCH=$(python3 -c 'import platform; m=platform.machine().lower(); print("arm64" if m in ("arm64","aarch64") else "amd64")')
-case "$(uname -s)" in
-    Darwin) BOTTLE_TAG="macos-$ARCH" ;;
-    *)      BOTTLE_TAG="linux-$ARCH" ;;
-esac
+BOTTLE_TAG="$(host_bottle_tag)"
 
 mkdir -p "$BASE/Shore/jq/1.7.1" "$BASE/bin"
 : > "$BASE/Shore/jq/1.7.1/jq"

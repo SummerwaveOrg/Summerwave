@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # bash 3.2 (macOS)
-# 本文件最近一次更新于：2026-11-19
+# 本文件最近一次更新于：2026-12-23
 
 # Summerwave Uninstaller
 # 卸载 Summerwave 及清理环境配置
@@ -42,7 +42,7 @@ summerwave_alias_env
 # 退出码要有语义
 # 0 = 卸载完成（包括“本来就没装”）
 # 1 = 用法错误（未知参数、没有终端可确认）
-# 2 = 权限不足
+# 2 = 环境不满足（不是 macOS / Linux），或权限不足
 # 3 = 部分失败（有明确清单写 stderr）
 
 # -------------------- 测试根（隔离） --------------------
@@ -65,11 +65,17 @@ fi
 
 # 安装根写死，按内核分两处（与 install.sh、config/platforminfo.py 同一套规则）。
 # 判的是内核不是 SYS_ROOT：MACWAVE_TEST 把测试根当 /，两边都要跟着变。
-if [[ "$(uname -s)" == "Darwin" ]]; then
-    PREFIX="$SYS_ROOT/opt/macwave"
-else
-    PREFIX="$SYS_ROOT/home/linuxwave/.linuxwave"
-fi
+# 未知平台：不猜安装根（install.sh 同样在平台守卫处报错退出），直接报错。
+case "$(uname -s 2>/dev/null || true)" in
+    Darwin) PREFIX="$SYS_ROOT/opt/macwave" ;;
+    Linux)  PREFIX="$SYS_ROOT/home/linuxwave/.linuxwave" ;;
+    *)
+        echo "🌊 Error: Summerwave runs on macOS and Linux; this platform was not recognised." >&2
+        echo "🌊 uname -s says: $(uname -s 2>/dev/null || echo unknown)" >&2
+        echo "🌊 Nothing was deleted." >&2
+        exit 2
+        ;;
+esac
 
 # ==========================================
 # 命令行参数（批量 / 脚本化卸载）
@@ -98,7 +104,8 @@ for that, so use --force when there is none (CI, scripts).
 Exit codes:
   0  Uninstalled (also when Summerwave was not installed).
   1  Usage error, or no terminal available to confirm on.
-  2  Permission denied: sudo could not run.
+  2  Environment not satisfied (not macOS or Linux), or permission denied:
+     sudo could not run.
   3  Partially removed; the items left behind are listed on stderr.
 
 Running it straight from the repository (options go after '--'):

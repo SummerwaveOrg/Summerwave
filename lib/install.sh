@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # bash 3.2 (macOS)
-# 本文件最近一次更新于：2026-12-05
+# 本文件最近一次更新于：2026-12-23
 
 # Summerwave 🌊 Official Installer
 # This script downloads wave.py, installs dependencies, and configures PATH.
@@ -586,7 +586,7 @@ home_to_homevar() {
 #
 # 位置是写死的，按平台各一处：macOS 是 /opt/macwave，Linux 是
 # /home/linuxwave/.linuxwave（唯一来源是 config/platforminfo.py 的
-# DEFAULT_PREFIX）。这里不提供菜单、候选目录或自定义目录 —— 一台机器一棵树，
+# default_prefix()）。这里不提供菜单、候选目录或自定义目录 —— 一台机器一棵树，
 # 路径一变，排查问题时日志里的路径就对不上。
 #
 # 为什么是 /opt（而不是 ~/.local 之类）：
@@ -596,6 +596,21 @@ home_to_homevar() {
 #   - 权限模型干净：root:<管理员组> 775（目录 setgid），管理员组成员装包不用
 #     sudo，其他用户只读，任何本地用户都不能替换 bin/ 里的链接。
 # 代价：安装要一次管理员密码；树是共享状态（同机多个管理员时才会互相影响）。
+
+mw_platform() {
+    # 只认内核：Darwin 是 macOS，Linux 是 Linux，其它一律 unknown。
+    # 越狱的 iPhone、Android 上的 Termux、ChromeOS 的容器**一概不单独识别** ——
+    # 这些设备上装不装得成，由用户自己保证，见 config/platforminfo.py 的文件头。
+    #
+    # 认不出就报错（见 mw_fail_unsupported_platform），**不猜安装根**。
+    local kernel
+    kernel="$(uname -s 2>/dev/null || true)"
+    case "$kernel" in
+        Darwin) echo macos ;;
+        Linux)  echo linux ;;
+        *)      echo unknown ;;
+    esac
+}
 
 ARCH=$(uname -m)
 
@@ -607,11 +622,11 @@ case "$ARCH" in
     arm64|aarch64) MW_ARCH_TAG=arm64 ;;
     *) MW_ARCH_TAG="$ARCH" ;;
 esac
-if [[ "$(uname -s)" == "Darwin" ]]; then
-    MW_OS_TAG=macos
-else
-    MW_OS_TAG=linux
-fi
+case "$(mw_platform)" in
+    macos) MW_OS_TAG=macos ;;
+    linux) MW_OS_TAG=linux ;;
+    *)     MW_OS_TAG=unknown ;;
+esac
 CURL_AGENT="Summerwave/${MACWAVE_VERSION:-unknown} (${MW_OS_TAG}-${MW_ARCH_TAG})"
 
 # ==========================================
@@ -926,21 +941,21 @@ esac
 #
 # 客户端**不需要** otool / install_name_tool / codesign / patchelf：Mach-O 与 ELF
 # 的路径改写全在打包时做完（scripts/relocate_rpath.py），客户端只下载 + 解包。
-#
-# 只认内核：Darwin 是 macOS，Linux 是 Linux，其它照 uname -s 的原值报出来。
-# 越狱的 iPhone、Android 上的 Termux、ChromeOS 的容器**一概不单独识别** ——
-# 这些设备上装不装得成，由用户自己保证，见 config/platforminfo.py 的文件头。
-#
-# MACWAVE_TEST 下不判：那是在「把某个目录当作 /」的沙箱里跑同一份脚本。
-mw_platform() {
-    # macos / linux / unknown
-    local kernel
-    kernel="$(uname -s 2>/dev/null || true)"
-    case "$kernel" in
-        Darwin) echo macos ;;
-        Linux)  echo linux ;;
-        *)      echo unknown ;;
-    esac
+mw_fail_unsupported_platform() {
+    # 未知平台：安装脚本唯一的出口。**不猜安装根** —— 猜出来的一边是
+    # /opt/macwave、一边是 /home/linuxwave/.linuxwave，同一台机器会落到两棵树。
+    mw_say_err "🌊 Summerwave runs on macOS and Linux; this platform was not recognised." \
+               "🌊 Summerwave 只装 macOS 与 Linux —— 认不出这个平台。"
+    mw_say_err "🌊 uname -s says: $(uname -s 2>/dev/null || echo unknown)" \
+               "🌊 uname -s 报的是：$(uname -s 2>/dev/null || echo unknown)"
+    mw_say_err "🌊 Nothing was changed on this machine; this is an environment mismatch, not a half-install." \
+               "🌊 这台机器上什么都没改 —— 这是环境不对，不是装了一半。"
+    if [[ -z "${MACWAVE_TEST:-}" ]]; then
+        mw_say_err "🌊 Set MACWAVE_TEST=<dir> if you meant to run this in a sandbox." \
+                   "🌊 如果是想在沙箱里跑，设置 MACWAVE_TEST=<目录>。"
+    fi
+    # 2 = 环境不满足，见文件头的退出码说明
+    exit 2
 }
 
 # 支持范围（对外承诺）：Apple Silicon 要 Sequoia 15，Intel 要 Ventura 13。
@@ -1004,6 +1019,7 @@ mw_macos_version_ok() {
     return 1
 }
 
+# MACWAVE_TEST 下不判：那是在「把某个目录当作 /」的沙箱里跑同一份脚本。
 mw_require_supported_platform() {
     if [[ -n "${MACWAVE_TEST:-}" ]]; then
         return 0
@@ -1027,16 +1043,7 @@ mw_require_supported_platform() {
             ;;
     esac
 
-    mw_say "🌊 Summerwave runs on macOS and Linux; this platform was not recognised." \
-           "🌊 Summerwave 只装 macOS 与 Linux —— 认不出这个平台。"
-    mw_say "🌊 uname -s says: $(uname -s 2>/dev/null || echo unknown)" \
-           "🌊 uname -s 报的是：$(uname -s 2>/dev/null || echo unknown)"
-    mw_say "🌊 Nothing was changed on this machine; this is an environment mismatch, not a half-install." \
-           "🌊 这台机器上什么都没改 —— 这是环境不对，不是装了一半。"
-    mw_say "🌊 Set MACWAVE_TEST=<dir> if you meant to run this in a sandbox." \
-           "🌊 如果是想在沙箱里跑，设置 MACWAVE_TEST=<目录>。"
-    # 2 = 环境不满足，见文件头的退出码说明
-    exit 2
+    mw_fail_unsupported_platform
 }
 
 mw_require_supported_platform
@@ -1101,8 +1108,9 @@ fi
 # 传不传 MACWAVE_INSTALL_DIR 都一样 —— 位置不是参数。
 
 case "$(mw_platform)" in
+    macos) DEFAULT_PREFIX="$SYS_ROOT/opt/macwave" ;;
     linux) DEFAULT_PREFIX="$SYS_ROOT/home/linuxwave/.linuxwave" ;;
-    *)     DEFAULT_PREFIX="$SYS_ROOT/opt/macwave" ;;
+    *)     mw_fail_unsupported_platform ;;
 esac
 
 if [[ "$SELFUPDATE_MODE" == "true" ]]; then

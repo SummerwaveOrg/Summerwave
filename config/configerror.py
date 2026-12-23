@@ -5,8 +5,6 @@
 import sys
 import subprocess
 
-from configpaths import STATE_DIR_NAME, STATE_FILE_NAME, load_prefix
-
 
 # -------------------- 颜色定义 --------------------
 
@@ -51,12 +49,34 @@ def check_dependencies():
 
 # -------------------- 环境检测与报错 --------------------
 
+def check_platform():
+
+    # 只支持 macOS 与 Linux。认不出平台就明确报错并退出 —— 不猜安装根：
+    # 猜出来的路径一边是 /opt/macwave、一边是 /home/linuxwave/.linuxwave，
+    # 同一台机器在不同代码路径上会落到两棵不同的树。
+    import platforminfo
+
+    if platforminfo.supported():
+        return
+
+    print(f"{RED_BOLD}🌊 Error: Summerwave runs on macOS and Linux; this platform was not recognised.{RESET}",
+          file=sys.stderr)
+    print(f"{YELLOW}   {platforminfo.describe()}{RESET}", file=sys.stderr)
+    print("🌊 Nothing was changed on this machine; this is an environment mismatch, not a half-install.",
+          file=sys.stderr)
+    sys.exit(2)
+
+
 def check_environment():
 
     # 检测当前环境
     # - 安装根（写死的，见 config/platforminfo.py）里有 var/config.sh，说明已正式
     #   安装，正常继续。
     # - 没有，且当前在 git 仓库里，报错并退出。
+    #
+    # configpaths 在这里才导入：它在 import 期就会去算安装根，而未知平台要由
+    # check_platform() 先给出终端错误，不能先炸成 traceback。
+    from configpaths import STATE_DIR_NAME, STATE_FILE_NAME, load_prefix
 
     prefix = load_prefix()
     if (prefix / STATE_DIR_NAME / STATE_FILE_NAME).is_file():

@@ -30,8 +30,12 @@ try:
 
     # -------------------- 配置与模块路径 --------------------
 
+    # 平台认不出来就到此为止：不猜安装根，-V / --prefix 也不回答（它们同样依赖平台）。
+    # 必须在 configpaths 之前判断 —— 它在 import 期就会去算安装根。
+    from configerror import check_environment, check_platform
+    check_platform()
+
     from configpaths import load_prefix
-    from configerror import check_environment
 except ModuleNotFoundError as exc:
     # 安装树不完整（少了一个模块）。这种情况**必须给一条能照做的命令**，不能甩
     # 一句 traceback：wave 起不来，患者手里就只剩 install.sh —— 而 2026-11-15

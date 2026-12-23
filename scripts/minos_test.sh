@@ -34,7 +34,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(dirname "$SCRIPT_DIR")"
 PYTHON=${PYTHON:-python3}
 
-# 安装根已写死（config/platforminfo.DEFAULT_PREFIX），本测试不碰安装树，
+# 安装根已写死（config/platforminfo.default_prefix()），本测试不碰安装树，
 # 也就不需要造任何配置文件。
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT

@@ -97,7 +97,7 @@ MacWave 的配置只有这一处：**用哪些环境变量、默认值是什么�
 | 文件 | 作用 |
 | --- | --- |
 | `envvar.py` | **环境变量名单、默认值与说明的唯一来源**：`DOMAINS`（七个 `MACWAVE_*_DOMAIN`，各带默认值与一句话说明）、`PIP_INDEX` / `PIP_DEFAULT`、`TEST_ROOT` / `TEST_ROOT_EXPORT`，以及 `name()` / `default()` / `description()` / `raw()`。只有数据：协议校验与拼 URL 在 `net/domains.py`。两份 shell 脚本里的同名默认值（它们是 `curl \| bash`，没法 source）由 `scripts/check_domain_defaults.py` 与本表逐项比对 |
-| `configpaths.py` | **安装根与运行时布局的唯一来源**：`load_prefix()` 直接返回 `rooted(DEFAULT_PREFIX)`（0.1.0 起安装根写死，没有配置文件、没有候选目录），另有 `payload_root()` / `bin_dir()` / `pkg_dir()` / `dep_dir()` 拼运行时路径。测试根（`MACWAVE_TEST`）是唯一旁路 |
+| `configpaths.py` | **安装根与运行时布局的唯一来源**：`load_prefix()` 直接返回 `rooted(default_prefix())`（0.1.0 起安装根写死，没有配置文件、没有候选目录），另有 `payload_root()` / `bin_dir()` / `pkg_dir()` / `dep_dir()` 拼运行时路径。测试根（`MACWAVE_TEST`）是唯一旁路 |
 | `configerror.py` | 启动前的环境自检：安装根里有 `var/config.sh` 就放行；没有且在 git 仓库里时，报错并提示用 `lib/install.sh` 正式安装 |
 
 ### lib/ —— 入口与帮助
@@ -113,7 +113,7 @@ ChromeOS 一概不单独识别 —— 这些设备上装不装得成，由用户
 猜错却全落在用户身上）。认成 macOS 之后再看版本：`sw_vers -productVersion` 低于 **10.15 Catalina**
 直接拒绝并说明下限（再往下连捆绑的便携 Python 都起不来），读不到版本号时不判。
 `MACWAVE_TEST` 下不判平台 —— 沙箱里宿主是 Linux 是常态。安装位置**只有一个**（写死的 `/opt/macwave`，无菜单、无 `--dir-option`、无自定义目录），协议与位置合成一次确认。`MACWAVE_VERSION` 与代码来源分支都从 Selfupdate 的探针（`macwavedata/latest.toml` 的 `version` / `branch`；`preview` 渠道是 `prerelease/latest.toml`，由 `MACWAVE_CHANNEL=preview` 选择）读取，不写死在脚本里，保证「下载的代码」与「写进 `var/config.sh` 的版本号」对应同一版本 |
-| `uninstall.sh` | 卸载 MacWave 本体：安装根写死（`configpaths.load_prefix()`，树不存在就退 0 当「没装」）、确认后删除安装目录、清掉 rc 文件里的 PATH 行、最后自删。确认从 **`/dev/tty`** 读，读不到就**中止并退 1**（删除不可逆，stdin 是 EOF 时不能当同意；无人值守请显式 `--force`）。自删有守卫：只有 `$0` 是**含本脚本标记的普通文件**时才删 —— 文档推荐的 `/bin/bash -c "$(curl ...)"` 下 `$0` 是解释器路径或 `--`，旧写法会把 `/bin/bash` 删掉。支持批量/脚本化卸载：`--force` 跳过确认、`--remove-user`（仅为与 LinuxWave 的参数兼容 —— MacWave 没有专用账号，实际不做任何事）、`-h/--help`。退出码有语义：`0` 完成（含「本来就没装」）、`1` 用法错误或无终端可确认、`2` 权限不足（sudo 跑不起来）、`3` 部分失败 —— 删除是「尽量多删、最后汇总」，单个目标删不掉不会中断后面的配置目录与 rc 清理，没删掉的清单写到 stderr |
+| `uninstall.sh` | 卸载 MacWave 本体：安装根写死（`configpaths.load_prefix()`，树不存在就退 0 当「没装」）、确认后删除安装目录、清掉 rc 文件里的 PATH 行、最后自删。确认从 **`/dev/tty`** 读，读不到就**中止并退 1**（删除不可逆，stdin 是 EOF 时不能当同意；无人值守请显式 `--force`）。自删有守卫：只有 `$0` 是**含本脚本标记的普通文件**时才删 —— 文档推荐的 `/bin/bash -c "$(curl ...)"` 下 `$0` 是解释器路径或 `--`，旧写法会把 `/bin/bash` 删掉。支持批量/脚本化卸载：`--force` 跳过确认、`--remove-user`（仅为与 LinuxWave 的参数兼容 —— MacWave 没有专用账号，实际不做任何事）、`-h/--help`。退出码有语义：`0` 完成（含「本来就没装」）、`1` 用法错误或无终端可确认、`2` 环境不满足（不是 macOS / Linux）或权限不足（sudo 跑不起来）、`3` 部分失败 —— 删除是「尽量多删、最后汇总」，单个目标删不掉不会中断后面的配置目录与 rc 清理，没删掉的清单写到 stderr |
 | `selfupdate.py` | `wave selfupdate`：渠道从 `var/config.sh` 的 `MACWAVE_CHANNEL` 读（只有 `stable` / `preview` 两支，`stable` 读 `macwavedata/latest.toml`、`preview` 读 `prerelease/latest.toml`），把探针里的 `version` 与本机版本按**发布时刻**比较（`lib/versioncompare.py` 的 `client_key()`：`2026.11.26-15:52:43` → `99!20261126.155243`，所以任何时间戳都大于任何 MacWave 4.x 的 PEP 440 版本）——已是最新则直接返回（`--dry-run` 在**问协议之前**就打印「会从哪个版本更新到哪个版本、分支、渠道、协议会不会问、超时」然后退 0，不下载、不跑脚本）；`preview` 没有更新的版本而 `stable` 有时，置 `MACWAVE_FULL_INSTALL=1` **全量**换到另一支（增量会把两条线混进一棵树）。确定要更新后，先看探针的 `selfupdate = "blocked"` 标记（必带 `selfupdate_reason`），命中就解释原因并**退 0**、一个字节都不改；然后才把随安装树发布的 `lib/selfupdate.sh` 复制到临时文件执行（不能在原文件上跑：它会被本次更新覆盖），通过环境变量 `MACWAVE_UPDATE_VERSION` / `MACWAVE_UPDATE_BRANCH` / `MACWAVE_UPDATE_CHANNEL` 把目标传下去；执行完**回读 `var/config.sh` 复核**
 | `selfupdate.sh` | 自更新脚本，由 `selfupdate.py` 拉起（也可 `bash lib/selfupdate.sh [分支]`）：直接用写死的 `PREFIX` → 取一次渠道对应的探针（验 `latest.toml.sig`、读出 `update_commands_sha256`）→ 取 `macwavedata/<版本>/update_commands.sh` 并**先比对哈希再 `bash -n`** → 执行它（那份脚本自己按 `want <路径> <0|1> <sha256>` 逐文件下载、建目录、复位可执行位、跑目录迁移）→ 清掉 `__pycache__` → `prune_tree` 删掉清单之外残留的运行时文件 → 重写 `var/config.sh`（含 `MACWAVE_CHANNEL`）。4.4 起哈希不符**只警告**，`MACWAVE_STRICT_HASHES=1` 才失败。**以后新增文件只改生成器与清单，不用再动本脚本**
 
@@ -167,7 +167,7 @@ ChromeOS 一概不单独识别 —— 这些设备上装不装得成，由用户
 
 ## 三、安装后的运行时目录
 
-`PREFIX` 是**写死**的，来自 `config/platforminfo.py` 的 `DEFAULT_PREFIX`：
+`PREFIX` 是**写死**的，来自 `config/platforminfo.py` 的 `default_prefix()`：
 macOS 是 `/opt/macwave`，Linux 是 `/home/linuxwave/.linuxwave`。
 没有菜单、没有候选目录、没有 `--dir-option`，也没有配置文件可读 —— 一台机器一棵树。
 

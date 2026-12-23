@@ -175,7 +175,7 @@ MacWave 3.0 的版本标签从 v3.0 一路到 v3.0.4。
 ### 4.2 安装目录
 
 只有一处：`/opt/macwave`（Linux 是 `/home/linuxwave/.linuxwave`），来自
-`config/platforminfo.py` 的 `DEFAULT_PREFIX`。
+`config/platforminfo.py` 的 `default_prefix()`。
 
 Linux 的路径里带着一个账户名，所以那个账户必须存在，而且必须是个**系统账户**：
 `useradd --system`（号落 SYS_UID 区间，不是 1000+ 那种人的号段）、shell 是

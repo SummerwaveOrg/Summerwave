@@ -73,7 +73,7 @@ git show import/linuxwave-4.6:<path>
 
 | 允许出现 `sys.platform` 的地方 | 内容 |
 | --- | --- |
-| **`config/platforminfo.py`**（唯一） | `IS_MAC`、`DEFAULT_PREFIX`、`system_version()`、`describe()` |
+| **`config/platforminfo.py`**（唯一） | `IS_MAC`、`default_prefix()`、`host_os_name()`、`system_version()`、`describe()` |
 | 别的差异 | 走**能力探测**（`shutil.which("patchelf")`）或**文件类型判定**（Mach-O / ELF magic），不判断"当前是什么系统" |
 
 已经按这条改过的两处：
@@ -159,8 +159,8 @@ grep -rn 'sys.platform\|platform.system()\|os.uname' --include=*.py \
 
 | 变更 | 结果 |
 | --- | --- |
-| 安装根 | 写死：`config/platforminfo.py` 的 `DEFAULT_PREFIX`（`/opt/macwave` / `/home/linuxwave/.linuxwave`）|
-| 唯一读取入口 | `configpaths.load_prefix()` → `rooted(DEFAULT_PREFIX)` |
+| 安装根 | 写死：`config/platforminfo.py` 的 `default_prefix()`（`/opt/macwave` / `/home/linuxwave/.linuxwave`）|
+| 唯一读取入口 | `configpaths.load_prefix()` → `rooted(default_prefix())` |
 | 删除 | `--dir-option`、位置菜单、`print_install_targets`、`resolve_custom_dir`、`validate_custom_dir`、`CUSTOM_OPTION` |
 | 删除 | SIP / SSV 判定（`/opt` 从不被保护）、`RESERVED_ROOTS`、提权判定里的「用户级免 sudo」分支 |
 | 删除 | `config.json` 读取链、`config_dir_candidates` / `find_config_dir`、`/opt/macwave_config` 与 `~/.config/macwave_config`、`MACWAVE_PREFIX` |

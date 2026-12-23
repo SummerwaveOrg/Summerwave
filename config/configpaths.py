@@ -219,7 +219,7 @@ def read_state_values(state_file):
 def load_prefix():
     # 写死的安装根（config/platforminfo.py），测试根下由 rooted() 映射。
     # 没有环境变量覆盖、没有配置文件、没有候选目录 —— 一台机器只有一棵树。
-    return rooted(platforminfo.DEFAULT_PREFIX)
+    return rooted(platforminfo.default_prefix())
 
 
 def installed_version():

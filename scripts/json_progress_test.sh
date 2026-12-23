@@ -53,11 +53,7 @@ mkdir -p "$BASE/var" "$BASE/downloads/tmp" "$BASE/bin" "$BASE/Shore"
 copy_components "$BASE/" >/dev/null
 printf "MACWAVE_VERSION='4.99.0'\n" > "$BASE/var/config.sh"
 
-ARCH=$(python3 -c 'import platform; m=platform.machine().lower(); print("arm64" if m in ("arm64","aarch64") else "amd64")')
-case "$(uname -s)" in
-    Darwin) BOTTLE_TAG="macos-$ARCH" ;;
-    *)      BOTTLE_TAG="linux-$ARCH" ;;
-esac
+BOTTLE_TAG="$(host_bottle_tag)"
 
 # -------------------- 假索引与假镜像 --------------------
 

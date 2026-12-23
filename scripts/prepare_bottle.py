@@ -585,7 +585,7 @@ def install_root():
     """安装根（写死的那个，构建时就能算）。"""
     base = os.environ.get("MACWAVE_PREBUILT_PREFIX_ROOT", "")
     if not base:
-        base = platforminfo.DEFAULT_PREFIX if platforminfo.IS_MAC else "/home/linuxwave/.linuxwave"
+        base = platforminfo.default_prefix()
     return base.rstrip("/")
 
 
@@ -1177,7 +1177,7 @@ def prepare(infosource, kind, name, version, arch, out_dir, keep, prune=(), ca_b
         #     失败信息分不清是「产物坏了」还是「Rosetta 没装 / 转译出错」。
         #     perl 的 amd64 瓶因此在一个 CPU 上转了 14 分钟还没完。
         # 真验证要在目标平台上跑（见 docs/ADD-PACKAGE-CHECKLIST）。
-        host_os = "macos" if platforminfo.IS_MAC else "linux"
+        host_os = platforminfo.host_os_name()
         host_arch = platforminfo.bottle_tag().split("-", 1)[1]
         cross = (os_name or host_os) != host_os or (host_arch and arch != host_arch)
         if smoke and cross:

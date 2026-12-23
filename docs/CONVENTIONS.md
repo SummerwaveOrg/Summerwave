@@ -124,6 +124,9 @@ MacWave 4.x 的索引 `MacWaveOrg/infosource`（`pkg/pkginfo_<arch>/…`）**冻
   （`config/platforminfo.py` 的 `MIN_SUPPORTED_OS`，构建时由 `scripts/build-env.sh` 落成
   `-mmacosx-version-min`）。对外承诺就是这两句。
 - 平台只认内核：`macos` / `linux` / `unknown`；iOS / Android / ChromeOS 不识别。
+- 认不出平台时**一律报错，不猜安装根**：脚本（`install.sh` / `uninstall.sh`）向 stderr
+  打印错误并退出 2；终端里的 `wave` 打印错误并退出 2。不得按「不是 macOS 就当 Linux」
+  落到任何一棵树。
 
 ---
 

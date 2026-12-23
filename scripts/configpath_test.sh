@@ -2,7 +2,7 @@
 
 # configpath_test.sh
 # 安装根解析回归（离线，不碰网络、不碰真实的 /opt 与 ${HOME}）：
-#   安装根是写死的（config/platforminfo.py 的 DEFAULT_PREFIX），
+#   安装根是写死的（config/platforminfo.py 的 default_prefix()），
 #   没有配置文件、没有候选目录、也没有环境变量覆盖；
 #   MACWAVE_TEST 只做一件事：把这个绝对路径映射进测试根。
 #   版本号只从树内 <prefix>/var/config.sh 读。
@@ -67,7 +67,7 @@ import platforminfo
 # 1) 写死的路径；MACWAVE_TEST 只把它映射进测试根
 root = module.TEST_ROOT
 assert root is not None
-expected = root / platforminfo.DEFAULT_PREFIX.lstrip("/")
+expected = root / platforminfo.default_prefix().lstrip("/")
 assert module.load_prefix() == expected, (module.load_prefix(), expected)
 
 # 2) 候选目录与配置文件读取这一整套都不存在了
@@ -101,6 +101,62 @@ then
     pass "固定安装根 / 测试根映射 / 状态读取"
 else
     fail "install root resolution"
+fi
+
+echo ""
+echo "========== 未知平台：不猜安装根 =========="
+
+if python3 - "$CONFIGPATHS_PY" << 'PYEOF'
+import importlib.util
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(sys.argv[1]).parent))
+
+# 模拟一个不认识的平台：platforminfo 在 import 时读 sys.platform
+sys.platform = "freebsd12"
+import platforminfo
+
+assert not platforminfo.supported()
+for fn in (platforminfo.host_os_name, platforminfo.default_prefix, platforminfo.bottle_tag):
+    try:
+        fn()
+    except platforminfo.UnsupportedPlatform:
+        pass
+    else:
+        raise AssertionError(f"{fn.__name__} 没有报错")
+
+spec = importlib.util.spec_from_file_location('configpaths_module', sys.argv[1])
+module = importlib.util.module_from_spec(spec)
+try:
+    spec.loader.exec_module(module)
+except platforminfo.UnsupportedPlatform:
+    pass
+else:
+    raise AssertionError("configpaths 在未知平台上没有报错")
+
+print("platform errors ok")
+PYEOF
+then
+    pass "未知平台：platforminfo / load_prefix 报错，不落到任何安装根"
+else
+    fail "未知平台被静默映射到了某个安装根"
+fi
+
+OUT=$(MACWAVE_TEST="$TMP_ROOT" python3 - "$REPO_DIR/lib/wave.py" << 'PYEOF' 2>&1
+import runpy
+import sys
+
+wave_py = sys.argv[1]
+sys.platform = "freebsd12"
+sys.argv = ["wave", "--prefix"]
+runpy.run_path(wave_py, run_name="__main__")
+PYEOF
+) && RC=0 || RC=$?
+if [[ "$RC" -eq 2 ]] && [[ "$OUT" == *"not recognised"* ]]; then
+    pass "终端（wave）：未知平台打印错误并退出 2"
+else
+    fail "wave 在未知平台上的行为不对（rc=${RC}）：$OUT"
 fi
 
 echo ""

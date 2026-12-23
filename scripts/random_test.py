@@ -440,7 +440,9 @@ def load_catalog(source, arch):
     # 记录名是 _<名>@<版本>.<os>-<arch>，同一版本四份。客户端只装本机那一份，
     # 而且会把标签自己接上去 —— 收进别的平台，`wave install pkg@1.2.3.linux-amd64`
     # 就会变成 pkg@1.2.3.linux-amd64.macos-arm64，404。
-    wanted = f".{('macos' if sys.platform == 'darwin' else 'linux')}-{arch}"
+    sys.path.insert(0, str(REPO_DIR / "config"))
+    import platforminfo
+    wanted = f".{platforminfo.host_os_name()}-{arch}"
 
     catalog = {}
     for pkg_dir in sorted(p for p in root.iterdir() if p.is_dir()):
