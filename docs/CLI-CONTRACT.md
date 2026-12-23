@@ -30,6 +30,8 @@
 | `prefix` | 安装根，排查问题时最常被问到的那个路径 |
 
 `wave -V --json` 输出完全相同（GUI 常用 `-V` 探活）。没有 `protocol` 的就是老版本。
+单独的 `wave -V` / `wave --version` 由 shell 启动器直接读取 `<prefix>/var/config.sh` 回答，
+不启动 Python；输出与 `cli/help.py` 的 `print_version` 逐字一致。
 
 ## 二、浏览：`wave catalog --json`
 

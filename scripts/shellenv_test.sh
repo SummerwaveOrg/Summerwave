@@ -198,6 +198,28 @@ else
 fi
 
 echo
+echo "========== 6. -V / --version 由 shell 直接回答 =========="
+
+FAKE_BIN="$WORK/fakebin"
+mkdir -p "$FAKE_BIN"
+cat > "$FAKE_BIN/python3" <<'PYFAKE'
+#!/bin/sh
+echo "python3 should not run" >&2
+exit 99
+PYFAKE
+chmod 755 "$FAKE_BIN/python3"
+
+for _flag in -V --version; do
+    _out="$(PATH="$FAKE_BIN:/usr/bin:/bin" "$BASE/lib/wave" "$_flag" 2>&1)"
+    _rc=$?
+    if [[ "$_rc" -eq 0 && "$_out" == "🌊 Summerwave 4.3.0" ]]; then
+        pass "$_flag 不启动 Python，输出与 print_version 一致"
+    else
+        fail "$_flag 走了 Python 或输出不对（rc=$_rc: $_out）"
+    fi
+done
+
+echo
 echo "=========================================="
 echo -e "🌊 Passed: $PASSED"
 echo -e "🌊 Failed: $FAILED"

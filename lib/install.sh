@@ -2781,6 +2781,16 @@ if [ "$#" -eq 1 ] && [ "$1" = "shellenv" ]; then
     exit 0
 fi
 
+# `wave -V` / `wave --version` 同样不启动 Python：图形界面和脚本拿它探活，
+# 只要版本文件可读就直接回答。输出必须与 cli/help.py 的 print_version **逐字一致**。
+if [ "$#" -eq 1 ] && { [ "$1" = "-V" ] || [ "$1" = "--version" ]; }; then
+    _mw_version="$(sed -n "s/^MACWAVE_VERSION='\\([^']*\\)'$/\\1/p" "$root_dir/var/config.sh" 2>/dev/null | head -n 1)"
+    if [ -n "$_mw_version" ]; then
+        printf '🌊 Summerwave %s\n' "$_mw_version"
+        exit 0
+    fi
+fi
+
 # 双语错误输出。启动器里没有 install.sh 的 mw_say/mw_say_err，所以自带一个最小实现：
 # 之前 install.sh 生成的启动器直接调用 mw_say_err，一旦真的落到这个分支就是
 # 「mw_say_err: command not found」，真正的错误信息反而看不见。
