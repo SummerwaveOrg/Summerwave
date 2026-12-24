@@ -1,1 +1,1 @@
-AGENTS.md
+./.TRASHCAN/.trash1.a.casual.suffix
