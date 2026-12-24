@@ -170,7 +170,7 @@ ALL = GLOBAL | EARLY | set().union(*COMMAND_FLAGS.values())
 
 # 「后面那个词是值」的全部写法。词法层靠它跳过值，否则
 # `--proto -all,+https` 里的 `-all,+https` 会被拆成短旗标簇。
-# `-x` 是唯一带值的短旗标，只认 `-x URL` 这种空格写法（不认 `-xURL` / `-x=URL`）。
+# `-x` 是唯一带值的短旗标，认 `-x URL` 与 `-x=URL`（不认紧贴的 `-xURL`）。
 VALUE_FLAGS = {
     "-x",
     "--limit-rate", "--proxy", "--max-time", "--connect-timeout",
@@ -190,8 +190,9 @@ SHORT_VALUE_FLAGS = {flag for flag in VALUE_FLAGS if not flag.startswith("--")}
 def flag_name(word):
     """旗标的名字：`--max-time=1min` → `--max-time`，其余原样返回。
 
-    长旗标的值可以紧跟在 `=` 后面（也常常是空格写法，由调用方自己看下一个词），
-    短旗标没有 `=` 写法。包名不以 `-` 开头，拿去问也只会原样回来。
+    长旗标的值可以紧跟在 `=` 后面（也常常是空格写法，由调用方自己看下一个词）。
+    短旗标一般不写 `=`；唯一带值的 `-x` 例外，`-x=URL` 也认。包名不以 `-` 开头，
+    拿去问也只会原样回来。
     """
     return word.split("=", 1)[0]
 
@@ -219,7 +220,7 @@ def takes_next_word(word, value_flags=()):
     """这个词是否要吃掉下一个词作为值。
 
     `--proxy URL` 是；`--proxy=URL` 不是（值已经写在同一个词里）。
-    `-x URL` 与 `-vx URL`（x 在短簇末尾）是；`-xURL` 不是 —— 短旗标只认空格写法。
+    `-x URL` 与 `-vx URL`（x 在短簇末尾）是；`-x=URL` / `-xURL` 不是。
     """
     values = set(value_flags)
     if word.startswith("--"):
@@ -269,6 +270,21 @@ def short_cluster(word):
     return None
 
 
+def short_cluster_head(word):
+    """短簇里在第一个带值短旗标之前的字母（不含该旗标）。
+
+    `-x=URL` → `""`，`-vx=URL` → `"v"`，`-sX` → `"sX"`（`X` 不是带值短旗标）。
+    没有带值短旗标时返回整个簇；不是短簇返回 None。
+    """
+    cluster = short_cluster(word)
+    if cluster is None:
+        return None
+    for index, letter in enumerate(cluster):
+        if f"-{letter}" in SHORT_VALUE_FLAGS:
+            return cluster[:index]
+    return cluster
+
+
 def remove_short(word, letters):
     """从短旗标簇里拿掉若干字母，返回剩下的写法。
 
@@ -278,6 +294,9 @@ def remove_short(word, letters):
         ""     簇被拿空了（`-s` 拿掉 s）—— 整个词消失
         "-Xv"  还剩别的字母 —— 用这个替换原词
 
+    带值短旗标（`-x`）之后是它的值，不参与剥离：`-x=https://…` 里的 s 不是 `-s`，
+    `-sx=https://…` 只剥掉 s 并保留 `-x=https://…`。
+
     为什么要单独一个函数：`-sX`、`-Xv`、`-CsX` 这类合并写法的处理散在
     silent.py 与 upgrader.py 两处，各自的循环都只认得自己那几个字母，
     于是「`-sX` 里 X 属于谁」两边要各判一遍。
@@ -285,12 +304,16 @@ def remove_short(word, letters):
     cluster = short_cluster(word)
     if cluster is None:
         return None
-    kept = cluster
+    head = short_cluster_head(word)
+    tail = cluster[len(head):]
+    kept = head
     for letter in letters:
         kept = kept.replace(letter, "")
-    if kept == cluster:
+    if kept == head:
         return None
-    return "" if not kept else "-" + kept
+    if not kept and not tail:
+        return ""
+    return "-" + kept + tail
 
 
 def owner_commands(flag):

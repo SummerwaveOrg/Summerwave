@@ -170,8 +170,13 @@ if flags.tokens(["jq", "-x", "http://127.0.0.1:8080", "--http2"],
 if flags.tokens(["jq", "-vx", "http://127.0.0.1:8080", "--http2"],
                 value_flags=flags.VALUE_FLAGS) != ["-v", "-x", "--http2"]:
     add("tokens 没认出短簇末尾的 -x")
+if flags.tokens(["jq", "-x=http://127.0.0.1:8080", "--http2"],
+                value_flags=flags.VALUE_FLAGS) != ["-x", "--http2"]:
+    add("tokens 把 -x=URL 的值也当成了旗标")
 if not flags.takes_next_word("-x", flags.VALUE_FLAGS):
     add("takes_next_word(-x) 应为 True")
+if flags.takes_next_word("-x=http://127.0.0.1:8080", flags.VALUE_FLAGS):
+    add("takes_next_word 不该把 -x=value 当成吃下一词")
 if flags.takes_next_word("--proxy=http://127.0.0.1:8080", flags.VALUE_FLAGS):
     add("takes_next_word 不该把 --proxy=value 当成吃下一词")
 
@@ -191,6 +196,13 @@ if flags.remove_short("-v", "sS") is not None:
     add("remove_short 没动过时应返回 None")
 if flags.remove_short("--silent", "sS") is not None:
     add("remove_short 不该动长旗标")
+# -x 之后是值：不能把 -x=https://… 里的 s 当成 -s 剥掉
+if flags.remove_short("-x=https://proxy.example:8443", "sS") is not None:
+    add("remove_short 剥了 -x=URL 值里的 s")
+if flags.remove_short("-sx=https://proxy.example:8443", "sS") != "-x=https://proxy.example:8443":
+    add("remove_short 没留住 -sx=URL 里的完整 URL")
+if flags.short_cluster_head("-vx=https://proxy.example:8443") != "v":
+    add("short_cluster_head 没在 -x 处切开")
 
 # 9) 「哪些命令能静默」只该有一份事实。权威在 silent.SILENT_COMMANDS，
 #    清单里的 silent 组只负责让 describe("-s") 说得出话 —— 两边走散的表现很安静：
@@ -208,6 +220,12 @@ if flags.describe("-s") != expected:
     add(f"describe(-s) 变了: {flags.describe('-s')!r}")
 if flags.describe("-S") != expected.replace("-s only", "-S only", 1):
     add(f"describe(-S) 没跟着 -s 走: {flags.describe('-S')!r}")
+
+# silent.strip 看到 -x=https://… 不能当成 -s，也不能改动 URL
+strip_words = ["wave", "install", "jq", "-x=https://proxy.example:8443"]
+kept_words, was_silent, _show = silent.strip(strip_words)
+if was_silent or kept_words != strip_words:
+    add(f"silent.strip 误伤了 -x=URL: {kept_words!r} silent={was_silent}")
 
 # 进了 GLOBAL 就等于宣称「任何命令都接受」，那正是这条提示要否定的
 for flag in ("-s", "--silent", "-S", "--show-error"):
@@ -277,7 +295,7 @@ if "^" not in text:
 
 # 完整写法当然要能用；`--ver` 本身是合法旗标，不能被自己的前缀判定误伤
 for spelling in ("--proxy=http://127.0.0.1:8080", "--ver=1.0",
-                 "-x http://127.0.0.1:8080"):
+                 "-x http://127.0.0.1:8080", "-x=http://127.0.0.1:8080"):
     try:
         pkginstaller.parse_flags(f"wave install jq {spelling}", "install")
     except SystemExit:

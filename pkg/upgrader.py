@@ -69,8 +69,10 @@ def split_input(input_string):
         # 单个 - 开头（且不是 --）：可能是 -X，也可能是 -Xv 这种簇
         cluster = flags.short_cluster(word)
         if cluster is not None:
-            remove_old = remove_old or REMOVE_OLD_SHORT in cluster
-            upgrade_all = upgrade_all or ALL_SHORT in cluster
+            # -x 之后的整段是它的值，不能被当成 X / a 剥掉
+            head = flags.short_cluster_head(word)
+            remove_old = remove_old or REMOVE_OLD_SHORT in head
+            upgrade_all = upgrade_all or ALL_SHORT in head
             remaining = flags.remove_short(word, REMOVE_OLD_SHORT + ALL_SHORT)
             if remaining is not None:
                 if remaining:

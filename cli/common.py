@@ -213,18 +213,21 @@ def parse(source):
         if not word.startswith("--"):
             # 短旗标簇：-v、-C、-vC。簇里别的字母（-s、-X、-F…）是各命令的事，
             # 这里不认也不拒绝。-x 是唯一带值的短旗标：它必须是簇的最后一个字母，
-            # 值取下一个词（`-x URL` / `-vx URL`）。
+            # 值取下一个词（`-x URL` / `-vx URL`），或写在 `=` 后面（`-x=URL`）。
             cluster = flags.short_cluster(word) or ""
             if "x" in cluster:
                 head, _marker, tail = cluster.partition("x")
-                if tail:
-                    # `-xURL` / `-x=URL` 会把 URL 的字母当成旗标簇。短旗标不写内联值。
-                    print(f"{RED_BOLD}🌊 Error: -x takes its value as the next word, "
-                          f"e.g. -x http://127.0.0.1:8080.{RESET}")
-                    print(f"{RED_BOLD}🌊 Or use --proxy=http://127.0.0.1:8080.{RESET}")
-                    sys.exit(1)
                 _apply_cluster(options, head)
-                raw, index = _take(words, index, "-x", False, "")
+                if not tail:
+                    raw, index = _take(words, index, "-x", False, "")
+                elif tail.startswith("="):
+                    raw = tail[1:]
+                else:
+                    # `-xURL` 会让 URL 的字母很难与短旗标簇区分；只认空格与 `=` 两种分隔。
+                    print(f"{RED_BOLD}🌊 Error: -x takes its value after a space or '=', "
+                          f"e.g. -x http://127.0.0.1:8080 or "
+                          f"-x=http://127.0.0.1:8080.{RESET}")
+                    sys.exit(1)
                 _apply(options, raws, "-x", raw)
                 continue
             _apply_cluster(options, cluster)

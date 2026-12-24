@@ -140,9 +140,15 @@ check("-x proxy", o.proxy == "http://127.0.0.1:8080", repr(o.proxy))
 o = common.parse(["wave", "install", "jq", "-vx", "socks5://127.0.0.1:1080"])
 check("-vx cluster proxy", o.proxy == "socks5://127.0.0.1:1080" and o.verbose,
       repr((o.proxy, o.verbose)))
+o = common.parse(["wave", "install", "jq", "-x=http://127.0.0.1:8080"])
+check("-x=proxy", o.proxy == "http://127.0.0.1:8080", repr(o.proxy))
+o = common.parse(["wave", "install", "jq", "-vx=https://proxy.example:8443"])
+check("-vx=proxy", o.proxy == "https://proxy.example:8443" and o.verbose,
+      repr((o.proxy, o.verbose)))
 check("-x bad scheme", rejects(["wave", "install", "jq", "-x", "ftp://127.0.0.1:21"]))
+check("-x= bad scheme", rejects(["wave", "install", "jq", "-x=ftp://127.0.0.1:21"]))
 check("-x missing value", rejects(["wave", "install", "jq", "-x"]))
-check("-x rejects inline =", rejects(["wave", "install", "jq", "-x=http://127.0.0.1:8080"]))
+check("-x= missing value", rejects(["wave", "install", "jq", "-x="]))
 check("-x rejects attached value", rejects(["wave", "install", "jq", "-xhttp://127.0.0.1:8080"]))
 
 # 3d. 这一组在 curl 参数里出现，且 0 不会被当成「没给」

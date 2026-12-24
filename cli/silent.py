@@ -98,9 +98,11 @@ def strip(words):
             continue
         cluster = flags.short_cluster(word)
         if cluster is not None:
-            # 大写 S 与小写 s 各管一件事，顺序无关：-sS 与 -Ss 等价
-            silent = silent or "s" in cluster
-            show_error = show_error or "S" in cluster
+            # 大写 S 与小写 s 各管一件事，顺序无关：-sS 与 -Ss 等价。
+            # -x 之后的整段是它的值（如 `-x=https://…`），不参与 s/S 判定。
+            head = flags.short_cluster_head(word)
+            silent = silent or "s" in head
+            show_error = show_error or "S" in head
             remaining = flags.remove_short(word, "sS")
             if remaining is not None:
                 if remaining:
