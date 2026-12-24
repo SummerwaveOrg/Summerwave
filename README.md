@@ -50,7 +50,7 @@ signed at build time and never rewritten afterwards. Full method, the two cases 
 
 ## 🌊 Latest Version
 
-0.4.0, released 2026-12-19
+0.4.1, released 2026-12-24
 
 ## 🌊 About Summerwave 
 
@@ -545,13 +545,14 @@ directory and the command link are still `Shore/java/<version>` and `bin/java`.
 `wave list` shows `java@21.0.13.1 (alias: openjdk)`; `which openjdk` prints
 nothing, because an alias is not a command link.
 
-**Questions without a terminal.** Installing asks up to three things: the package declares
-a newer macOS than yours, you passed `--skip-ssl`, and `-X` would delete old versions.
-`-y / --yes` answers all three with yes. Without it, a run that cannot ask (`-s`,
-`--json-progress`, no tty at all) treats every question as **no** and takes the safe path:
-nothing is installed, certificate verification stays on, old versions are kept. That is a
-deliberate change from 0.1, where `-X` used to delete everything when nobody could be
-asked — deleting is not undoable, keeping a version is.
+**Questions without a terminal.** Installing asks up to four things: the package declares
+a newer macOS than yours, you passed `--skip-ssl`, `-X` would delete old versions, and
+the mirror does not carry the package (try the official source?). `-y / --yes` answers all
+four with yes. Without it, a run that cannot ask (`-s`, `--json-progress`, no tty at all)
+treats every question as **no** and takes the safe path: nothing is installed,
+certificate verification stays on, old versions are kept, and the mirror is not left for
+the official source. That is a deliberate change from 0.1, where `-X` used to delete
+everything when nobody could be asked — deleting is not undoable, keeping a version is.
 
 Uninstalling a version re-points the link to the next highest one, and removes the link
 when no version is left. `uninstall --no-link` keeps the link as-is, and **refuses to run**
