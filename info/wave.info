@@ -152,7 +152,7 @@ File: wave.info, Node: GLOBAL FLAGS, Up: Top
   -C, --continue
       Resume an interrupted download
 
-  --proxy <string>
+  -x, --proxy <string>
       HTTP/HTTPS proxy (e.g. http://127.0.0.1:8080)
 
   --skip-ssl
@@ -239,7 +239,7 @@ be given at once, separated by commas; each may carry its own @version.
   -C, --continue
       Resume an interrupted download
 
-  --proxy <string>
+  -x, --proxy <string>
       HTTP/HTTPS proxy (e.g. http://127.0.0.1:8080)
 
   --skip-ssl
@@ -354,7 +354,7 @@ in the same run.
   -C, --continue
       Resume an interrupted download
 
-  --proxy <string>
+  -x, --proxy <string>
       HTTP/HTTPS proxy (e.g. http://127.0.0.1:8080)
 
   --skip-ssl
@@ -462,7 +462,7 @@ upgrading.
   -C, --continue
       Resume an interrupted download
 
-  --proxy <string>
+  -x, --proxy <string>
       HTTP/HTTPS proxy (e.g. http://127.0.0.1:8080)
 
   --skip-ssl

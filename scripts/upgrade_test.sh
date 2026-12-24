@@ -81,6 +81,9 @@ for command, expected in [
     # 短旗标簇里也要认：-Xv 等于 -X -v，-vX 同理
     ("wave upgrade jq -Xv", (["jq", "-v"], True, False)),
     ("wave upgrade jq -vX", (["jq", "-v"], True, False)),
+    # -x 带值，值不能被当成包名或被剥字母
+    ("wave upgrade jq -x http://127.0.0.1:8080",
+     (["jq", "-x", "http://127.0.0.1:8080"], False, False)),
     ("wave upgrade --max-time=1min jq --rov", (["--max-time=1min", "jq"], True, False)),
     ("wave upgrade --max-time 1min jq -X", (["--max-time", "1min", "jq"], True, False)),
     # --all：包名与它互斥，所以剥掉之后不该剩下任何包名
@@ -111,6 +114,7 @@ for words, expected in [
     (["--max-time=1min", "jq"], 1),
     (["--max-time", "1min", "jq"], 2),
     (["--proxy", "http://127.0.0.1:8080", "jq"], 2),
+    (["-x", "http://127.0.0.1:8080", "jq"], 2),
     (["--skip-ssl"], None),
 ]:
     actual = package_index(words)

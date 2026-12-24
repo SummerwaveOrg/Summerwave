@@ -116,6 +116,15 @@ for flag in ("-h", "--help", "-V", "--version"):
     if flag not in flags.EARLY:
         add(f"{flag} 不在 flags.EARLY")
 
+# --proxy 的短写法 -x 属于全局旗标，任何命令都认
+for flag in ("-x", "--proxy"):
+    if flag not in flags.GLOBAL:
+        add(f"{flag} 不在 flags.GLOBAL（全局旗标必须任何命令都认）")
+    if flag not in flags.ALL:
+        add(f"{flag} 不在 flags.ALL")
+if "-x" not in flags.VALUE_FLAGS:
+    add("-x 不在 flags.VALUE_FLAGS（会被当成布尔旗标，值变成包名）")
+
 # 6) split() 的拆解规则必须与 pkginstaller.parse_flags 一致
 cases = {
     "--name=value": ["--name"],
@@ -138,6 +147,8 @@ if flags.unknown_flags(["-sX"]) != []:
     add("unknown_flags 把合并写法 -sX 判成了非法")
 if flags.unknown_flags(["-qz"]) != ["-q", "-z"]:
     add("unknown_flags 没拆开合并写法 -qz")
+if flags.unknown_flags(["jq", "-x", "http://127.0.0.1:8080"]) != []:
+    add("unknown_flags 把合法旗标 -x 判成了非法")
 
 # 8) 拆解原语。这一节是给「以后想优化一下」的人看的：这些函数的返回形状被
 #    silent.strip / upgrader.split_input / latest.split_arguments / parse_flags
@@ -151,6 +162,18 @@ if flags.tokens(["jq", "-sX", "--max-time=1min"]) != ["-s", "-X", "--max-time"]:
     add("tokens 没拆对混合写法")
 if flags.tokens(["jq", "-", "--proxy", "x"]) != []:
     add("tokens 没在单独的 - 处停下（后面那个 --proxy 属于包名的一部分）")
+
+# -x 是唯一带值的短旗标：两种写法都要吃掉下一个词，且不能把 URL 当成旗标
+if flags.tokens(["jq", "-x", "http://127.0.0.1:8080", "--http2"],
+                value_flags=flags.VALUE_FLAGS) != ["-x", "--http2"]:
+    add("tokens 没跳过 -x 的值")
+if flags.tokens(["jq", "-vx", "http://127.0.0.1:8080", "--http2"],
+                value_flags=flags.VALUE_FLAGS) != ["-v", "-x", "--http2"]:
+    add("tokens 没认出短簇末尾的 -x")
+if not flags.takes_next_word("-x", flags.VALUE_FLAGS):
+    add("takes_next_word(-x) 应为 True")
+if flags.takes_next_word("--proxy=http://127.0.0.1:8080", flags.VALUE_FLAGS):
+    add("takes_next_word 不该把 --proxy=value 当成吃下一词")
 
 if flags.short_cluster("-sX") != "sX":
     add("short_cluster(-sX) 不对")
@@ -253,7 +276,8 @@ if "^" not in text:
     add("--pro 的报错里没有 ^ 指针，用户看不出错在哪一段")
 
 # 完整写法当然要能用；`--ver` 本身是合法旗标，不能被自己的前缀判定误伤
-for spelling in ("--proxy=http://127.0.0.1:8080", "--ver=1.0"):
+for spelling in ("--proxy=http://127.0.0.1:8080", "--ver=1.0",
+                 "-x http://127.0.0.1:8080"):
     try:
         pkginstaller.parse_flags(f"wave install jq {spelling}", "install")
     except SystemExit:

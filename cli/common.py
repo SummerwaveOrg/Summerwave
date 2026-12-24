@@ -36,8 +36,8 @@ import timeouts
 RED_BOLD = '\033[1;31m'
 RESET = '\033[0m'
 
-# --proxy 只认这三种前缀。别的写法不是「用法偏好」，是打错了 —— 而打错的代理
-# 如果被静默忽略，用户看到的是「网络不通」，会去查网络。
+# `-x` / `--proxy` 只认这三种前缀。别的写法不是「用法偏好」，是打错了 —— 而打错的
+# 代理如果被静默忽略，用户看到的是「网络不通」，会去查网络。
 PROXY_SCHEMES = ("http://", "https://", "socks5://")
 
 # `--proxy` 的值写进这些环境变量，这条命令的**所有**请求就都走代理：
@@ -48,6 +48,7 @@ PROXY_ENV_VARS = ("HTTPS_PROXY", "HTTP_PROXY", "ALL_PROXY",
 
 # 取值类旗标 → 报错时给一条能照抄的写法。键就是这里认的全部取值旗标。
 VALUE_EXAMPLES = {
+    "-x": "http://127.0.0.1:8080",
     "--proxy": "http://127.0.0.1:8080",
     "--limit-rate": "400K",
     "--max-time": "1min",
@@ -211,16 +212,22 @@ def parse(source):
 
         if not word.startswith("--"):
             # 短旗标簇：-v、-C、-vC。簇里别的字母（-s、-X、-F…）是各命令的事，
-            # 这里不认也不拒绝。
-            for letter in flags.short_cluster(word) or "":
-                if letter == "v":
-                    options.verbose = True
-                elif letter == "C":
-                    options.resume = True
-                elif letter == "y":
-                    options.assume_yes = True
-                elif letter in ("4", "6"):
-                    options.ip_version = letter
+            # 这里不认也不拒绝。-x 是唯一带值的短旗标：它必须是簇的最后一个字母，
+            # 值取下一个词（`-x URL` / `-vx URL`）。
+            cluster = flags.short_cluster(word) or ""
+            if "x" in cluster:
+                head, _marker, tail = cluster.partition("x")
+                if tail:
+                    # `-xURL` / `-x=URL` 会把 URL 的字母当成旗标簇。短旗标不写内联值。
+                    print(f"{RED_BOLD}🌊 Error: -x takes its value as the next word, "
+                          f"e.g. -x http://127.0.0.1:8080.{RESET}")
+                    print(f"{RED_BOLD}🌊 Or use --proxy=http://127.0.0.1:8080.{RESET}")
+                    sys.exit(1)
+                _apply_cluster(options, head)
+                raw, index = _take(words, index, "-x", False, "")
+                _apply(options, raws, "-x", raw)
+                continue
+            _apply_cluster(options, cluster)
             continue
 
         name, has_inline, inline = word.partition("=")
@@ -259,6 +266,19 @@ def parse(source):
     return options
 
 
+def _apply_cluster(options, cluster):
+    """短旗标簇里不带值的那些字母。各命令独有的字母在这里不认也不拒绝。"""
+    for letter in cluster:
+        if letter == "v":
+            options.verbose = True
+        elif letter == "C":
+            options.resume = True
+        elif letter == "y":
+            options.assume_yes = True
+        elif letter in ("4", "6"):
+            options.ip_version = letter
+
+
 def _take(words, index, name, has_inline, inline):
     """取出一个取值类旗标的值：`--name=value` 直接用，`--name value` 取下一个词。"""
     if has_inline:
@@ -272,7 +292,7 @@ def _apply(options, raws, name, raw):
     if raw == "":
         needs_value(name)
 
-    if name == "--proxy":
+    if name in ("-x", "--proxy"):
         if not raw.startswith(PROXY_SCHEMES):
             print('🌊 Proxy error, please check your network proxy settings, '
                   'whether the input is correct, or contact your ISP.')
@@ -390,8 +410,11 @@ def parse_rate_limit(text):
 # -------------------- 报错（全仓只有这一份） --------------------
 
 def needs_value(flag):
-    print(f"{RED_BOLD}🌊 Error: {flag} needs a value, "
-          f"e.g. {flag}={VALUE_EXAMPLES[flag]}.{RESET}")
+    example = VALUE_EXAMPLES[flag]
+    spelling = (f"{flag} {example}"
+                if flag.startswith("-") and not flag.startswith("--")
+                else f"{flag}={example}")
+    print(f"{RED_BOLD}🌊 Error: {flag} needs a value, e.g. {spelling}.{RESET}")
     sys.exit(1)
 
 
@@ -535,7 +558,7 @@ def fit_columns(entries, gap=4, maximum=2, prefix_width=0, fallback=80):
 # -------------------- 副作用 --------------------
 
 def apply_proxy(options):
-    """把 --proxy 落进进程环境。返回写进去的值；没写则返回空字符串。
+    """把 -x / --proxy 落进进程环境。返回写进去的值；没写则返回空字符串。
 
     刻意做成「全局」：命令行上写了 --proxy，这条命令就不该有任何请求绕过它 ——
     漏掉的那一处会以「Cannot fetch @common file」这种和代理毫无关系的面貌出现。

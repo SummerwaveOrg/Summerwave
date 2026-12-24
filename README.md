@@ -428,7 +428,7 @@ Global Flags (can be used with any command):
   -S, --show-error        With -s, still print the error (without the 🌊 prefix,
                           so scripts can parse it)
   -C, --continue          Resume interrupted downloads (like curl -C -)
-      --proxy string      Specify an HTTP/HTTPS proxy (e.g., http://127.0.0.1:8080)
+  -x, --proxy string      Specify an HTTP/HTTPS proxy (e.g., http://127.0.0.1:8080)
       --skip-ssl          Skip SSL certificate verification (insecure)
       --limit-rate string Limit download speed (e.g., 200K, 1M, 5M)
       --max-time string   Total time limit for each request, for install and selfupdate

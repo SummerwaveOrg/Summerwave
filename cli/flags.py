@@ -42,7 +42,7 @@ GLOBAL = {
     "-C", "--continue",
     "--skip-ssl",
     "--limit-rate",
-    "--proxy",
+    "-x", "--proxy",
     "--max-time",
     "--connect-timeout",
     "--content-time",
@@ -167,9 +167,11 @@ EARLY = {"-h", "--help", "-V", "--version", "--prefix", "--zh", "--en"}
 
 ALL = GLOBAL | EARLY | set().union(*COMMAND_FLAGS.values())
 
-# 长旗标里「后面那个词是值」的全部写法。词法层靠它跳过值，否则
+# 「后面那个词是值」的全部写法。词法层靠它跳过值，否则
 # `--proto -all,+https` 里的 `-all,+https` 会被拆成短旗标簇。
+# `-x` 是唯一带值的短旗标，只认 `-x URL` 这种空格写法（不认 `-xURL` / `-x=URL`）。
 VALUE_FLAGS = {
+    "-x",
     "--limit-rate", "--proxy", "--max-time", "--connect-timeout",
     "--content-time", "--http-version", "--proto", "--proto-redir",
     "--proto-default", "--tls-version", "--tls-max", "--ver",
@@ -178,6 +180,10 @@ VALUE_FLAGS = {
     "--retry", "--retry-delay", "--interface", "--resolve",
     "--ciphers", "--tls13-ciphers",
 }
+
+
+# 带值的短旗标。短簇的拆解遇到它时，它后面的字符都是它的值，不算旗标。
+SHORT_VALUE_FLAGS = {flag for flag in VALUE_FLAGS if not flag.startswith("--")}
 
 
 def flag_name(word):
@@ -199,8 +205,31 @@ def split(token):
     if token.startswith("--"):
         return [flag_name(token)]
     if token.startswith("-") and len(token) > 1:
-        return [f"-{ch}" for ch in token[1:]]
+        found = []
+        for ch in token[1:]:
+            found.append(f"-{ch}")
+            if f"-{ch}" in SHORT_VALUE_FLAGS:
+                break
+        return found
     return []
+
+
+def takes_next_word(word, value_flags=()):
+    """这个词是否要吃掉下一个词作为值。
+
+    `--proxy URL` 是；`--proxy=URL` 不是（值已经写在同一个词里）。
+    `-x URL` 与 `-vx URL`（x 在短簇末尾）是；`-xURL` 不是 —— 短旗标只认空格写法。
+    """
+    values = set(value_flags)
+    if word.startswith("--"):
+        return "=" not in word and word in values
+    cluster = short_cluster(word)
+    if not cluster:
+        return False
+    for index, letter in enumerate(cluster):
+        if f"-{letter}" in values:
+            return index == len(cluster) - 1
+    return False
 
 
 def tokens(words, value_flags=()):
@@ -210,8 +239,9 @@ def tokens(words, value_flags=()):
     pkginstaller.parse_flags 逐条对应 —— 单独一个 `-` 表示「后面的都不是旗标」
     （`wave install jq - --proxy x` 里那个 `--proxy` 是包名的一部分）。
 
-    value_flags 里的长旗标会无条件吃掉下一个词：`--proto -all,+https` 的值
-    本身以 `-` 开头，不能把它当旗标拆。`--name=value` 是内联值，不跳。
+    value_flags 里的旗标会无条件吃掉下一个词：`--proto -all,+https` 的值
+    本身以 `-` 开头，不能把它当旗标拆。`--name=value` 是内联值，不跳；
+    短旗标 `-x URL` 由 takes_next_word 判断（`-vx URL` 同样跳过）。
     """
     found = []
     values = set(value_flags)
@@ -222,7 +252,7 @@ def tokens(words, value_flags=()):
         if word == "-":
             break
         found.extend(split(word))
-        if word.startswith("--") and "=" not in word and word in values:
+        if takes_next_word(word, values):
             index += 1
     return found
 

@@ -159,7 +159,7 @@ def _check_disk_space(path: Path, required_bytes: int = 10 * 1024 * 1024) -> boo
 ALLOWED_FLAGS = {
     "-v", "-C",
     "--verbose", "--skip-ssl", "--continue",
-    "--limit-rate", "--proxy", "--ver", "--max-time",
+    "--limit-rate", "-x", "--proxy", "--ver", "--max-time",
     "--connect-timeout", "--content-time",
     "--http-version", "--proto", "--proto-redir", "--proto-default",
     "--tls-version", "--tls-max",
@@ -477,7 +477,8 @@ def parse_flags(input_string, command="install", shown=None):
 
 # 这些旗标后面跟的是一个「值」，那个值不是包名。
 # 少了 --max-time 时，`wave install --max-time 1min jq` 会把 `1min` 当成包名。
-FLAGS_TAKING_VALUE = ("--limit-rate", "--proxy", "--ver", "--max-time",
+# `-x` 是 `--proxy` 的短写法（只认空格写法 `-x URL`）。
+FLAGS_TAKING_VALUE = ("-x", "--limit-rate", "--proxy", "--ver", "--max-time",
                       "--connect-timeout", "--content-time",
                       "--http-version", "--proto", "--proto-redir",
                       "--proto-default", "--tls-version", "--tls-max")
@@ -490,7 +491,7 @@ def package_index(words):
         if skip_next:
             skip_next = False
             continue
-        if word in FLAGS_TAKING_VALUE:
+        if flags_module.takes_next_word(word, FLAGS_TAKING_VALUE):
             skip_next = True
             continue
         if word.startswith("-"):
@@ -529,7 +530,7 @@ def package_specs(input_string):
         if skip_next:
             skip_next = False
             continue
-        if word in FLAGS_TAKING_VALUE:
+        if flags_module.takes_next_word(word, FLAGS_TAKING_VALUE):
             skip_next = True
             continue
         if word.startswith("-"):
@@ -550,7 +551,7 @@ def _flag_words(input_string):
             skip_next = False
             kept.append(word)
             continue
-        if word in FLAGS_TAKING_VALUE:
+        if flags_module.takes_next_word(word, FLAGS_TAKING_VALUE):
             skip_next = True
             kept.append(word)
             continue

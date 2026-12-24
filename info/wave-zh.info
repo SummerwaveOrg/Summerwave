@@ -112,7 +112,7 @@ File: wave-zh.info, Node: 全局旗标, Up: Top
   -C, --continue
       断点续传
 
-  --proxy <string>
+  -x, --proxy <string>
       HTTP/HTTPS 代理（例如 http://127.0.0.1:8080）
 
   --skip-ssl
@@ -194,7 +194,7 @@ File: wave-zh.info, Node: install, Next: upgrade, Up: Top
   -C, --continue
       断点续传
 
-  --proxy <string>
+  -x, --proxy <string>
       HTTP/HTTPS 代理（例如 http://127.0.0.1:8080）
 
   --skip-ssl
@@ -299,7 +299,7 @@ File: wave-zh.info, Node: upgrade, Next: reinstall, Prev: install, Up: Top
   -C, --continue
       断点续传
 
-  --proxy <string>
+  -x, --proxy <string>
       HTTP/HTTPS 代理（例如 http://127.0.0.1:8080）
 
   --skip-ssl
@@ -396,7 +396,7 @@ File: wave-zh.info, Node: reinstall, Next: uninstall, Prev: upgrade, Up: Top
   -C, --continue
       断点续传
 
-  --proxy <string>
+  -x, --proxy <string>
       HTTP/HTTPS 代理（例如 http://127.0.0.1:8080）
 
   --skip-ssl

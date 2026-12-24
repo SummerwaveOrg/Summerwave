@@ -92,7 +92,7 @@ GLOBAL_FLAGS = [
               "--skip-ssl warning, remove old versions, fall back to upstream)"),
     ("--no", "Answer no to every question: never lower a safeguard"),
     ("-C, --continue", "Resume an interrupted download"),
-    ("--proxy <string>", "HTTP/HTTPS proxy (e.g. http://127.0.0.1:8080)"),
+    ("-x, --proxy <string>", "HTTP/HTTPS proxy (e.g. http://127.0.0.1:8080)"),
     ("--skip-ssl", "Skip SSL certificate verification (insecure)"),
     ("--limit-rate <string>", "Limit download speed (e.g. 200K, 1M, 5M; a bare number means bytes)"),
     ("--max-time <string>",

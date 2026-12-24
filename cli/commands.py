@@ -69,7 +69,7 @@ COMMANDS = (
              "given at once, separated by commas; each may carry its own @version.",
         flags=[
             ("-C, --continue", "Resume an interrupted download"),
-            ("--proxy <string>", "HTTP/HTTPS proxy (e.g. http://127.0.0.1:8080)"),
+            ("-x, --proxy <string>", "HTTP/HTTPS proxy (e.g. http://127.0.0.1:8080)"),
             ("--skip-ssl", "Skip SSL certificate verification (insecure)"),
             ("--limit-rate <string>", "Limit download speed (e.g. 200K, 1M, 5M; a bare number means bytes)"),
             ("--max-time <string>", "Maximum total time for one request (40s, 1min, 1min20s, 2h; a bare number means seconds)"),
@@ -119,7 +119,7 @@ COMMANDS = (
             ("-a, --all", "Upgrade every installed package that has a newer version"),
             ("-X, --remove-old-versions", "Remove the older versions as part of the upgrade"),
             ("-C, --continue", "Resume an interrupted download"),
-            ("--proxy <string>", "HTTP/HTTPS proxy (e.g. http://127.0.0.1:8080)"),
+            ("-x, --proxy <string>", "HTTP/HTTPS proxy (e.g. http://127.0.0.1:8080)"),
             ("--skip-ssl", "Skip SSL certificate verification (insecure)"),
             ("--limit-rate <string>", "Limit download speed (e.g. 200K, 1M, 5M; a bare number means bytes)"),
             ("--max-time <string>", "Maximum total time for one request (40s, 1min, 1min20s, 2h; a bare number means seconds)"),
@@ -167,7 +167,7 @@ COMMANDS = (
         flags=[
             ("-a, --all", "Reinstall every installed package"),
             ("-C, --continue", "Resume an interrupted download"),
-            ("--proxy <string>", "HTTP/HTTPS proxy (e.g. http://127.0.0.1:8080)"),
+            ("-x, --proxy <string>", "HTTP/HTTPS proxy (e.g. http://127.0.0.1:8080)"),
             ("--skip-ssl", "Skip SSL certificate verification (insecure)"),
             ("--limit-rate <string>", "Limit download speed (e.g. 200K, 1M, 5M; a bare number means bytes)"),
             ("--max-time <string>", "Maximum total time for one request (40s, 1min, 1min20s, 2h; a bare number means seconds)"),
