@@ -622,6 +622,7 @@ gitleaks         by gitleaks
 gitui            by gitui-org
 glow             by charmbracelet
 gmakeinfo        by Free Software Foundation
+go               by The Go Authors
 golangci-lint    by golangci
 gpatch           by Free Software Foundation
 gpg              by The GnuPG Project
