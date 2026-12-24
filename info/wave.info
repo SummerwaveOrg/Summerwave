@@ -1094,7 +1094,12 @@ few examples.
   --zh
       Print the Chinese edition
 
+  --all
+      Show the full list, including advanced network flags (also
+      --help-all)
+
 Examples:
 
      wave help
      wave help --zh
+     wave help --all

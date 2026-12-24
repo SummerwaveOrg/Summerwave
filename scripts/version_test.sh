@@ -237,6 +237,40 @@ else
     fail "wave help --zh 与 wave -h --zh 输出不同"
 fi
 
+# -h 不展开高级网络旗标，只在底部指向 --help-all；完整版才列出它们。
+if [[ "$dash_h_out" != *"--http-version"* && "$dash_h_out" == *"--help-all"* ]]; then
+    pass "-h 不列高级网络旗标，并指向 --help-all"
+else
+    fail "-h 应当省略 --http-version 等高级旗标并指向 --help-all"
+fi
+
+help_all_out=$(run_wave --help-all 2>&1)
+if [[ "$help_all_out" == *"--http-version"* && "$help_all_out" == *"--tls13-ciphers"* ]]; then
+    pass "--help-all 列出高级网络旗标"
+else
+    fail "--help-all 没列出高级网络旗标"
+fi
+
+for alias in "help -a" "help -all" "help --all" "help-all"; do
+    # shellcheck disable=SC2086
+    out=$(run_wave $alias 2>&1)
+    if [[ "$out" == "$help_all_out" ]]; then
+        pass "wave ${alias} 等同于 --help-all"
+    else
+        fail "wave ${alias} 与 --help-all 输出不同"
+    fi
+done
+
+out=$(run_wave install --help 2>&1)
+[[ "$out" != *"--http-version"* && "$out" == *"install --help-all"* ]] \
+    && pass "子命令 --help 也省略高级旗标并指向 --help-all" \
+    || fail "子命令 --help 应当省略高级旗标并指向 --help-all"
+
+out=$(run_wave install --help-all 2>&1)
+[[ "$out" == *"--http-version"* ]] \
+    && pass "子命令 --help-all 列出高级旗标" \
+    || fail "子命令 --help-all 没列出高级旗标"
+
 echo
 echo "=========================================="
 echo -e "🌊 Passed: $PASSED"

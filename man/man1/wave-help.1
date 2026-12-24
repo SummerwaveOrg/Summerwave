@@ -3,7 +3,7 @@
 .SH NAME
 wave-help \- Show the same short help as `wave -h`: every command, the flags and a few examples.
 .SH SYNOPSIS
-.B wave help [\-\-zh]
+.B wave help [\-\-zh] [\-\-all]
 .SH DESCRIPTION
 Show the same short help as `wave -h`: every command, the flags and a
 few examples.
@@ -11,11 +11,15 @@ few examples.
 .TP
 .B \-\-zh
 Print the Chinese edition
+.TP
+.B \-\-all
+Show the full list, including advanced network flags (also --help-all)
 
 .SH EXAMPLES
 .nf
 wave help
 wave help --zh
+wave help --all
 .fi
 .SH SEE ALSO
 wave(1)

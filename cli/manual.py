@@ -75,7 +75,7 @@ def _section(title, rows, color):
 def _overview(lang, color):
     import help as help_en
 
-    sections, notes = help_en.overview_for(lang)
+    sections, notes = help_en.overview_for(lang, show_all=True)
     out = [_paint(help_en.USAGE_LINE[lang], BOLD, color), ""]
     out.append(help_en.TAGLINE[lang])
     for section in sections:

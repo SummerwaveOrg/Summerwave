@@ -401,6 +401,7 @@ Commands:
 
 Flags:
   -h, --help              Show help for any command
+      --help-all          显示完整帮助，含高级网络旗标
   -V, --version           打印版本信息
                           （`--json` 另加协议号与 capabilities：这份 CLI 能做什么，
                           图形界面据此判断对面是老版本还是新版本）

@@ -162,8 +162,9 @@ COMMAND_FLAGS = {
 
 # 分发之前就处理掉的
 # --zh 也在这里：它只改帮助文本用哪种语言（`wave -h --zh`），不参与命令分发，
-# 更不该出现在任何命令的旗标白名单里。
-EARLY = {"-h", "--help", "-V", "--version", "--prefix", "--zh", "--en"}
+# 更不该出现在任何命令的旗标白名单里。--help-all 同 -h/--help，只是展开被
+# 简版帮助省略的高级网络旗标。
+EARLY = {"-h", "--help", "--help-all", "-V", "--version", "--prefix", "--zh", "--en"}
 
 ALL = GLOBAL | EARLY | set().union(*COMMAND_FLAGS.values())
 

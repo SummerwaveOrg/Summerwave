@@ -984,7 +984,11 @@ File: wave-zh.info, Node: help, Prev: manual, Up: Top
   --zh
       输出中文版
 
+  --all
+      显示完整列表，含高级网络旗标（也可用 --help-all）
+
 Examples:
 
      wave help
      wave help --zh
+     wave help --all

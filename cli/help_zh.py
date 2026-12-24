@@ -362,6 +362,7 @@ COMMANDS_ZH = {
         "desc": "显示与 `wave -h` 相同的简版帮助：全部命令、旗标与示例。",
         "flags": {
             "--zh": "输出中文版",
+            "--all": "显示完整列表，含高级网络旗标（也可用 --help-all）",
         },
     },
 }
@@ -410,6 +411,7 @@ OVERVIEW_DESC = {
     },
     "flags": {
         "-h, --help": "查看任意命令的帮助",
+        "--help-all": "显示完整帮助，含高级网络旗标",
         "-V, --version": "打印版本信息",
         "--prefix": "打印裸的安装前缀（等同 `wave prefix --raw`）",
         "-v, --verbose": "详细模式",

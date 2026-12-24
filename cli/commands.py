@@ -689,14 +689,16 @@ COMMANDS = (
         takes_input=True,
         listed=True,
         summary="Show the short help message (same as wave -h)",
-        usage="wave help [--zh]",
+        usage="wave help [--zh] [--all]",
         desc="Show the same short help as `wave -h`: every command, the flags and a few examples.",
         flags=[
             ("--zh", "Print the Chinese edition"),
+            ("--all", "Show the full list, including advanced network flags (also --help-all)"),
         ],
         examples=[
             "wave help",
             "wave help --zh",
+            "wave help --all",
         ],
     ),
 )

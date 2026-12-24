@@ -122,6 +122,42 @@ GLOBAL_FLAGS = [
                           "inspection or a private-CA mirror (unset = system trust store)"),
 ]
 
+# 高级网络旗标：`-h` / `--help` 不展开这些，改由 `--help-all` 显示。
+# 手册（man / info / `wave manual`）仍然完整列出 —— 那里才是查细节的地方。
+# 写法必须与 GLOBAL_FLAGS 及 commands.py 里的完全一致，否则过滤会漏。
+ADVANCED_FLAGS = {
+    "--http-version <string>",
+    "--proto <list>",
+    "--proto-redir <list>",
+    "--proto-default <string>",
+    "--tls-version <string>",
+    "--tls-max <string>",
+    "--retry <n>",
+    "--retry-delay <string>",
+    "-4, -6",
+    "--interface <string>",
+    "--resolve <string>",
+    "--ciphers <string>",
+    "--tls13-ciphers <string>",
+}
+
+HELP_ALL_HINT = {
+    "en": "Full list, including advanced network flags: wave --help-all",
+    "zh": "完整内容（含高级网络旗标）见：wave --help-all",
+}
+
+
+def wants_help_all(words, short_a=True):
+    """命令行里是否要求 `--help-all`。
+
+    short_a=False 给子命令帮助用：`-a` 在 upgrade / uninstall / link 系命令里
+    是「全部」的意思，不能顺带把帮助变成完整版。
+    """
+    spellings = {"--help-all", "--all", "-all"}
+    if short_a:
+        spellings.add("-a")
+    return any(word in spellings for word in words)
+
 
 # 「`wave -h` 里那几节」的唯一来源：英文在这里，中文在 cli/help_zh.py，
 # 手册（man/info）也从这两份生成。
@@ -147,6 +183,7 @@ OVERVIEW = [
         "title": "Flags",
         "rows": [
             ("flag", "-h, --help", "Show help for any command"),
+            ("flag", "--help-all", "Show the full help, including advanced network flags"),
             ("flag", "-V, --version", "Print version information"),
             ("flag", "--prefix", "Print the bare install prefix (same as `wave prefix --raw`)"),
             ("flag", "-v, --verbose", "Enable verbose output (show detailed logs)"),
@@ -216,8 +253,11 @@ def _row_segments(kind, spec):
     return _flag_spec(spec)
 
 
-def overview_for(lang="en"):
-    """返回 (标题表, 说明表) —— 英文来自本文件，中文来自 cli/help_zh.py。"""
+def overview_for(lang="en", show_all=False):
+    """返回 (标题表, 说明表) —— 英文来自本文件，中文来自 cli/help_zh.py。
+
+    show_all=False 时全局旗标一节略去 ADVANCED_FLAGS，档位留给 `--help-all`。
+    """
     if lang == "en":
         sections = OVERVIEW
         notes = OVERVIEW_NOTES
@@ -225,10 +265,19 @@ def overview_for(lang="en"):
         import help_zh
         sections = help_zh.overview()
         notes = help_zh.OVERVIEW_NOTES
-    return sections, notes
+    if show_all:
+        return sections, notes
+    filtered = []
+    for section in sections:
+        if section["id"] == "global":
+            section = {**section,
+                       "rows": [row for row in section["rows"]
+                                if row[1] not in ADVANCED_FLAGS]}
+        filtered.append(section)
+    return filtered, notes
 
 
-def print_custom_help(lang="en"):
+def print_custom_help(lang="en", show_all=False):
     """简版帮助：与 README 的 Command Reference 保持一致"""
     version = get_project_version()
     print(f"{PURPLE}usage: {ORANGE}{USAGE_LINE[lang]}{RESET}")
@@ -236,7 +285,7 @@ def print_custom_help(lang="en"):
     print(f"Summerwave {version} 🌊")
     print(TAGLINE[lang])
 
-    sections, notes = overview_for(lang)
+    sections, notes = overview_for(lang, show_all=show_all)
     for section in sections:
         rows = [(_row_segments(kind, spec), desc) for kind, spec, desc in section["rows"]]
         _print_section(section["title"], rows)
@@ -245,11 +294,14 @@ def print_custom_help(lang="en"):
 
     print()
     print(OVERVIEW_FOOTER[lang])
+    if not show_all:
+        print(HELP_ALL_HINT[lang])
 
 
 def handle_help(input_string=""):
-    """`wave help` —— 等价于 `wave -h`。"""
+    """`wave help` —— 等价于 `wave -h`；`--all` / `-a` / `-all` 展开完整内容。"""
     words = (input_string or "").split()
+    show_all = wants_help_all(words)
     if "--zh" in words:
         lang = "zh"
     elif "--en" in words:
@@ -257,7 +309,7 @@ def handle_help(input_string=""):
     else:
         from uilang import detect_lang
         lang = detect_lang()
-    print_custom_help(lang)
+    print_custom_help(lang, show_all=show_all)
     return 0
 
 
@@ -290,15 +342,20 @@ def command_text(command, lang="en"):
     return translated["desc"], list(translated["flags"].items())
 
 
-def print_command_help(command, lang="en"):
+def print_command_help(command, lang="en", show_all=False):
     """`wave <command> --help`：打印该命令自己的用法"""
     entry = COMMAND_HELP.get(command)
     if entry is None:
-        print_custom_help(lang)
+        print_custom_help(lang, show_all=show_all)
         return
 
     labels = COMMAND_HELP_LABELS[lang]
     desc, flags = command_text(command, lang)
+    hidden = False
+    if not show_all:
+        kept = [(spec, text) for spec, text in flags if spec not in ADVANCED_FLAGS]
+        hidden = len(kept) != len(flags)
+        flags = kept
 
     print(f"{PURPLE}{labels['usage']} {ORANGE}{entry['usage']}{RESET}")
     print()
@@ -313,6 +370,13 @@ def print_command_help(command, lang="en"):
 
     print()
     print(f"{labels['all_commands']}: {GREEN}wave --help{RESET}")
+    if hidden:
+        if lang == "en":
+            print(f"Full list, including advanced network flags: "
+                  f"{GREEN}wave {command} --help-all{RESET}")
+        else:
+            print(f"完整内容（含高级网络旗标）见："
+                  f"{GREEN}wave {command} --help-all{RESET}")
 
 
 # -------------------- 版本与错误提示 --------------------

@@ -417,6 +417,7 @@ Commands:
 
 Flags:
   -h, --help              Show help for any command
+      --help-all          Show the full help, including advanced network flags
   -V, --version           Print version information
                           (--json adds protocol and capabilities: what this build
                           can do, so a GUI can tell an old CLI from a new one)

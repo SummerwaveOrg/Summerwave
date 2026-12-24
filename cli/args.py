@@ -22,10 +22,12 @@ import suggest as suggest_module
 
 
 ARGUMENTS = {
-    "-h":        "help",
-    "--help":    "help",
-    "-V":        "help",
-    "--version": "help",
+    "-h":          "help",
+    "--help":      "help",
+    "--help-all":  "help",
+    "help-all":    "help",
+    "-V":          "help",
+    "--version":   "help",
 }
 
 
@@ -120,9 +122,11 @@ def dispatch(argv):
 
     # 2. 参数优先
     if FirstWord in ARGUMENTS:
-        if FirstWord in ("-h", "--help"):
-            from help import print_custom_help
-            print_custom_help(_resolve_lang(words))
+        if FirstWord in ("-h", "--help", "--help-all", "help-all"):
+            from help import print_custom_help, wants_help_all
+            show_all = (FirstWord in ("--help-all", "help-all")
+                        or wants_help_all(words))
+            print_custom_help(_resolve_lang(words), show_all=show_all)
         elif FirstWord in ("-V", "--version"):
             # `wave -V --json` 与 `wave version --json` 是同一份输出：
             # 图形界面多半是拿 `-V` 探活的，它也该能一次问全。
@@ -173,12 +177,14 @@ def dispatch(argv):
         # cli/silent.py 的 A 段 —— 主程序只负责「剥完继续分发」。
         words = silent.apply(words, FirstWord)
 
-        # `wave <command> -h|--help`：打印该命令自己的用法后退出。
+        # `wave <command> -h|--help|--help-all`：打印该命令自己的用法后退出。
         # 必须在这里拦下：各 handler 的旗标白名单里没有 --help，
         # 否则它会被当作未知旗标忽略（selfupdate 甚至直接开始自更新）。
-        if any(word in ("-h", "--help") for word in words[1:]):
-            from help import print_command_help
-            print_command_help(FirstWord, _resolve_lang(words))
+        if any(word in ("-h", "--help", "--help-all") for word in words[1:]):
+            from help import print_command_help, wants_help_all
+            show_all = ("--help-all" in words
+                        or wants_help_all(words, short_a=False))
+            print_command_help(FirstWord, _resolve_lang(words), show_all=show_all)
             sys.exit(0)
 
         # 处理函数也来自元数据：命令表里写的是 `模块.函数`，这里只负责 import 与调用。
