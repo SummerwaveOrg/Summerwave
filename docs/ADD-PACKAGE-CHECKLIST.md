@@ -725,6 +725,11 @@ universal —— 索引里每个架构各一条记录）；编完 `codesign --fo
 **索引记录里不需要 `deps:`** —— 这是与 `choma` 最大的区别（那个必须声明
 `deps: "openssl@3.0.15"`）。BitTorrent 保留：它不引外部库，且那是 aria2 的主要用途。
 
+> 2026-12-24 更新：aria2c 已按「功能完整」重编，改为动态链接 SeaLane deps
+> （`libssh2` / `libexpat` / `c-ares` / `libsqlite` / `libzlib` → SFTP / Metalink /
+> 异步 DNS / SQLite cookie / zlib），记录里带 `deps:`；上面这组 `--without-*`
+> 只作为「最小依赖」历史写法保留。做法见 `Ports/aria2c/build.sh` 与 `notes.md`。
+
 三个坑：
 
 - **包名与 `bin_name` 都写 `aria2c`**，不是 `aria2`。上游项目叫 aria2，命令叫 aria2c，
