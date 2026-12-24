@@ -188,7 +188,8 @@ def handle_reinstall(input_string):
             if is_dependency:
                 _reinstall_dependency(name, version, passthrough)
             else:
-                _install_single(f"wave install {label} {passthrough}".strip())
+                _install_single(f"wave install {label} {passthrough}".strip(),
+                                skip_installed_prompt=True)
             done.append(label)
             progressjson.package(label, "ok")
         except SystemExit as exit_error:

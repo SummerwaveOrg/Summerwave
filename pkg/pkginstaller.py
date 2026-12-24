@@ -272,6 +272,61 @@ def confirm_min_os(record_text, pkg_name, pkg_version, force=False):
     return answer in ("Y", "y")
 
 
+def confirm_reinstall(pkg_name, bin_name, pkg_version, version_explicit):
+    """本地已经装过时，问一句要不要重装。返回是否继续安装。
+
+    两种情形都算「已有」：
+      · 指明了版本（`pkg@ver` 或 `--ver ver`）且那个版本已经装着 → 问；
+      · 没指明版本，这个包的任何版本已经装着 → 问。
+    指明了版本但那个版本没装（例如再装一个版本与旧的共存）→ 不问，直接装。
+
+    `-y / --yes` 直接同意，`--no` 直接拒绝。拿不到答复时（`-s`、`--json-progress`、
+    或 stdin 读不到 —— 管道 / CI / `< /dev/null`）**保持旧行为，照常重装**：重装不是
+    破坏性操作，而且从前的 `wave install` 一直就是这么做的，不能因为多了一句询问就
+    让原本幂等的脚本失效。
+    """
+    from uninstaller import find_installed_versions
+
+    installed = find_installed_versions(bin_name)
+    if version_explicit:
+        if pkg_version not in installed:
+            return True
+        what = f"{pkg_name}@{pkg_version}"
+        already = f"{what} is already installed"
+    else:
+        if not installed:
+            return True
+        what = pkg_name
+        already = f"{pkg_name} is already installed ({', '.join(installed)})"
+
+    if consent.assumed():
+        if not silent.is_silent():
+            print(f"{YELLOW}🌊 {already}; reinstalling {what}.{RESET}")
+        progressjson.event("status", package=pkg_name, version=pkg_version,
+                           state="reinstalling")
+        return True
+
+    if consent.refused():
+        return False
+
+    if not consent.can_ask():
+        return True
+
+    print(f"{YELLOW}🌊 {already}.{RESET}")
+    print(f"🌊          Reinstall {what}? [y/N]")
+    try:
+        answer = input().strip()
+    except EOFError:
+        return True
+    except KeyboardInterrupt:
+        return False
+    if answer not in ("Y", "y"):
+        return False
+    progressjson.event("status", package=pkg_name, version=pkg_version,
+                       state="reinstalling")
+    return True
+
+
 def confirm_skip_ssl(flags):
     """`--skip-ssl` 的安全询问，并同步 lib/tls.py 的状态。返回是否允许跳过校验。
 
@@ -1679,8 +1734,12 @@ def handle_install(input_string):
     sys.exit(0)
 
 
-def _install_single(input_string):
-    """安装一个包，并在整段过程里持有安装树的锁（见 lib/lock.py）。"""
+def _install_single(input_string, skip_installed_prompt=False):
+    """安装一个包，并在整段过程里持有安装树的锁（见 lib/lock.py）。
+
+    `skip_installed_prompt` 给 `wave reinstall` 用：它本来就是「同一版本再来一遍」，
+    不能再因为「已经装过」而反问一次。
+    """
     from lock import tree_lock
     with tree_lock("install"):
         # 拿到锁才敢打扫：downloads/tmp 里可能有另一个 wave 正在写的 .partial
@@ -1691,12 +1750,12 @@ def _install_single(input_string):
         # 多包安装里下一个包仍然先按原来的镜像走。
         saved_source = domains.official_snapshot()
         try:
-            return _install_single_locked(input_string)
+            return _install_single_locked(input_string, skip_installed_prompt)
         finally:
             domains.restore_official(saved_source)
 
 
-def _install_single_locked(input_string):
+def _install_single_locked(input_string, skip_installed_prompt=False):
     # 参数解析
     steplog.reset()
     steplog.plan(INSTALL_STEPS)
@@ -1822,6 +1881,20 @@ def _install_single_locked(input_string):
     # bin_name 来自远端 @common，却要当目录名与文件名用，必须过白名单
     bin_name = require_safe_token(bin_name, "bin_name")
     steplog.detail(f"binary name {bin_name}")
+
+    # 4.1 本地已经装过时先问一句「要不要重装」，别不声不响再下一遍。
+    #     用户是否显式给了版本，决定了「已有」的判据（见 confirm_reinstall）。
+    if not skip_installed_prompt:
+        version_explicit = ("@" in raw_pkg) or (ver_flag is not None)
+        if not confirm_reinstall(ParsePkgName, bin_name, ParsePkgVersion,
+                                 version_explicit):
+            label = f"{ParsePkgName}@{ParsePkgVersion}"
+            steplog.fail(
+                f"{label} is already installed; not reinstalling",
+                hint=["answer y at the prompt to reinstall it",
+                      f"or run `wave reinstall {label}`",
+                      f"or `wave uninstall {ParsePkgName}` removes it first"],
+                code=errorcode.DECLINED)
 
     # 5. 获取 URL 和 SHA256（deps 也写在该版本文件里）
     steplog.begin("read version record")

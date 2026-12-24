@@ -121,6 +121,60 @@ check "静默 + -y → 允许跳过校验" \
 check "--json-progress + 没有 -y → 明确失败" \
     "$(run_scenario progress no "$SNIPPET_SKIP_SSL" 2>&1 | sed -n 's/^RESULT://p' | tail -1)" "exit-1/False"
 
+echo "========== 2.5 已安装时的重装询问 =========="
+
+# confirm_reinstall(pkg_name, bin_name, pkg_version, version_explicit)
+# sandbox 里 jq 已经装了 1.0 / 1.1 / 1.2 三个版本。
+SNIPPET_REINSTALL_INSTALLED="
+import pkginstaller
+try:
+    rc = pkginstaller.confirm_reinstall('jq', 'jq', '1.1', True)
+except SystemExit as exc:
+    rc = 'exit-%s' % exc.code
+import sys as _sys; print('RESULT:' + str(rc), file=_sys.stderr)
+"
+SNIPPET_REINSTALL_ANY="
+import pkginstaller
+try:
+    rc = pkginstaller.confirm_reinstall('jq', 'jq', '2.0', False)
+except SystemExit as exc:
+    rc = 'exit-%s' % exc.code
+import sys as _sys; print('RESULT:' + str(rc), file=_sys.stderr)
+"
+SNIPPET_REINSTALL_ABSENT="
+import pkginstaller
+try:
+    rc = pkginstaller.confirm_reinstall('jq', 'jq', '9.9', True)
+except SystemExit as exc:
+    rc = 'exit-%s' % exc.code
+import sys as _sys; print('RESULT:' + str(rc), file=_sys.stderr)
+"
+
+check "指明版本且已装 + 静默无 -y → 保持旧行为，照旧重装" \
+    "$(run_scenario silent no "$SNIPPET_REINSTALL_INSTALLED" 2>&1 | sed -n 's/^RESULT://p' | tail -1)" "True"
+check "指明版本且已装 + -y → 重装" \
+    "$(run_scenario silent yes "$SNIPPET_REINSTALL_INSTALLED" 2>&1 | sed -n 's/^RESULT://p' | tail -1)" "True"
+check "未指明版本但包已装 + 静默无 -y → 保持旧行为，照旧重装" \
+    "$(run_scenario silent no "$SNIPPET_REINSTALL_ANY" 2>&1 | sed -n 's/^RESULT://p' | tail -1)" "True"
+check "指明版本但该版本没装 → 直接装，不询问" \
+    "$(run_scenario silent no "$SNIPPET_REINSTALL_ABSENT" 2>&1 | sed -n 's/^RESULT://p' | tail -1)" "True"
+
+# 显式 `--no`：事先拒绝重装，就不能再照旧重装。
+check "指明版本且已装 + --no → 不重装" \
+    "$(MACWAVE_TEST="$ROOT" "$PYTHON" - <<PY 2>&1 | sed -n 's/^RESULT://p' | tail -1
+import sys
+sys.path[:0] = ["$BASE/lib", "$BASE/config", "$BASE/pkg", "$BASE/net",
+                "$BASE/cli", "$BASE/surfboard"]
+import consent, pkginstaller
+consent.configure(False, refuse=True)
+try:
+    rc = pkginstaller.confirm_reinstall('jq', 'jq', '1.1', True)
+except SystemExit as exc:
+    rc = 'exit-%s' % exc.code
+import sys as _sys; print('RESULT:' + str(rc), file=_sys.stderr)
+PY
+)" "False"
+
 echo "========== 3. -X 删旧版本 =========="
 
 SNIPPET_REMOVE_OLD="

@@ -66,7 +66,9 @@ COMMANDS = (
         summary="Install one or more packages (latest version)",
         usage="wave install <package>[@<version>] [, <package>[@<version>] ...] [flags]",
         desc="Install a package, or one specific version of it. Several packages can be "
-             "given at once, separated by commas; each may carry its own @version.",
+             "given at once, separated by commas; each may carry its own @version. "
+             "If the package (or the named version) is already installed, it asks whether "
+             "to reinstall it first.",
         flags=[
             ("-C, --continue", "Resume an interrupted download"),
             ("-x, --proxy <string>", "HTTP/HTTPS proxy (e.g. http://127.0.0.1:8080)"),
@@ -93,7 +95,7 @@ COMMANDS = (
             ("-F, --force", "Install anyway when the running macOS is older than the package declares"),
             ("--raw", "Plain output for logs and scripts: no emoji, no colours, ASCII progress bar"),
             ("--json-progress", "Print the install as NDJSON events on stdout: plan / step / progress / done / error"),
-            ("--yes", "Assume yes for every question: install below the declared macOS, skip the --skip-ssl warning, remove old versions, try the official source when the mirror lacks a package, fall back to the upstream release when the mirror lacks a version"),
+            ("--yes", "Assume yes for every question: install below the declared macOS, reinstall a package that is already installed, skip the --skip-ssl warning, remove old versions, try the official source when the mirror lacks a package, fall back to the upstream release when the mirror lacks a version"),
             ("--no", "Assume no for every question: never lower a safeguard. Long form only; `-y` is still accepted but no longer advertised"),
             ("-v, --verbose", "Verbose mode"),
         ],
