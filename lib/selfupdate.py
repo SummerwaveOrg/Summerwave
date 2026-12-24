@@ -585,6 +585,7 @@ def report_check(input_string, current, current_build, latest, latest_build,
     print(f"{YELLOW}🌊 A newer Summerwave is available: {current or '(unknown)'} → {latest}"
           + (f" (build {latest_build})" if latest_build else "") + f"{RESET}")
     print(f"🌊 Run `wave selfupdate` to install it.")
+    print(f"🌊 What changed: {GREEN}wave changelog{RESET}")
 
 
 def report_dry_run(current, latest, data, options, overall_timeout,
@@ -623,6 +624,7 @@ def report_dry_run(current, latest, data, options, overall_timeout,
     line("timeouts", f"connect {budget.connect:g}s, content {budget.content:g}s, "
                      f"total {budget.total:g}s" + (f" (from {raws})" if raws else " (defaults)"))
     line("script", f"the release install.sh for this version, overall timeout {overall_timeout}s")
+    line("notes", "wave changelog")
 
     print(f"{GREEN}🌊 Nothing was downloaded and nothing was changed.{RESET}")
 

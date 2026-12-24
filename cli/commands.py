@@ -367,6 +367,27 @@ COMMANDS = (
         ],
     ),
     Command(
+        name="changelog",
+        module="changelog",
+        handler="handle_changelog",
+        takes_input=True,
+        listed=True,
+        summary="Show the release notes for a Summerwave version",
+        usage="wave changelog [<version>] [--zh|--en]",
+        desc="Print the release notes from the GitHub release, so you can see what "
+             "changed before updating. Without a version it shows the latest release; "
+             "with one it matches that version's tag.",
+        flags=[
+            ("--zh", "Print the Chinese section"),
+            ("--en", "Print the English section"),
+        ],
+        examples=[
+            "wave changelog",
+            "wave changelog 0.4.2",
+            "wave changelog --zh",
+        ],
+    ),
+    Command(
         name="link",
         module="linker",
         handler="handle_link_command",

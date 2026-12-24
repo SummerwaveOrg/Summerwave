@@ -38,9 +38,9 @@ INFO_DIR = REPO_DIR / "info"
 # （它是看手册的命令，本身没什么可讲的）。COMMAND_HELP 里出现而这里没列的命令
 # 会让下面 assert 直接失败 —— 加命令忘了改这里，比生成一份缺章节的手册好。
 ORDER = ["install", "upgrade", "reinstall", "uninstall", "list", "status", "search", "info",
-         "selfupdate", "link", "unlink", "linkquery", "relink", "mirror", "catalog", "index",
-         "update", "latest", "outdated", "prefix", "doctor", "shellenv", "version", "manual",
-         "help"]
+         "selfupdate", "changelog", "link", "unlink", "linkquery", "relink", "mirror", "catalog",
+         "index", "update", "latest", "outdated", "prefix", "doctor", "shellenv", "version",
+         "manual", "help"]
 
 # 每个语言一份静态散文。放在这里而不是 help.py：这些句子只属于手册，
 # `wave -h` 里不出现，写进 help.py 只会让那个模块背着没人读的段落。

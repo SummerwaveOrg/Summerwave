@@ -127,6 +127,7 @@ search = {"--all", "--json"}
 # manual 的 --color 只给手册上色；--zh 在 EARLY 里（它不参与分发）。
 doctor = {"--raw", "--list-checks"}
 manual = {"--color"}
+changelog = {"--zh", "--en"}
 # catalog 列整个索引（读本地快照）；--refresh 强制重下，--json 给图形界面。
 catalog = {"--json", "--refresh"}
 # index 是同一份快照的维护入口：status / refresh / clear 是位置参数，不是旗标。
@@ -158,6 +159,7 @@ COMMAND_FLAGS = {
     "search": search,
     "doctor": doctor,
     "manual": manual,
+    "changelog": changelog,
 }
 
 # 分发之前就处理掉的

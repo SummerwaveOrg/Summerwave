@@ -399,6 +399,7 @@ Commands:
   search      Search for a package in the index
   info        Display detailed information about a package
   selfupdate  Update Summerwave itself
+  changelog   Show the release notes for a Summerwave version
   link        Link installed packages without a version number
   unlink      Remove those unversioned links
   linkquery   Show which version an unversioned link points to
@@ -472,6 +473,8 @@ wave selfupdate                    Update Summerwave itself
 wave selfupdate --max-time=2min    Same, but give each request two minutes
 wave selfupdate --dry-run          Print what would be updated and change nothing
 wave selfupdate --check            Only report whether a newer version exists; nothing changes
+wave changelog                     Print the latest release notes
+wave changelog 0.4.2               Print the release notes for that version
 
 Unversioned Links:
 wave link <name>                   Link a package to its highest installed version

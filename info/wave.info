@@ -43,6 +43,9 @@ store; nothing is compiled on the user's machine.
         by the index.
 * selfupdate::	Update Summerwave itself to the version published in the
         self-update repository.
+* changelog::	Print the release notes from the GitHub release, so you can
+        see what changed before updating. Without a version it shows
+        the latest release; with one it matches that version's tag.
 * link::	Create a versionless shortcut, or re-point it at another
         installed version. Installs and uninstalls keep it up to
         date afterwards.
@@ -673,7 +676,7 @@ Examples:
      wave info jq --raw
 
 
-File: wave.info, Node: selfupdate, Next: link, Prev: info, Up: Top
+File: wave.info, Node: selfupdate, Next: changelog, Prev: info, Up: Top
 
 
 Update Summerwave itself to the version published in the self-update
@@ -710,7 +713,27 @@ Examples:
      wave selfupdate --dry-run
 
 
-File: wave.info, Node: link, Next: unlink, Prev: selfupdate, Up: Top
+File: wave.info, Node: changelog, Next: link, Prev: selfupdate, Up: Top
+
+
+Print the release notes from the GitHub release, so you can see what
+changed before updating. Without a version it shows the latest release;
+with one it matches that version's tag.
+
+  --zh
+      Print the Chinese section
+
+  --en
+      Print the English section
+
+Examples:
+
+     wave changelog
+     wave changelog 0.4.2
+     wave changelog --zh
+
+
+File: wave.info, Node: link, Next: unlink, Prev: changelog, Up: Top
 
 
 Create a versionless shortcut, or re-point it at another installed

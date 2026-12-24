@@ -48,6 +48,10 @@ Summerwave 把每个软件包装进安装根目录下、带版本号的独立目
 新版本」，什么都不改 —— 与 `wave update`（刷索引）和 `wave upgrade`（升
 级软件包）不是一回事。
 .TP
+.B changelog
+把 GitHub Release 的发布说明打印到终端，先看清改了什么再决定要不要升级。
+不带版本号显示最新一版；给出版本号按 tag 的版本段匹配。
+.TP
 .B link
 创建一个不带版本号的快捷方式，或把它改指到另一个已安装版本。之后的安装与
 卸载会自动维护它。
@@ -227,6 +231,7 @@ wave status
 wave search json
 wave info jq
 wave selfupdate
+wave changelog
 wave link jq
 wave unlink jq
 wave linkquery jq

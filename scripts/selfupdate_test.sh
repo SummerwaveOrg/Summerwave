@@ -349,6 +349,68 @@ fi
 rm -f "$LOG_FILE"
 
 # ==========================================
+# 2.7 wave changelog：把 release 正文打印到终端
+# ==========================================
+
+echo "========== wave changelog =========="
+
+mkdir -p "$SU_RELEASE_ROOT/list"
+python3 - "$SU_RELEASE_ROOT/list/100" "$SU_RELEASE_ROOT/latest" <<'PYCHANGE'
+import json
+import pathlib
+import sys
+
+body = ("# Summerwave 4.0.1\n\n> English section\n\n* Fix alpha\n\n"
+        "---\n\n# 中文说明\n\n## 一、修复\n\n* 修复 alpha\n")
+releases = [
+    {"tag_name": "v4.0.1@2026-01-01T0000Z", "prerelease": False, "draft": False,
+     "body": body},
+    {"tag_name": "v4.0.0@2025-12-01T0000Z", "prerelease": False, "draft": False,
+     "body": "# Summerwave 4.0.0\n\n* Old note\n"},
+]
+pathlib.Path(sys.argv[1]).write_text(json.dumps(releases), encoding="utf-8")
+pathlib.Path(sys.argv[2]).write_text(json.dumps(releases[0]), encoding="utf-8")
+PYCHANGE
+
+OUT_CHANGELOG=$(python3 "$WAVE_BIN" changelog < /dev/null 2>&1 || true)
+printf '%s\n' "$OUT_CHANGELOG" | grep -q 'Fix alpha' \
+    && echo -e "${GREEN}🌊 OK: changelog prints the latest release notes${RESET}" \
+    || { echo -e "${RED_BOLD}🌊 FAIL: changelog did not print the latest notes${RESET}"; FAILED=$((FAILED + 1)); }
+printf '%s\n' "$OUT_CHANGELOG" | grep -q '修复 alpha' \
+    && { echo -e "${RED_BOLD}🌊 FAIL: default changelog included Chinese section${RESET}"; FAILED=$((FAILED + 1)); } \
+    || echo -e "${GREEN}🌊 OK: default changelog picks the English section${RESET}"
+
+OUT_ZH=$(python3 "$WAVE_BIN" changelog --zh < /dev/null 2>&1 || true)
+printf '%s\n' "$OUT_ZH" | grep -q '修复 alpha' \
+    && echo -e "${GREEN}🌊 OK: changelog --zh prints the Chinese section${RESET}" \
+    || { echo -e "${RED_BOLD}🌊 FAIL: changelog --zh did not print Chinese${RESET}"; FAILED=$((FAILED + 1)); }
+printf '%s\n' "$OUT_ZH" | grep -q 'Fix alpha' \
+    && { echo -e "${RED_BOLD}🌊 FAIL: changelog --zh also printed English${RESET}"; FAILED=$((FAILED + 1)); } \
+    || echo -e "${GREEN}🌊 OK: changelog --zh omits the English section${RESET}"
+
+OUT_OLD=$(python3 "$WAVE_BIN" changelog 4.0.0 < /dev/null 2>&1 || true)
+printf '%s\n' "$OUT_OLD" | grep -q 'Old note' \
+    && echo -e "${GREEN}🌊 OK: changelog <version> picks that version${RESET}" \
+    || { echo -e "${RED_BOLD}🌊 FAIL: changelog 4.0.0 did not match the tag${RESET}"; FAILED=$((FAILED + 1)); }
+
+OUT_MISS=$(python3 "$WAVE_BIN" changelog 9.9.9 < /dev/null 2>&1 || true)
+printf '%s\n' "$OUT_MISS" | grep -q 'no release named' \
+    && echo -e "${GREEN}🌊 OK: changelog reports an unknown version${RESET}" \
+    || { echo -e "${RED_BOLD}🌊 FAIL: changelog did not report unknown version${RESET}"; FAILED=$((FAILED + 1)); }
+
+# --check 的提示要把 wave changelog 告诉用户
+write_state_version "4.0.0"
+LOG_FILE="$(mktemp)"
+python3 "$WAVE_BIN" selfupdate --check < /dev/null > "$LOG_FILE" 2>&1 || true
+if grep -q 'wave changelog' "$LOG_FILE"; then
+    echo -e "${GREEN}🌊 OK: selfupdate --check points at wave changelog${RESET}"
+else
+    echo -e "${RED_BOLD}🌊 FAIL: selfupdate --check did not mention wave changelog${RESET}"
+    FAILED=$((FAILED + 1))
+fi
+rm -f "$LOG_FILE"
+
+# ==========================================
 # 3.5 指针声明 selfupdate = "blocked" 时不许自更新
 # ==========================================
 #

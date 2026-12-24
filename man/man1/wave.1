@@ -58,6 +58,11 @@ available versions. Accepts any alias declared by the index.
 Update Summerwave itself to the version published in the self-update
 repository.
 .TP
+.B changelog
+Print the release notes from the GitHub release, so you can see what
+changed before updating. Without a version it shows the latest release;
+with one it matches that version's tag.
+.TP
 .B link
 Create a versionless shortcut, or re-point it at another installed
 version. Installs and uninstalls keep it up to date afterwards.
@@ -261,6 +266,7 @@ wave status
 wave search json
 wave info jq
 wave selfupdate
+wave changelog
 wave link jq
 wave unlink jq
 wave linkquery jq

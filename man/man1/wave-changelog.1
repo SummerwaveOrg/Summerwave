@@ -1,0 +1,26 @@
+.TH WAVE-CHANGELOG 1 "" "Summerwave" "Summerwave Manual"
+
+.SH NAME
+wave-changelog \- Print the release notes from the GitHub release, so you can see what changed before updating. Without a version it shows the latest release; with one it matches that version's tag.
+.SH SYNOPSIS
+.B wave changelog [<version>] [\-\-zh|\-\-en]
+.SH DESCRIPTION
+Print the release notes from the GitHub release, so you can see what
+changed before updating. Without a version it shows the latest release;
+with one it matches that version's tag.
+.SH OPTIONS
+.TP
+.B \-\-zh
+Print the Chinese section
+.TP
+.B \-\-en
+Print the English section
+
+.SH EXAMPLES
+.nf
+wave changelog
+wave changelog 0.4.2
+wave changelog --zh
+.fi
+.SH SEE ALSO
+wave(1)
