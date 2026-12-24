@@ -247,6 +247,171 @@ check "策略文件记下按包名的例外" \
     "$("$PYTHON" "$SCRIPT_DIR/write_mirror_policy.py" --root "$MIRROR" --keep-versions 3 >/dev/null 2>&1; \
        "$PYTHON" -c "import json;print(json.load(open('$MIRROR/mirror.json'))['package_overrides']['ollama'])")" "1"
 
+echo "========== 6. 镜像没有这个包时，询问是否改试官方源 =========="
+
+# 6a. confirm_official_source 的提问语义：[Y/n] 默认同意，但 EOF / --no / 静默按拒绝。
+ask_official() {
+    local mode="$1" answer="$2"
+    env -u MACWAVE_API_DOMAIN -u LINUXWAVE_API_DOMAIN \
+        MACWAVE_TEST="$ROOT" SUMMERWAVE_API_DOMAIN="https://mirror.example.com/idx" \
+        MODE="$mode" ANSWER="$answer" "$PYTHON" - <<PY 2>&1
+import io, os, sys
+sys.path[:0] = ["$BASE/lib", "$BASE/config", "$BASE/pkg", "$BASE/net",
+                "$BASE/cli", "$BASE/surfboard"]
+import consent, progressjson, silent, domains
+import pkginstaller
+
+mode = os.environ["MODE"]
+if mode == "silent":
+    silent.set_silent(True)
+elif mode == "progress":
+    progressjson.enable()
+elif mode == "yes":
+    consent.configure(True)
+elif mode == "no":
+    consent.configure(False, refuse=True)
+
+sys.stdin = io.StringIO(os.environ["ANSWER"])
+print("RESULT", pkginstaller.confirm_official_source("jq"), domains.is_official("api"),
+      file=sys.stderr)
+PY
+}
+
+check "回车（默认 Y）→ 同意并切到官方源" \
+    "$(ask_official plain $'\n' | grep -o 'RESULT.*')" "RESULT True True"
+check "回答 y → 同意并切到官方源" \
+    "$(ask_official plain $'y\n' | grep -o 'RESULT.*')" "RESULT True True"
+check "回答 n → 拒绝，仍用镜像" \
+    "$(ask_official plain $'n\n' | grep -o 'RESULT.*')" "RESULT False False"
+check "EOF（没有终端的答复）→ 拒绝" \
+    "$(ask_official plain '' | grep -o 'RESULT.*')" "RESULT False False"
+check "-y / --yes → 不提问直接同意" \
+    "$(ask_official yes '' | grep -o 'RESULT.*')" "RESULT True True"
+check "--no → 不提问直接拒绝" \
+    "$(ask_official no $'y\n' | grep -o 'RESULT.*')" "RESULT False False"
+check "-s 静默 → 拒绝" \
+    "$(ask_official silent $'y\n' | grep -o 'RESULT.*')" "RESULT False False"
+check "--json-progress → 拒绝" \
+    "$(ask_official progress $'y\n' | grep -o 'RESULT.*')" "RESULT False False"
+
+# 6b. force_official / restore_official：切过去用默认地址、恢复后回镜像
+out=$(env -u MACWAVE_API_DOMAIN -u LINUXWAVE_API_DOMAIN \
+      SUMMERWAVE_API_DOMAIN="https://mirror.example.com/idx" "$PYTHON" - <<PY 2>&1
+import sys
+sys.path[:0] = ["$BASE/lib", "$BASE/config", "$BASE/pkg", "$BASE/net",
+                "$BASE/cli", "$BASE/surfboard"]
+import domains
+snapshot = domains.official_snapshot()
+before = (domains.api_domain(), domains.index_list_url("jq"))
+domains.force_official()
+during = (domains.api_domain(), domains.is_custom("api"), domains.index_list_url("jq"))
+domains.restore_official(snapshot)
+after = (domains.api_domain(), domains.index_list_url("jq"))
+print("RESULT", before == after, "api.github.com" in during[2],
+      during[0].startswith("https://raw.githubusercontent.com/"), during[1])
+PY
+)
+check "切换与恢复都不丢原镜像" "$out" "RESULT True True True False"
+
+# 6c. 端到端：镜像清单没有 jq，答 y 后从官方地址取到版本
+OFSERVE="$WORK/official-serve"
+mkdir -p "$OFSERVE/mirror" "$OFSERVE/official/jq"
+printf 'other\n' > "$OFSERVE/mirror/versions"
+TAG=$("$PYTHON" -c "
+import sys
+sys.path[:0] = ['$BASE/lib', '$BASE/config', '$BASE/pkg', '$BASE/net', '$BASE/cli', '$BASE/surfboard']
+from platforminfo import bottle_tag
+from pkginstaller import detect_arch
+print(bottle_tag(detect_arch()))
+")
+printf 'jq@9.9.9.%s\n' "$TAG" > "$OFSERVE/official/jq/versions"
+printf 'kind: "pkg"\nbin_name: "jq"\n' > "$OFSERVE/official/jq/_jq@common"
+OPORT=$("$PYTHON" -c 'import socket;s=socket.socket();s.bind(("127.0.0.1",0));print(s.getsockname()[1]);s.close()')
+(
+    cd "$OFSERVE" && exec "$PYTHON" -u -m http.server "$OPORT" --bind 127.0.0.1
+) > "$WORK/official-serve.log" 2>&1 &
+SERVER_PID=$!
+for _ in $(seq 1 50); do
+    "$PYTHON" -c "
+import socket, sys
+s = socket.socket(); s.settimeout(0.2)
+sys.exit(0 if s.connect_ex(('127.0.0.1', $OPORT)) == 0 else 1)" && break
+    sleep 0.1
+done
+
+fetch_official_case() {
+    local answer="$1"
+    env -u MACWAVE_API_DOMAIN -u LINUXWAVE_API_DOMAIN \
+        MACWAVE_TEST="$ROOT" OPORT="$OPORT" ANSWER="$answer" "$PYTHON" - <<PY 2>&1
+import io, os, sys
+sys.path[:0] = ["$BASE/lib", "$BASE/config", "$BASE/pkg", "$BASE/net",
+                "$BASE/cli", "$BASE/surfboard"]
+import domains, envvar, pkginstaller
+
+base = "http://127.0.0.1:" + os.environ["OPORT"]
+envvar.DOMAINS["api"].default = base + "/official"
+real_list = domains.index_list_url
+
+
+def fake_list(package_name=None):
+    if not domains.is_custom("api"):
+        suffix = "/" + package_name if package_name else ""
+        return base + "/official" + suffix + "/versions"
+    return real_list(package_name)
+
+
+domains.index_list_url = fake_list
+os.environ["SUMMERWAVE_API_DOMAIN"] = base + "/mirror"
+sys.stdin = io.StringIO(os.environ["ANSWER"])
+try:
+    result = pkginstaller.fetch_max_version("jq", timeout=5)
+except SystemExit as status:
+    print("RESULT exit", status.code, domains.is_custom("api"), file=sys.stderr)
+else:
+    print("RESULT version", result, domains.is_official("api"), file=sys.stderr)
+PY
+}
+
+out=$(fetch_official_case $'y\n')
+check "答 y → 切到官方源并取到版本" "$(echo "$out" | grep -o 'RESULT.*')" \
+    "RESULT version 9.9.9 True"
+out=$(fetch_official_case $'n\n')
+check "答 n → 不切换并失败退出" "$(echo "$out" | grep -o 'RESULT.*')" \
+    "RESULT exit 1 True"
+
+# 指定了 @版本时走 fetch_common_fields：镜像 404 同样要问，同意后取官方 @common
+fetch_common_case() {
+    local answer="$1"
+    env -u MACWAVE_API_DOMAIN -u LINUXWAVE_API_DOMAIN \
+        MACWAVE_TEST="$ROOT" OPORT="$OPORT" ANSWER="$answer" "$PYTHON" - <<PY 2>&1
+import io, os, sys
+sys.path[:0] = ["$BASE/lib", "$BASE/config", "$BASE/pkg", "$BASE/net",
+                "$BASE/cli", "$BASE/surfboard"]
+import domains, envvar, pkginstaller
+
+base = "http://127.0.0.1:" + os.environ["OPORT"]
+envvar.DOMAINS["api"].default = base + "/official"
+os.environ["SUMMERWAVE_API_DOMAIN"] = base + "/mirror"
+sys.stdin = io.StringIO(os.environ["ANSWER"])
+try:
+    fields = pkginstaller.fetch_common_fields("jq", 5)
+except SystemExit as status:
+    print("RESULT exit", status.code, domains.is_custom("api"), file=sys.stderr)
+else:
+    print("RESULT common", pkginstaller.get_field(fields, "bin_name"),
+          domains.is_official("api"), file=sys.stderr)
+PY
+}
+
+out=$(fetch_common_case $'y\n')
+check "@common 404 时答 y → 从官方源取到元数据" "$(echo "$out" | grep -o 'RESULT.*')" \
+    "RESULT common jq True"
+out=$(fetch_common_case $'n\n')
+check "@common 404 时答 n → 不切换并失败退出" "$(echo "$out" | grep -o 'RESULT.*')" \
+    "RESULT exit 1 True"
+kill "$SERVER_PID" 2>/dev/null
+SERVER_PID=""
+
 echo
 echo "=========================================="
 echo -e "🌊 Passed: $PASSED"

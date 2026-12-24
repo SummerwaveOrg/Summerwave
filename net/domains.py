@@ -46,6 +46,11 @@ import platforminfo
 ALLOWED_SCHEMES = ("https", "file")
 LOOPBACK_HOSTS = ("127.0.0.1", "localhost", "::1", "[::1]")
 
+# 临时改用官方默认地址的数据源。镜像上没有用户要的软件包、且用户同意试试
+# 官方源时，由 pkginstaller.confirm_official_source 写入；调用方负责在结束时
+# 用 official_snapshot() / restore_official() 恢复原状。
+_FORCED_OFFICIAL = set()
+
 
 # -------------------- 校验 --------------------
 
@@ -91,6 +96,10 @@ def domain(kind):
     if kind not in envvar.DOMAINS:
         raise KeyError(kind)
 
+    if kind in _FORCED_OFFICIAL:
+        value = envvar.default(kind).rstrip("/")
+        return _validate(kind, value) if value else ""
+
     value = envvar.raw(kind)
     if not value:
         value = envvar.default(kind)
@@ -104,7 +113,27 @@ def domain(kind):
 
 def is_custom(kind):
     # 用户是否显式设了这个变量。镜像站与默认站的能力不一定相同（见 index_list_url）。
+    # 强制官方源时按「没配镜像」对待：官方站没有镜像那份 versions 清单，
+    # 列版本要回到 GitHub contents API。
+    if kind in _FORCED_OFFICIAL:
+        return False
     return bool(envvar.raw(kind))
+
+
+def force_official(*kinds):
+    """临时改用内置的官方默认地址（所有数据源，或只改 listed 的几个）。"""
+    _FORCED_OFFICIAL.update(kinds or envvar.kinds())
+
+
+def official_snapshot():
+    """当前强制官方源的状态，交给 restore_official 恢复。"""
+    return frozenset(_FORCED_OFFICIAL)
+
+
+def restore_official(snapshot=frozenset()):
+    """恢复到 force_official 之前的状态。"""
+    _FORCED_OFFICIAL.clear()
+    _FORCED_OFFICIAL.update(snapshot)
 
 
 def official_domain(kind):

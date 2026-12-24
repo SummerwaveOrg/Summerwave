@@ -143,8 +143,8 @@ File: wave.info, Node: GLOBAL FLAGS, Up: Top
 
   --yes
       Answer yes to every question (install below the declared macOS,
-      skip the --skip-ssl warning, remove old versions, fall back to
-      upstream)
+      skip the --skip-ssl warning, remove old versions, try the official
+      source, fall back to upstream)
 
   --no
       Answer no to every question: never lower a safeguard
@@ -318,8 +318,9 @@ be given at once, separated by commas; each may carry its own @version.
 
   --yes
       Assume yes for every question: install below the declared macOS,
-      skip the --skip-ssl warning, remove old versions, fall back to the
-      upstream release when the mirror lacks a version
+      skip the --skip-ssl warning, remove old versions, try the official
+      source when the mirror lacks a package, fall back to the upstream
+      release when the mirror lacks a version
 
   --no
       Assume no for every question: never lower a safeguard. Long form
@@ -429,8 +430,9 @@ in the same run.
 
   --yes
       Assume yes for every question: install below the declared macOS,
-      skip the --skip-ssl warning, remove old versions, fall back to the
-      upstream release when the mirror lacks a version
+      skip the --skip-ssl warning, remove old versions, try the official
+      source when the mirror lacks a package, fall back to the upstream
+      release when the mirror lacks a version
 
   --no
       Assume no for every question: never lower a safeguard. Long form
@@ -541,8 +543,9 @@ upgrading.
 
   --yes
       Assume yes for every question: install below the declared macOS,
-      skip the --skip-ssl warning, remove old versions, fall back to the
-      upstream release when the mirror lacks a version
+      skip the --skip-ssl warning, remove old versions, try the official
+      source when the mirror lacks a package, fall back to the upstream
+      release when the mirror lacks a version
 
   --no
       Assume no for every question: never lower a safeguard. Long form

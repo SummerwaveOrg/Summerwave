@@ -967,6 +967,50 @@ def confirm_upstream_fallback(pkg_name, pkg_version, upstream_url):
     return True
 
 
+def confirm_official_source(pkg_name):
+    """镜像上没有这个软件包时，问一句「要不要改从官方源试一次」。返回是否已切换。
+
+    与其它询问同一条规则：`-y / --yes` 直接同意、`--no` 直接拒绝、问不到人
+    （`-s`、`--json-progress`、读不到答复）按拒绝处理。默认是 `[Y/n]`：交互终端上
+    直接回车即同意；脚本 / 重定向 stdin 读到 EOF 时不算「回车」，仍按拒绝处理。
+
+    官方源用内置默认地址。切换是进程级的（后续 api / bottle / deps 请求都走
+    官方），调用方用 domains.official_snapshot() / restore_official() 负责恢复。
+    """
+    if domains.is_official("api"):
+        # 本来就在用官方源，或者已经切换过一次了 —— 再问只会原地打转。
+        return False
+
+    if consent.assumed():
+        print(f"{YELLOW}🌊 {pkg_name} is not on the mirror; using the official source instead.{RESET}")
+        progressjson.event("warning",
+                           message="package missing on the mirror; using the official source",
+                           package=pkg_name, verified=True)
+        domains.force_official()
+        return True
+
+    if consent.refused():
+        return False
+
+    if not consent.can_ask():
+        return False
+
+    print(f"{YELLOW}🌊 Warning: {pkg_name} is not on the mirror.{RESET}")
+    print("🌊          Try the official source instead? [Y/n]")
+    try:
+        answer = input().strip()
+    except (EOFError, KeyboardInterrupt):
+        return False
+    if answer.lower() in ("n", "no"):
+        return False
+
+    progressjson.event("warning",
+                       message="package missing on the mirror; using the official source",
+                       package=pkg_name, verified=True)
+    domains.force_official()
+    return True
+
+
 def trim_partial_tail(temp_path, floor=0, overlap=RESUME_OVERLAP):
     """把上次没下完的文件尾部剪掉，返回剪完之后的大小。
 
@@ -1360,6 +1404,9 @@ def fetch_common_fields(package_name, timeout=DEFAULT_TIMEOUT):
         response = requests.get(url, timeout=_as_request_timeout(timeout),
                                 **tls.request_kwargs())
         if response.status_code != 200:
+            if response.status_code == 404 and confirm_official_source(package_name):
+                steplog.detail(f"retrying {package_name} from the official source")
+                return fetch_common_fields(package_name, timeout)
             steplog.fail(
                 f"cannot read the @common metadata for {package_name}",
                 request=url,
@@ -1435,6 +1482,10 @@ def _explain_missing_version_list(package_name, api_url, timeout):
 
     folded = {name.casefold() for name in names}
     if package_name.casefold() not in folded:
+        # 配了镜像时，名字不在镜像清单里可能只是「镜像没收录这个包」，不一定是打错了。
+        # 问一句要不要改试官方源；同意后返回 True，调用方对官方源再取一次版本清单。
+        if confirm_official_source(package_name):
+            return True
         close = closest_name(package_name, names)
         examples, label = name_examples(package_name, names)
         hint = []
@@ -1449,6 +1500,9 @@ def _explain_missing_version_list(package_name, api_url, timeout):
         if examples:
             hint.append(f"{label}: " + ", ".join(examples))
         hint.append("list every match for part of a name: wave search <part of a name>")
+        if domains.is_custom("api"):
+            hint.append("if the mirror simply does not carry this package, run it again "
+                        "and answer y to use the official source")
         steplog.fail(f"no package named '{package_name}' in the index", hint=hint,
                 code=errorcode.NOT_FOUND)
 
@@ -1476,54 +1530,58 @@ def _snapshot_versions(package_name, arch, timeout=DEFAULT_TIMEOUT):
 def fetch_max_version(package_name, timeout=DEFAULT_TIMEOUT, arch=None):
     # 版本清单：有本地快照就先读它（一次取件，之后全是本地查表），没有才逐文件取：
     # 默认走 GitHub API，设了索引镜像时读镜像自己的清单（见 domains.index_list_url）。
+    # 镜像清单里没有这个包时，_explain_missing_version_list 会问是否改试官方源；
+    # 同意后它返回 True，这里重跑一轮（这时 domains 已经切到官方地址）。
     arch = arch or detect_arch()
-    snapshot = _snapshot_versions(package_name, arch, timeout)
-    if snapshot:
-        from versioncompare import get_max_version
-        chosen = get_max_version(snapshot)
-        steplog.detail(f"{len(snapshot)} version(s) in the local index, "
-                       f"highest is {chosen}")
-        return chosen
+    while True:
+        snapshot = _snapshot_versions(package_name, arch, timeout)
+        if snapshot:
+            from versioncompare import get_max_version
+            chosen = get_max_version(snapshot)
+            steplog.detail(f"{len(snapshot)} version(s) in the local index, "
+                           f"highest is {chosen}")
+            return chosen
 
-    api_url = domains.index_list_url(package_name)
-    steplog.detail(f"GET {domains.redact_url(api_url)}")
-    try:
-        response = requests.get(api_url, timeout=_as_request_timeout(timeout),
-                                headers=github_api_headers(api_url),
-                                **tls.request_kwargs())
-        if response.status_code != 200:
-            if response.status_code == 404:
-                _explain_missing_version_list(package_name, api_url, timeout)
-            steplog.fail(
-                f"cannot read the version list for {package_name}",
-                request=api_url,
-                response=f"HTTP {response.status_code}",
-                hint="check the network and any --proxy setting, then retry",
-                code=errorcode.NOT_FOUND if response.status_code == 404 else errorcode.HTTP)
+        api_url = domains.index_list_url(package_name)
+        steplog.detail(f"GET {domains.redact_url(api_url)}")
+        try:
+            response = requests.get(api_url, timeout=_as_request_timeout(timeout),
+                                    headers=github_api_headers(api_url),
+                                    **tls.request_kwargs())
+            if response.status_code != 200:
+                if response.status_code == 404:
+                    if _explain_missing_version_list(package_name, api_url, timeout):
+                        continue
+                steplog.fail(
+                    f"cannot read the version list for {package_name}",
+                    request=api_url,
+                    response=f"HTTP {response.status_code}",
+                    hint="check the network and any --proxy setting, then retry",
+                    code=errorcode.NOT_FOUND if response.status_code == 404 else errorcode.HTTP)
 
-        file_list = domains.listing_names(response.text)
-        versions = []
-        # 只收本平台的记录：同一个版本有 macos/linux × arm64/amd64 四条，
-        # 不过滤就会把「别的平台上更高的版本」当成可装版本（装下去 404）。
-        wanted = "." + platforminfo.bottle_tag(arch)
-        for fname in file_list:
-            if fname.endswith("@common") or "@" not in fname:
-                continue
-            if not fname.endswith(wanted):
-                continue
-            versions.append(platforminfo.strip_bottle_tag(fname.split("@", 1)[1]))
+            file_list = domains.listing_names(response.text)
+            versions = []
+            # 只收本平台的记录：同一个版本有 macos/linux × arm64/amd64 四条，
+            # 不过滤就会把「别的平台上更高的版本」当成可装版本（装下去 404）。
+            wanted = "." + platforminfo.bottle_tag(arch)
+            for fname in file_list:
+                if fname.endswith("@common") or "@" not in fname:
+                    continue
+                if not fname.endswith(wanted):
+                    continue
+                versions.append(platforminfo.strip_bottle_tag(fname.split("@", 1)[1]))
 
-        from versioncompare import get_max_version
-        chosen = get_max_version(versions)
-        steplog.detail(f"{len(versions)} version(s) listed, highest is {chosen}")
-        return chosen
-    except SystemExit:
-        raise
-    except Exception as e:
-        steplog.fail("error while reading the version list", request=api_url, response=str(e),
-                     hint=tls.hints(e, api_url,
-                                    fallback="check the network and any --proxy setting, then retry"),
-                code=errorcode.for_exception(e, api_url))
+            from versioncompare import get_max_version
+            chosen = get_max_version(versions)
+            steplog.detail(f"{len(versions)} version(s) listed, highest is {chosen}")
+            return chosen
+        except SystemExit:
+            raise
+        except Exception as e:
+            steplog.fail("error while reading the version list", request=api_url, response=str(e),
+                         hint=tls.hints(e, api_url,
+                                        fallback="check the network and any --proxy setting, then retry"),
+                    code=errorcode.for_exception(e, api_url))
 
 
 # -------------------- 核心安装流程 --------------------
@@ -1629,7 +1687,13 @@ def _install_single(input_string):
         # （见 lib/lock.py 的说明）。放在下载之前，顺手腾出的空间正好给这次用。
         from downloads import sweep_stale_partials
         sweep_stale_partials()
-        return _install_single_locked(input_string)
+        # 镜像缺包时经用户同意会临时切到官方源；一个包装完就恢复，
+        # 多包安装里下一个包仍然先按原来的镜像走。
+        saved_source = domains.official_snapshot()
+        try:
+            return _install_single_locked(input_string)
+        finally:
+            domains.restore_official(saved_source)
 
 
 def _install_single_locked(input_string):
@@ -1761,40 +1825,44 @@ def _install_single_locked(input_string):
 
     # 5. 获取 URL 和 SHA256（deps 也写在该版本文件里）
     steplog.begin("read version record")
-    pkg_version_url = (
-        f"{domains.api_domain()}/{ParsePkgName}/"
-        f"_{ParsePkgName}@{ParsePkgVersion}.{platforminfo.bottle_tag(ARCH)}"
-    )
-    steplog.detail(f"GET {domains.redact_url(pkg_version_url)}")
-    try:
-        resp = requests.get(pkg_version_url, timeout=config["timeout"].request_timeout,
-                            **tls.request_kwargs())
-        if resp.status_code != 200:
-            if config["verbose"]:
-                print(resp.text)
-            if resp.status_code == 404:
-                steplog.fail(
-                    f"the mirror has no version record for {ParsePkgName}@{ParsePkgVersion}",
-                    request=pkg_version_url,
-                    response="404 Not Found",
-                    hint=[f"run `wave search {ParsePkgName}` to see the available versions",
-                          "check SUMMERWAVE_API_DOMAIN points at <mirror>/Summerwave/sealane/HEAD"],
-                code=errorcode.NOT_FOUND)
-            else:
-                steplog.fail(
-                    "could not read the version record",
-                    request=pkg_version_url,
-                    response=f"HTTP {resp.status_code}",
-                    hint="usually the network or the mirror is temporarily unavailable; "
-                         "retry later. -v shows the raw response.",
-                code=errorcode.HTTP)
-    except Exception as e:
-        steplog.fail("error while reading the version record",
-                     request=pkg_version_url,
-                     response=str(e),
-                     hint=tls.hints(e, pkg_version_url,
-                                    fallback="check the network and any --proxy setting, then retry"),
-                code=errorcode.for_exception(e, pkg_version_url))
+    while True:
+        pkg_version_url = (
+            f"{domains.api_domain()}/{ParsePkgName}/"
+            f"_{ParsePkgName}@{ParsePkgVersion}.{platforminfo.bottle_tag(ARCH)}"
+        )
+        steplog.detail(f"GET {domains.redact_url(pkg_version_url)}")
+        try:
+            resp = requests.get(pkg_version_url, timeout=config["timeout"].request_timeout,
+                                **tls.request_kwargs())
+        except Exception as e:
+            steplog.fail("error while reading the version record",
+                         request=pkg_version_url,
+                         response=str(e),
+                         hint=tls.hints(e, pkg_version_url,
+                                        fallback="check the network and any --proxy setting, then retry"),
+                    code=errorcode.for_exception(e, pkg_version_url))
+        if resp.status_code == 200:
+            break
+        if config["verbose"]:
+            print(resp.text)
+        if resp.status_code == 404:
+            if confirm_official_source(ParsePkgName):
+                steplog.detail(f"retrying {ParsePkgName}@{ParsePkgVersion} from the official source")
+                continue
+            steplog.fail(
+                f"the mirror has no version record for {ParsePkgName}@{ParsePkgVersion}",
+                request=pkg_version_url,
+                response="404 Not Found",
+                hint=[f"run `wave search {ParsePkgName}` to see the available versions",
+                      "check SUMMERWAVE_API_DOMAIN points at <mirror>/Summerwave/sealane/HEAD"],
+            code=errorcode.NOT_FOUND)
+        steplog.fail(
+            "could not read the version record",
+            request=pkg_version_url,
+            response=f"HTTP {resp.status_code}",
+            hint="usually the network or the mirror is temporarily unavailable; "
+                 "retry later. -v shows the raw response.",
+        code=errorcode.HTTP)
 
     sha_match = re.search(r'sha256:\s*"([^"]+)"', resp.text)
     file_match = re.search(r'file:\s*"([^"]+)"', resp.text)

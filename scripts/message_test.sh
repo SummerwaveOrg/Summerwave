@@ -118,7 +118,7 @@ wave() {
         HOME="$HOME_DIR" \
         MACWAVE_TEST="$TEST_ROOT" \
         SUMMERWAVE_API_DOMAIN="http://127.0.0.1:$PORT" \
-        python3 "$BASE/lib/wave.py" "$@"
+        python3 "$BASE/lib/wave.py" "$@" </dev/null
 }
 
 # 依赖装在本机解释器里；HOME 换了之后 --user 目录也跟着换，补回真实路径。

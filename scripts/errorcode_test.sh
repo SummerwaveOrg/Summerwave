@@ -78,7 +78,7 @@ wave() {
         MACWAVE_TEST="$ROOT" \
         MACWAVE_ALLOW_UNSIGNED=1 \
         SUMMERWAVE_API_DOMAIN="$1" \
-        "$PYTHON" "$BASE/lib/wave.py" "${@:2}"
+        "$PYTHON" "$BASE/lib/wave.py" "${@:2}" </dev/null
 }
 
 # code_of <日志> —— 取最后一条 error 事件里的 code

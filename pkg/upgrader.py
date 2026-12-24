@@ -236,8 +236,13 @@ def upgrade_everything(words, remove_old):
 
 def handle_upgrade(input_string, assume_yes=False):
     from lock import tree_lock
+    import domains
     with tree_lock("upgrade"):
-        return _handle_upgrade_locked(input_string, assume_yes)
+        saved_source = domains.official_snapshot()
+        try:
+            return _handle_upgrade_locked(input_string, assume_yes)
+        finally:
+            domains.restore_official(saved_source)
 
 
 def _handle_upgrade_locked(input_string, assume_yes=False):
