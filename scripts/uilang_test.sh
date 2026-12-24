@@ -109,6 +109,56 @@ else
 fi
 
 echo
+echo "========== 5. wave manual 的语言判定 =========="
+# 与 `wave -h` / `wave help` 同一套规则：--zh / --en 强制，否则按 locale 探测。
+# 只起 manual 模块（不需要安装树或第三方依赖），直接看输出里的节标题。
+MANUAL_CHECK=$(python3 - "$REPO_DIR" <<'PYEOF'
+import io
+import os
+import sys
+from pathlib import Path
+
+repo = Path(sys.argv[1])
+sys.path.insert(0, str(repo / "scripts"))
+from components import paths as component_paths
+sys.path[:0] = [str(path) for path in component_paths(repo)]
+
+import manual
+
+
+def output(argv, lang):
+    for name in ("MACWAVE_LANG", "LC_ALL", "LC_MESSAGES", "LANG"):
+        os.environ.pop(name, None)
+    os.environ["LANG"] = lang
+    buffer = io.StringIO()
+    old = sys.stdout
+    sys.stdout = buffer
+    try:
+        manual.handle_manual("wave " + argv)
+    finally:
+        sys.stdout = old
+    return buffer.getvalue()
+
+
+problems = []
+if "旗标" not in output("manual install", "zh_CN.UTF-8"):
+    problems.append("中文 locale 下没默认输出中文")
+if "Flags" not in output("manual install", "en_US.UTF-8"):
+    problems.append("英文 locale 下没默认输出英文")
+if "Flags" not in output("manual install --en", "zh_CN.UTF-8"):
+    problems.append("--en 没压过中文 locale")
+if "旗标" not in output("manual install --zh", "en_US.UTF-8"):
+    problems.append("--zh 没压过英文 locale")
+print("；".join(problems))
+PYEOF
+)
+if [ -z "$MANUAL_CHECK" ]; then
+    pass "wave manual 按 locale 探测，--zh/--en 可强制"
+else
+    fail "wave manual 的语言判定不对 —— ${MANUAL_CHECK}"
+fi
+
+echo
 echo "=========================================="
 echo -e "🌊 Passed: $PASSED"
 echo -e "🌊 Failed: $FAILED"

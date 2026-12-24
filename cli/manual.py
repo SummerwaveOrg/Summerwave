@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 
 # manual.py
-# `wave manual [<command>] [--zh] [--color]` —— 在终端里看完整手册。
+# `wave manual [<command>] [--zh|--en] [--color]` —— 在终端里看完整手册。
+#
+# 输出语言与 `wave -h` 同一套规则：--zh / --en 强制，否则按 locale / 系统首选
+# 语言探测（config/uilang.py 的 detect_lang）。
 #
 # 内容与 man/、info/ 下的是同一份：都由 cli/help.py + cli/help_zh.py 生成。
 # 为什么还要这条命令：macOS 没有 `info`（要装 texinfo），`man` 又得先 eval
@@ -104,20 +107,29 @@ def _one_command(command, lang, color):
 
 
 def parse_args(words):
-    """返回 (命令或 None, 语言, 是否上色)。旗标写在命令前后都认。
+    """返回 (命令或 None, 语言或 None, 是否上色)。旗标写在命令前后都认。
 
+    语言为 None 表示要按 locale 探测，与 `wave -h` / `wave help` 一致。
     与其它命令不同，这里不校验「未知旗标」：手册命令本身无害，多一个没被认出的
     词就当成命令名去查，查不到再给一句明确的提示 —— 比一句「illegal option」有用。
     """
-    lang = "zh" if "--zh" in words else "en"
+    if "--zh" in words:
+        lang = "zh"
+    elif "--en" in words:
+        lang = "en"
+    else:
+        lang = None
     color = "--color" in words
-    rest = [word for word in words if word not in ("--zh", "--color")]
+    rest = [word for word in words if word not in ("--zh", "--en", "--color")]
     return (rest[0] if rest else None), lang, color
 
 
 def handle_manual(input_string):
     words = input_string.split()[2:]
     command, lang, color = parse_args(words)
+    if lang is None:
+        from uilang import detect_lang
+        lang = detect_lang()
 
     if command is not None:
         body = _one_command(command, lang, color)

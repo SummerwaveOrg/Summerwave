@@ -962,6 +962,9 @@ File: wave-zh.info, Node: manual, Next: help, Prev: version, Up: Top
   --zh
       输出中文版
 
+  --en
+      输出英文版
+
   --color
       给标题与旗标上色（默认纯文本）
 

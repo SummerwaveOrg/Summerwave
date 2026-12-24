@@ -650,10 +650,11 @@ COMMANDS = (
         takes_input=True,
         listed=True,
         summary="Show the full manual (same text as man and info)",
-        usage="wave manual [<command>] [--zh] [--color]",
+        usage="wave manual [<command>] [--zh|--en] [--color]",
         desc="Show the full manual — the same text that ships as man pages and info files — or just one command's section.",
         flags=[
             ("--zh", "Print the Chinese edition"),
+            ("--en", "Print the English edition"),
             ("--color", "Colour headings and flags (plain text by default)"),
         ],
         examples=[

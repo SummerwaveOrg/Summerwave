@@ -1071,6 +1071,9 @@ files — or just one command's section.
   --zh
       Print the Chinese edition
 
+  --en
+      Print the English edition
+
   --color
       Colour headings and flags (plain text by default)
 
