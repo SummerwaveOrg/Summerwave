@@ -289,9 +289,36 @@ def create_link(name, version):
     # 安装/重装是「我要这个命令」，之前 unlink 的意图作废（不然装完还是没链接）。
     _forget_unlinked(name)
 
+    commands = _link_commands(name, version)
     # 整树包里的其余命令也各链一条，否则 dtc/testdisk 这类装完只剩主命令可用
-    for bin_name in _link_commands(name, version):
+    for bin_name in commands:
         _replace_symlink(target_dir, bin_name, link_target(name, version, bin_name))
+
+    # 新版本不再提供的附属命令（例如 python3 3.15.2 里 pip 装的 pyinstaller、
+    # pygmentize）：不摘掉的话，它们会一直指向旧版本目录；旧版本一删就成了死链。
+    keep = set(commands)
+    installed = set(installed_versions(name))
+    for directory in link_dirs():
+        if not directory.is_dir():
+            continue
+        for entry in directory.iterdir():
+            if not entry.is_symlink():
+                continue
+            target = os.readlink(entry)
+            owner = _owner_from_target(target)
+            if owner is None or owner[0] != name:
+                continue
+            if "@" in entry.name:
+                # 版本目录已经不在的带版本链接：同一条规则，别让它继续悬着。
+                if (owner[1] not in installed
+                        and os.path.basename(target) == entry.name.partition("@")[0]):
+                    assert_inside_entry(entry, directory, "link path")
+                    entry.unlink()
+                continue
+            if os.path.basename(target) != entry.name or entry.name in keep:
+                continue
+            assert_inside_entry(entry, directory, "link path")
+            entry.unlink()
 
     _create_versioned_links(name, version, target_dir)
 

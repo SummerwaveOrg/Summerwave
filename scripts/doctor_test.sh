@@ -79,6 +79,14 @@ build_tree() {  # build_tree healthy|broken
         rm -f "$BASE/Shore/jq/1.8.2/jq"
         rm -f "$BASE/bin/yq"                      # yq 装了但没链接
         ln -s ../Shore/gone/9/gone "$BASE/bin/gone"   # 悬空链接
+        # 整树包升级后旧版附属命令留下的死链：提示必须指向包名，而不是命令名
+        mkdir -p "$BASE/Shore/python3/3.15.3/bin"
+        printf '#!/bin/sh\ntrue\n' > "$BASE/Shore/python3/3.15.3/bin/python3"
+        chmod +x "$BASE/Shore/python3/3.15.3/bin/python3"
+        printf '{"schema": 1, "name": "python3", "version": "3.15.3", "requested": true}\n' \
+            > "$BASE/Shore/python3/3.15.3/Note"
+        ln -s ../Shore/python3/3.15.3/bin/python3 "$BASE/bin/python3"
+        ln -s ../Shore/python3/3.15.2/bin/macho_dump "$BASE/bin/macho_dump"
         mkdir -p "$BASE/Shore/old/1"              # 没人引用的依赖树
         printf '{"schema": 1, "name": "old", "version": "1", "requested": false}\n' \
             > "$BASE/Shore/old/1/Note"
@@ -112,6 +120,14 @@ doctor
     || fail "缺可执行文件没给修复命令"
 [[ "$OUT" == *"bin/gone points at something that is gone"* ]] && pass "报出悬空链接" \
     || fail "漏了悬空链接"
+[[ "$OUT" == *"wave unlink gone"* ]] && pass "包已卸载的悬空链接建议 wave unlink gone" \
+    || fail "悬空链接的修复命令不对"
+[[ "$OUT" == *"bin/macho_dump points at something that is gone"* ]] && pass "报出整树包旧版附属命令的死链" \
+    || fail "漏了附属命令的死链"
+[[ "$OUT" == *"wave link python3"* ]] && pass "附属命令的修复命令指向所属包名" \
+    || fail "附属命令的死链没指向所属包名"
+[[ "$OUT" != *"wave link macho_dump"* ]] && pass "不会把附属命令当成包名" \
+    || fail "把附属命令当成包名给了错的修复命令"
 [[ "$OUT" == *"yq is installed but has no unversioned link"* ]] && pass "报出「装了没链接」" \
     || fail "漏了「装了没链接」"
 [[ "$OUT" == *"wave link yq"* ]] && pass "并给出 wave link yq" || fail "没给 wave link"

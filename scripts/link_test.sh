@@ -365,6 +365,32 @@ rm -rf "${PAYLOAD_DIR:?}/${PKG:?}/4.0" "${PAYLOAD_DIR:?}/${PKG:?}/3.9"
 rm -f "$SBIN_DIR/$PKG" "$SBIN_DIR/$PKG@4.0" "$BIN_DIR/$PKG@3.9"
 
 echo ""
+echo "========== 12. 升级后旧版附属命令的链接被摘掉 =========="
+# python3 3.15.2 -> 3.15.3 的真实症状：旧版 bin/ 里 pip 装的 pyinstaller、
+# pygmentize 在新版中不存在，不带版本号的链接却还指着已删的旧目录（doctor 报死链）。
+TREE="tree_swap"
+mkdir -p "$PAYLOAD_DIR/$TREE/5.0/bin"
+printf '#!/bin/sh\necho main5\n' > "$PAYLOAD_DIR/$TREE/5.0/bin/$TREE"
+printf '#!/bin/sh\necho extra5\n' > "$PAYLOAD_DIR/$TREE/5.0/bin/$TREE-extra"
+chmod +x "$PAYLOAD_DIR/$TREE/5.0/bin/$TREE" "$PAYLOAD_DIR/$TREE/5.0/bin/$TREE-extra"
+: > "$PAYLOAD_DIR/$TREE/5.0/.is_a_tree"
+ln -sfn "../Shore/$TREE/5.0/bin/$TREE" "$BIN_DIR/$TREE@5.0"
+ln -sfn "../Shore/$TREE/5.0/bin/$TREE-extra" "$BIN_DIR/$TREE-extra@5.0"
+python3 "$WAVE_BIN" link "$TREE" </dev/null >/dev/null
+check "12.0 旧版附属命令有链接" "$(link_state "$BIN_DIR/$TREE-extra")" "yes"
+
+mkdir -p "$PAYLOAD_DIR/$TREE/5.1/bin"
+printf '#!/bin/sh\necho main51\n' > "$PAYLOAD_DIR/$TREE/5.1/bin/$TREE"
+chmod +x "$PAYLOAD_DIR/$TREE/5.1/bin/$TREE"
+: > "$PAYLOAD_DIR/$TREE/5.1/.is_a_tree"
+rm -rf "${PAYLOAD_DIR:?}/${TREE:?}/5.0"
+python3 "$WAVE_BIN" link "$TREE" </dev/null >/dev/null
+check "12.1 主命令改指 5.1" \
+    "$(readlink "$BIN_DIR/$TREE")" "../Shore/$TREE/5.1/bin/$TREE"
+check "12.2 新版不再提供的附属命令链接被摘掉" "$(link_state "$BIN_DIR/$TREE-extra")" "no"
+check "12.3 旧版遗留的带版本链接也被摘掉" "$(link_state "$BIN_DIR/$TREE-extra@5.0")" "no"
+
+echo ""
 echo "=========================================="
 echo "🌊 Passed: $PASSED"
 echo "🌊 Failed: $FAILED"

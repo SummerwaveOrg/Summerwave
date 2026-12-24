@@ -250,6 +250,27 @@ def check_missed():
     return findings
 
 
+def _link_owner(path):
+    """这条链接指向的 (包名, 版本)；不属于任何包时返回 None。
+
+    整树包的附属命令（macho_dump、git-upload-pack…）链接名不是包名，
+    只拿链接名去问 `wave link` 会得到「不是已装的包」—— 必须从目标路径认领。
+    """
+    from linker import _owner_from_target
+    return _owner_from_target(os.readlink(str(path)))
+
+
+def _link_fix(owner):
+    if owner is None:
+        return ""
+    name = owner[0]
+    package = PAYLOAD / name
+    installed = package.is_dir() and any(child.is_dir() for child in package.iterdir())
+    # 包还在：重新 link 最高版本（顺手摘掉新版不再提供的旧命令链接）。
+    # 包已经没了：链接只能删掉，unlink 会按归属一次清干净。
+    return f"wave link {name}" if installed else f"wave unlink {name}"
+
+
 def check_links():
     """bin/ 与 sbin/ 里的悬空链接，以及该有却没有的不带版本号链接。"""
     findings = []
@@ -269,7 +290,7 @@ def check_links():
                 continue
             if not os.path.exists(str(path)):
                 findings.append(Finding("links", f"{label}/{entry} points at something that is gone",
-                                        f"wave link {entry.partition('@')[0]}"))
+                                        _link_fix(_link_owner(path))))
                 continue
             if "@" in entry:
                 continue
