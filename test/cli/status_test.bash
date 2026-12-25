@@ -14,26 +14,33 @@
 unset MACWAVE_LANG LC_ALL LC_MESSAGES
 export LANG=en_US.UTF-8
 
-set -u
-
-RED_BOLD='\033[1;31m'
-GREEN='\033[32m'
-RESET='\033[0m'
+set -eEuo pipefail
+set -x
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
 source "$REPO_DIR/scripts/components.sh"
 
+TEST_DIR="/tmp/sw_status"
+RESULTS="$TEST_DIR/results/status.log"
+rm -rf "$TEST_DIR"; mkdir -p "$TEST_DIR/results"
+log() { echo -e "$1" | tee -a "$RESULTS"; }
+section() { log "===CONTENT==="; log "$1"; }
+
 PASSED=0
 FAILED=0
-pass() { echo -e "  ${GREEN}✅ $1${RESET}"; PASSED=$((PASSED + 1)); }
-fail() { echo -e "  ${RED_BOLD}❌ $1${RESET}"; FAILED=$((FAILED + 1)); }
+pass() { log "PASS: $1"; PASSED=$((PASSED + 1)); }
+fail() { log "FAIL: $1"; FAILED=$((FAILED + 1)); }
 
+set +x
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/status_test.XXXXXX")
+set -x
 trap 'rm -rf "$WORK"' EXIT
 
 ROOT="$WORK/root"
+set +x
 BASE="$(sandbox_prefix "$ROOT")"
+set -x
 mkdir -p "$BASE/var" "$BASE/bin" "$BASE/Shore"
 copy_components "$BASE/" >/dev/null
 printf "MACWAVE_VERSION='0.1.4'\n" > "$BASE/var/config.sh"
@@ -62,7 +69,7 @@ cat > "$BASE/Shore/liblzma/5.8.3/Note" <<'JSON'
  "installed_at":"2026-12-01T10:00:10Z","installed_by":"0.1.4"}
 JSON
 
-# legacy 没有 Note，但被 jq 的 deps 提到过 → 应算依赖
+# legacy 没有 Note，但被 jq 的 deps 提到过 -> 应算依赖
 python3 - "$BASE/Shore/jq/1.8.2/Note" <<'PY'
 import json, sys
 path = sys.argv[1]
@@ -71,96 +78,104 @@ data["deps"].append("legacy@0.1")
 json.dump(data, open(path, "w"))
 PY
 
-echo "========== 1. --json 结构 =========="
-OUT=$(wave status --json)
+section "--json structure"
+set +x
+OUT=$(wave status --json) || true
+set -x
+set +x
 PROBLEMS=$(OUT_JSON="$OUT" python3 - <<'PY'
 import json, os
 data = json.loads(os.environ["OUT_JSON"])
 problems = []
 packages = {entry["name"]: entry for entry in data["packages"]}
 if set(packages) != {"jq", "liblzma", "legacy"}:
-    problems.append(f"包名不对：{sorted(packages)}")
+    problems.append(f"wrong package names: {sorted(packages)}")
 
 jq = packages.get("jq", {})
 for field in ("version", "versions", "kind", "installed_at", "deps", "size_bytes",
               "linked", "linked_version", "path", "commands", "installed_by_user"):
     if field not in jq:
-        problems.append(f"jq 缺字段 {field}")
+        problems.append(f"jq is missing field {field}")
 if jq.get("kind") != "pkg":
-    problems.append(f"jq 应当是 pkg，实际 {jq.get('kind')}")
+    problems.append(f"jq should be pkg, actually {jq.get('kind')}")
 if jq.get("linked_version") != "1.8.2":
-    problems.append(f"jq 的链接版本不对：{jq.get('linked_version')}")
+    problems.append(f"jq linked version is wrong: {jq.get('linked_version')}")
 if jq.get("deps") != ["liblzma@5.8.3", "legacy@0.1"]:
-    problems.append(f"jq 的 deps 不对：{jq.get('deps')}")
+    problems.append(f"jq deps are wrong: {jq.get('deps')}")
 if packages.get("liblzma", {}).get("kind") != "dep":
-    problems.append("liblzma 应当是 dep")
+    problems.append("liblzma should be dep")
 if packages.get("legacy", {}).get("kind") != "dep":
-    problems.append("legacy（被 deps 提到、没有收据）应当是 dep")
+    problems.append("legacy (mentioned in deps, no receipt) should be dep")
 if packages.get("legacy", {}).get("installed_at") is None:
-    problems.append("没有收据时应当用目录时间兜底")
+    problems.append("with no receipt it should fall back to the directory time")
 if not isinstance(jq.get("size_bytes"), int) or jq["size_bytes"] <= 0:
-    problems.append("size_bytes 应当是正整数")
+    problems.append("size_bytes should be a positive integer")
 if "secret" in jq.get("source", ""):
-    problems.append("source 里的凭据没有打码")
+    problems.append("credentials in source were not masked")
 # 收据里写了 installed_by_user 就用它；没有就退回目录属主（这里是当前用户）
 import getpass
 current = getpass.getuser()
 if packages.get("jq", {}).get("installed_by_user") != "zhangsan":
-    problems.append(f"jq 的 installed_by_user 应当是收据里的 zhangsan，"
-                    f"实际 {packages.get('jq', {}).get('installed_by_user')!r}")
+    problems.append(f"jq installed_by_user should be zhangsan from the receipt, "
+                    f"actually {packages.get('jq', {}).get('installed_by_user')!r}")
 if packages.get("liblzma", {}).get("installed_by_user") != current:
-    problems.append(f"没有该字段的旧收据应退回目录属主 {current}，"
-                    f"实际 {packages.get('liblzma', {}).get('installed_by_user')!r}")
+    problems.append(f"an old receipt without that field should fall back to the directory owner {current}, "
+                    f"actually {packages.get('liblzma', {}).get('installed_by_user')!r}")
 print("; ".join(problems))
 PY
-)
+) || true
+set -x
 if [ -z "$PROBLEMS" ]; then
-    pass "--json 字段齐全、kind/linked/deps/size 正确、凭据已打码"
+    pass "--json fields complete, kind/linked/deps/size correct, credentials masked"
 else
     fail "$PROBLEMS"
 fi
 
-echo
-echo "========== 2. --raw 与 list --raw 同形 =========="
-RAW=$(wave status --raw)
+section "--raw has the same shape as list --raw"
+set +x
+RAW=$(wave status --raw) || true
+set -x
 if [ "$RAW" = "$(printf 'jq@1.8.2\nlegacy@0.1\nliblzma@5.8.3')" ]; then
-    pass "--raw 一行一个 name@version，按名字排序"
+    pass "--raw is one name@version per line, sorted by name"
 else
-    fail "--raw 输出不对：$RAW"
+    fail "--raw output is wrong: $RAW"
 fi
 
-echo
-echo "========== 3. 人读输出区分软件包与依赖 =========="
-HUMAN=$(wave status)
+section "Human output distinguishes packages from dependencies"
+set +x
+HUMAN=$(wave status) || true
+set -x
 case "$HUMAN" in
-    *"* jq@1.8.2"*) pass "用户显式装的带 * 标记" ;;
-    *) fail "jq 没有 * 标记：$HUMAN" ;;
+    *"* jq@1.8.2"*) pass "explicitly installed packages carry a * marker" ;;
+    *) fail "jq has no * marker: $HUMAN" ;;
 esac
 case "$HUMAN" in
-    *"liblzma@5.8.3"*) pass "依赖也被列出" ;;
-    *) fail "依赖没有列出：$HUMAN" ;;
+    *"liblzma@5.8.3"*) pass "dependencies are listed too" ;;
+    *) fail "dependencies are not listed: $HUMAN" ;;
 esac
 
-echo
-echo "========== 4. 只读命令不接 -s =========="
-wave status -s >/dev/null 2>&1
-if [ "$?" -ne 0 ]; then
-    pass "wave status -s 被拒绝"
+section "Read-only command does not accept -s"
+RC=0
+wave status -s >/dev/null 2>&1 || RC=$?
+if [ "$RC" -ne 0 ]; then
+    pass "wave status -s is rejected"
 else
-    fail "wave status -s 竟然成功了"
+    fail "wave status -s unexpectedly succeeded"
 fi
 
-echo
-echo "========== 5. 帮助 =========="
-case "$(wave status --help 2>&1)" in
-    *"--json"*) pass "帮助里列出 --json" ;;
-    *) fail "帮助里没有 --json" ;;
+section "Help"
+set +x
+HELP=$(wave status --help 2>&1) || true
+set -x
+case "$HELP" in
+    *"--json"*) pass "help lists --json" ;;
+    *) fail "help has no --json" ;;
 esac
 
-echo
-echo "=========================================="
-echo -e "🌊 Passed: $PASSED"
-echo -e "🌊 Failed: $FAILED"
-echo "=========================================="
-[[ "$FAILED" -eq 0 ]] || exit 1
-echo -e "${GREEN}🌊 All status checks passed${RESET}"
+section "Summary"
+log "Passed: $PASSED"
+log "Failed: $FAILED"
+if [[ "$FAILED" -ne 0 ]]; then
+    exit 1
+fi
+log "All status checks passed"

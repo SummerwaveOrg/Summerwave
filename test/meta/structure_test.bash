@@ -1,48 +1,63 @@
 #!/bin/bash
 
 # structure_test.bash
-# 项目结构的自检 —— 「运行时组件清单」只有一个来源，各处必须对得上。
+# Project structure self-check -- "runtime component list" has a single source
+# and everything must agree with it.
 #
-# 背景：加一个顶层组件目录（例如把传输层从 lib/ 拆成 net/）时要同时改四处：
-# 安装树的清单、lib/wave.py 的 sys.path、测试沙箱的拷贝、CI 的工作目录。这些以前
-# 各写一份硬编码，漏一处不会报错，只会得到一个缺目录的安装树 —— 用户机器上表现为
-# 某条命令 ImportError，本机表现为一条毫不相干的测试突然变红。
+# Background: adding a top-level component directory (for example splitting the
+# transport layer out of lib/ into net/) meant changing four places at once:
+# the install tree manifest, lib/wave.py's sys.path, the test sandbox copy and
+# the CI working directory. Each used to be hard-coded; missing one did not
+# error, it just produced an install tree with a missing directory -- an
+# ImportError in some command on user machines, or an unrelated test suddenly
+# failing locally.
 #
-# 所以这里把两件事钉住：
-#   1. scripts/components.txt 里的每个目录，wave.py 与 install.sh 都准备了；
-#   2. 脚本与 CI 不许再手写「lib pkg surfboard」这样的三连（那就是第二份清单）。
+# So two things are pinned:
+#   1. every directory in scripts/components.txt is prepared by wave.py and
+#      install.sh;
+#   2. scripts and CI must no longer hand-write a "lib pkg surfboard" triple
+#      (that would be a second list).
 
-# 语言：install.sh 会按 locale / 系统首选语言自动切中文，断言因此会随开发者的
-# 系统语言漂（中文 Mac 上所有英文断言一起红）。这里钉成英文 + 清掉外层的覆盖，
-# 专测语言的那几段自己显式给 LANG。
+set -eEuo pipefail
+set -x
+
+# Language: install.sh picks Chinese from the locale / system preferred
+# language, so English assertions drift with the developer's system language.
+# Pin English here and clear outer overrides; the language-specific sections
+# set LANG explicitly themselves.
 unset MACWAVE_LANG LC_ALL LC_MESSAGES
 export LANG=en_US.UTF-8
 
-# 这些用例用的是赝品镜像，里面没有 latest.toml.sig，而验签 4.7 起是强制的
-# （不通过就不装）。真实验签由 signature_test.bash 单独覆盖，这里放开。
+# These cases use a fake mirror without latest.toml.sig, and signature
+# verification has been mandatory since 4.7. Real verification is covered
+# separately by signature_test.bash, so allow it here.
 export MACWAVE_ALLOW_UNSIGNED=1
 
-set -u
+TEST_DIR="/tmp/sw_structure_test"
+RESULTS="$TEST_DIR/results/structure_test.log"
+rm -rf "$TEST_DIR"
+mkdir -p "$TEST_DIR/results"
 
-RED_BOLD='\033[1;31m'
-GREEN='\033[32m'
-RESET='\033[0m'
+log() { echo -e "$1" | tee -a "$RESULTS"; }
+section() { log "===CONTENT==="; log "$1"; }
+
+PASSED=0
+FAILED=0
+pass() { log "PASS: $1"; PASSED=$((PASSED + 1)); }
+fail() { log "FAIL: $1"; FAILED=$((FAILED + 1)); }
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
 
-PASSED=0
-FAILED=0
-pass() { echo -e "  ${GREEN}✅ $1${RESET}"; PASSED=$((PASSED + 1)); }
-fail() { echo -e "  ${RED_BOLD}❌ $1${RESET}"; FAILED=$((FAILED + 1)); }
-
-echo "========== 项目结构 =========="
+section "Project structure"
 
 REPORT="$(mktemp "${TMPDIR:-/tmp}/macwave-structure.XXXXXX")"
 trap 'rm -f "$REPORT"' EXIT
 
-# 自检脚本本身出错（KeyError、文件被删）时不能算过：以前 heredoc 挂掉、一条
-# CHECK 都没产生，汇总仍是 0 失败 —— 这种「静默绿灯」比红灯更费时间。
+# A crash in the self-check script (KeyError, deleted file) must not count as
+# a pass: previously the heredoc died without producing a single CHECK and the
+# summary still showed 0 failures -- such a silent green is more expensive than
+# a red.
 SELF_CHECK_RC=0
 python3 - "$REPO_DIR" > "$REPORT" <<'PY' || SELF_CHECK_RC=$?
 import pathlib
@@ -68,8 +83,9 @@ checks = []
 
 
 def report(name, title, problems):
-    # 每条问题单独一行：bash 那边是逐行读的，把多行塞进一条 DETAIL 会让
-    # 后面几行被当成不认识的记录丢掉（只剩第一条可见）。
+    # One line per problem: bash reads line by line, and stuffing multiple
+    # lines into one DETAIL would make the later lines be dropped as unknown
+    # records (only the first remains visible).
     for problem in problems:
         print(f"DETAIL\t{problem}")
     print(f"CHECK\t{name}\t{title}\t{'0' if problems else '1'}")
@@ -77,51 +93,54 @@ def report(name, title, problems):
 
 problems = []
 if not components:
-    problems.append(f"{components_file} 是空的：没有任何组件目录")
+    problems.append(f"{components_file} is empty: no component directories")
 for name in components:
     if not (repo / name).is_dir():
-        problems.append(f"{name}：清单里有，仓库里没有这个目录")
-report("exists", "清单里的每个组件目录都存在", problems)
+        problems.append(f"{name}: listed in the manifest but missing from the repository")
+report("exists", "every component directory in the manifest exists", problems)
 
 problems = []
 wave_text = wave_py.read_text(encoding="utf-8")
 for name in components:
     if f'PREFIX / "{name}"' not in wave_text:
-        problems.append(f"lib/wave.py 没有为组件 {name} 建路径（PREFIX / \"{name}\"）")
-report("wave", "lib/wave.py 为每个组件建了 sys.path 路径", problems)
+        problems.append(f"lib/wave.py has no path for component {name} (PREFIX / \"{name}\")")
+report("wave", "lib/wave.py builds a sys.path entry for every component", problems)
 
-# 资源目录反过来：**不许**进 sys.path。进了说明有人把 man/ 当成模块目录了，
-# 后果是 import 会去那里找一个永远不会有的 .py。
+# Asset directories are the reverse: they must **not** enter sys.path. If they
+# do, someone treated man/ as a module directory, and imports would then look
+# there for a .py that never exists.
 problems = []
 for name in assets:
     if not (repo / name).is_dir():
-        problems.append(f"{name}：assets.txt 里有，仓库里没有这个目录")
+        problems.append(f"{name}: in assets.txt but missing from the repository")
     if f'PREFIX / "{name}"' in wave_text:
-        problems.append(f"{name} 是资源目录，不该出现在 lib/wave.py 的 sys.path 里")
-report("assets-not-importable", "资源目录不进 sys.path", problems)
+        problems.append(f"{name} is an asset directory and must not appear in lib/wave.py's sys.path")
+report("assets-not-importable", "asset directories stay out of sys.path", problems)
 
 problems = []
 install_text = install_sh.read_text(encoding="utf-8")
 for name in components + assets:
     if f"$PREFIX/{name}" not in install_text:
-        problems.append(f"lib/install.sh 没有为 {name} 准备目录（$PREFIX/{name}）")
-report("install", "lib/install.sh 为每个组件与资源目录准备了目录", problems)
+        problems.append(f"lib/install.sh does not prepare {name} ($PREFIX/{name})")
+report("install", "lib/install.sh prepares a directory for every component and asset", problems)
 
 problems = []
 for name, path in (("GitHub Actions", workflow),
                    ("CircleCI", repo / ".circleci" / "config.yml")):
     text = path.read_text(encoding="utf-8")
     if "components.txt" not in text:
-        problems.append(f"{name} 的配置仍在手写组件清单；应当读 scripts/components.txt")
-report("workflow", "两条流水线的测试沙箱与 lint 目标都读同一份清单", problems)
+        problems.append(f"{name} config still hand-writes the component list; it should read scripts/components.txt")
+report("workflow", "both pipelines' test sandbox and lint targets read the same list", problems)
 
-# YAML 的块标量（`command: |`）里，缩进一旦退回键的层级，那一行就变成了「键」，
-# YAML 依然合法，但命令**悄悄不执行** —— 缩进错一行的 `versions_index_test.bash`
-# 就这样躲过了所有本地检查，直到 CircleCI 报配置错误才发现。
-# 这里不引 PyYAML（多一个第三方依赖要同步六处清单），只盯这一种形状。
+# In a YAML block scalar (`command: |`), once the indentation falls back to
+# the key's level that line becomes a "key"; YAML stays valid but the command
+# **silently does not run** -- an over-indented (by one line)
+# versions_index_test.bash escaped every local check this way until CircleCI
+# reported a config error. This does not pull in PyYAML (another third-party
+# dependency to sync in six lists), it only watches for this one shape.
 def escaped_block_lines(path):
     problems = []
-    levels = []          # 当前所处的块标量缩进栈
+    levels = []          # indent stack of the block scalars we are inside
     for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
         if not line.strip():
             continue
@@ -133,23 +152,26 @@ def escaped_block_lines(path):
             continue
         if levels:
             continue
-        # 掉出块外：只有在块刚结束的下一行才可能是这条 bug，用「不像键也不像列表项」判断
+        # Fell out of the block: only the line right after the block ended
+        # could be this bug; decide with "looks neither like a key nor a list
+        # item"
         if indent and not re.match(r"^\s*(#|- )|^\s*[^\s:]+:(\s|$)", line):
-            problems.append(f"{path.name}:{number} 缩进只有 {indent}，看起来跑出了上面的块：{line.strip()[:60]}")
+            problems.append(f"{path.name}:{number} indent is only {indent}, looks like it fell out of the block above: {line.strip()[:60]}")
     return problems
 
 problems = escaped_block_lines(repo / ".circleci" / "config.yml")
 problems += escaped_block_lines(workflow)
-report("yaml-block", "CI 配置里的多行命令没有跑出块外", problems)
+report("yaml-block", "multi-line commands in CI config do not escape their block", problems)
 
-# 手写「三连」= 第二份清单。允许 lib/wave.py 逐行列（那是运行时的自我描述，
-# 由上面那条检查盯着），不许脚本、CI、其它模块再抄一份。
+# A hand-written "triple" = a second list. lib/wave.py may list them line by
+# line (that is the runtime's self-description, watched by the check above),
+# but scripts, CI and other modules must not copy it.
 FORBIDDEN = [
-    (r'"\$REPO_DIR/lib" "\$REPO_DIR/pkg"', "shell 里的 cp -R 三连"),
-    (r'str\(repo / "lib"\), str\(repo / "pkg"\)', "python 里的 sys.path 三连"),
-    (r'\["lib", "pkg", "surfboard"\]', "写死的组件列表"),
-    (r"\('lib', 'pkg', 'surfboard'\)", "写死的组件列表"),
-    (r'"\$LIB_DIR:\$REPO_DIR/pkg"', "PYTHONPATH 三连"),
+    (r'"\$REPO_DIR/lib" "\$REPO_DIR/pkg"', "shell cp -R triple"),
+    (r'str\(repo / "lib"\), str\(repo / "pkg"\)', "python sys.path triple"),
+    (r'\["lib", "pkg", "surfboard"\]', "hard-coded component list"),
+    (r"\('lib', 'pkg', 'surfboard'\)", "hard-coded component list"),
+    (r'"\$LIB_DIR:\$REPO_DIR/pkg"', "PYTHONPATH triple"),
 ]
 problems = []
 targets = sorted(repo.glob("scripts/*.sh")) + sorted(repo.glob("scripts/*.py")) \
@@ -164,19 +186,19 @@ for path in targets:
     for number, line in enumerate(text.splitlines(), 1):
         for pattern, why in FORBIDDEN:
             if re.search(pattern, line):
-                problems.append(f"{path.relative_to(repo)}:{number} {why}：{line.strip()[:80]}")
-report("single-source", "没有第二份手写的组件清单", problems)
+                problems.append(f"{path.relative_to(repo)}:{number} {why}: {line.strip()[:80]}")
+report("single-source", "no second hand-written component list", problems)
 PY
 
 if (( SELF_CHECK_RC != 0 )); then
-    fail "结构自检脚本跑完了（退出码 ${SELF_CHECK_RC}）"
+    fail "structure self-check script exited with code ${SELF_CHECK_RC}"
 fi
 
 while IFS=$'\t' read -r kind rest; do
     case "$kind" in
         DETAIL)
             while IFS= read -r line; do
-                echo -e "     ${RED_BOLD}$line${RESET}"
+                log "     $line"
             done <<< "$rest"
             ;;
         CHECK)
@@ -192,10 +214,11 @@ while IFS=$'\t' read -r kind rest; do
     esac
 done < "$REPORT"
 
-echo
-echo "=========================================="
-echo -e "🌊 Passed: $PASSED"
-echo -e "🌊 Failed: $FAILED"
-echo "=========================================="
-[[ "$FAILED" -eq 0 ]] || exit 1
-echo -e "${GREEN}🌊 Project structure is consistent${RESET}"
+log "===CONTENT==="
+log "Passed: $PASSED"
+log "Failed: $FAILED"
+if [[ "$FAILED" -eq 0 ]]; then
+    log "Project structure is consistent"
+    exit 0
+fi
+exit 1

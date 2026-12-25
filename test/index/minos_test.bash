@@ -1,48 +1,68 @@
 #!/bin/bash
 
 # minos_test.bash
-# min_os（实验性，4.3 转正）：版本解析、安装前警告、info 展示。
-# 4.5 起同一段还覆盖 min_client_version —— 两者都是「版本记录里的安装门槛」，
-# 共用 spoken/ask 这套辅助；差别只在语义：min_os 问一句，min_client_version 硬拦。
+# min_os (experimental, promoted in 4.3): version parsing, pre-install warning,
+# info display. Since 4.5 the same section also covers min_client_version -- both
+# are "install gates in the version record" sharing the spoken/ask helpers; the
+# only semantic difference is that min_os asks, min_client_version hard-blocks.
 #
-# 为什么需要它：这个字段的判断逻辑很窄，但错法很难在真机上复现 ——
-#   * 位数不同怎么比（10.15 与 10.15.7、14 与 14.0、26.6.2 与 26.6.3）
-#   * 字段缺失必须**静默**：索引里绝大多数记录还没有它，误报会让所有人以为坏了
-#   * 低于声明只警告、**不拦截**：jq 声明 14.0 却在 12.7.6 上实测跑得动，
-#     拦下来会误杀；所以这里钉住「警告照打、安装照走」
-#   * -s 要连警告一起静默（它自己的语义就是「什么都不打印」）
-#   * info 的 json / yaml / toml 三种输出里，没有声明时这一行都不该出现
+# Why needed: the logic is narrow, but failure modes are hard to reproduce on a
+# real machine:
+#   * comparing different component counts (10.15 vs 10.15.7, 14 vs 14.0, 26.6.2 vs 26.6.3)
+#   * a missing field must stay **silent**: most records do not have it yet, false
+#     positives would make everyone think things are broken
+#   * below the declared version only warns, **never blocks**: jq declares 14.0 yet
+#     runs fine on 12.7.6, blocking would be a false positive; so this pins
+#     "warn as usual, install as usual"
+#   * -s silences the warning too (its semantics is "print nothing")
+#   * in info's json / yaml / toml output the line must not appear when undeclared
 #
-# 用真实模块跑，不用 mock —— 上一轮随机测试的教训是：假设要能被确定性证伪。
-# 全程离线，不发请求。
+# Runs real modules, no mocks -- the lesson from earlier randomized tests is that
+# assumptions must be deterministically falsifiable.
+# Fully offline, no requests.
 
-# 语言：wave 会按 locale / 系统首选语言自动切中文，英文断言因此会随开发者的
-# 系统语言漂（中文 Mac 上整片红）。这里钉成英文；专测语言的 uilang_test.bash
-# 自己显式给值。
+set -eEuo pipefail
+set -x
+
+# Pin the language: wave switches to Chinese from locale / system preference, so
+# English assertions would drift with the developer's system language (all red on
+# a Chinese Mac). The language-specific uilang_test.bash sets its own value.
 unset MACWAVE_LANG LC_ALL LC_MESSAGES
 export LANG=en_US.UTF-8
-
-set -u
-# 关掉 -e：CI 会用 `bash -e` 起脚本，继承到的 -e 会让第一个非零退出结束整段。
-set +e
-
-RED_BOLD='\033[1;31m'
-GREEN='\033[32m'
-RESET='\033[0m'
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
 PYTHON=${PYTHON:-python3}
 
-# 安装根已写死（config/platforminfo.default_prefix()），本测试不碰安装树，
-# 也就不需要造任何配置文件。
-WORK=$(mktemp -d)
-trap 'rm -rf "$WORK"' EXIT
+TEST_DIR="/tmp/sw_minos"
+RESULTS="$TEST_DIR/results/minos.log"
+rm -rf "$TEST_DIR"; mkdir -p "$TEST_DIR/results"
 
 PASSED=0
 FAILED=0
-HARD_FAIL=0
+log() { echo -e "$1" | tee -a "$RESULTS"; }
+section() { log "===CONTENT==="; log "$1"; }
+pass() { log "PASS: $1"; PASSED=$((PASSED + 1)); }
+fail() { log "FAIL: $1"; FAILED=$((FAILED + 1)); }
 
+# Log every non-empty line of captured output (verdicts and section markers)
+log_output() {
+    local line
+    while IFS= read -r line; do
+        if [[ -n "$line" ]]; then log "$line"; fi
+    done <<< "$1"
+}
+
+count_lines() {
+    printf '%s\n' "$1" | grep -c "^$2" || true
+}
+
+# The install root is fixed (config/platforminfo.default_prefix()); this test does
+# not touch an install tree, so no config file is needed.
+WORK=$(mktemp -d)
+trap 'rm -rf "$WORK"' EXIT
+
+RC=0
 OUTPUT=$("$PYTHON" - "$REPO_DIR" <<'PYEOF'
 import io
 import sys
@@ -78,15 +98,16 @@ def record(min_os=None):
 
 
 def spoken(fn):
-    """跑一次，只返回它打到 stdout 的内容（steplog 走 stderr，不混进来）。"""
+    """Run once, return only what it writes to stdout (steplog goes to stderr)."""
     buf = io.StringIO()
     with redirect_stdout(buf):
         value = fn()
     return buf.getvalue(), value
 
 
-# -------------------- 1. 版本解析 --------------------
-print("# parse")
+# -------------------- version parsing --------------------
+print("===CONTENT===")
+print("Version parsing")
 for text, want in [
     ("12.1", (12, 1)),
     ("14", (14,)),
@@ -100,29 +121,31 @@ for text, want in [
 ]:
     check(f"_parse_dotted_version({text!r})", inst._parse_dotted_version(text), want)
 
-# 位数不同时的比较方向
+# comparison direction when component counts differ
 check("10.15 < 10.15.7",
       inst._parse_dotted_version("10.15") < inst._parse_dotted_version("10.15.7"), True)
 check("7.10 > 7.9",
       inst._parse_dotted_version("7.10") > inst._parse_dotted_version("7.9"), True)
 
-# -------------------- 2. 该放行的必须放行，且一个字都不打 --------------------
-print("# silent pass-through")
+# -------------------- what must pass through, silently --------------------
+print("===CONTENT===")
+print("Silent pass-through")
 for label, text in [
-    ("无 min_os 字段", record()),
-    ("低于本机", record("10.9")),
-    ("非法版本串", record("abc")),
-    ("空版本串", record("")),
+    ("no min_os field", record()),
+    ("lower than local", record("10.9")),
+    ("invalid version string", record("abc")),
+    ("empty version string", record("")),
 ]:
     said, ret = spoken(lambda t=text: inst.confirm_min_os(t, "jq", "1.8.2"))
-    check(f"{label}：直接放行", ret, True)
-    check(f"{label}：一个字都不打", said, "")
+    check(f"{label}: pass through", ret, True)
+    check(f"{label}: prints nothing", said, "")
 
 
 def ask(reply, text, *args):
-    """把 sys.stdin 换成给定答复，跑一次，返回 (打印内容, 返回值)。
+    """Replace sys.stdin with the given reply, run once, return (printed, result).
 
-    直接调用会在真终端上阻塞等输入 —— 那会让本地跑脚本的人以为卡住了。
+    A direct call would block on a real terminal waiting for input -- that would
+    make a local run look hung.
     """
     said, ret = "", None
     old = sys.stdin
@@ -134,16 +157,18 @@ def ask(reply, text, *args):
     return said, ret
 
 
-# -------------------- 3. 低于声明：警告 + 问一句，y/Y 才继续 --------------------
-print("# warn and ask")
+# -------------------- below declared: warn + ask, only y/Y continues --------------------
+print("===CONTENT===")
+print("Warn and ask")
 running = inst.current_macos_version()
 if running is None:
-    print("SKIP: 非 macOS，跳过「高于本机」一组")
+    print("SKIP: not macOS, skipping the 'higher than local' group")
 else:
-    # 造一个「比本机高」的合法声明：末段 +1，段数不变。
-    # 不要用 running + (0,) —— 两段机器会得到三段正好合法，但 macOS 26.6.2 这类
-    # 三段机器会拼出四段 "26.6.2.0"，_parse_dotted_version 不收，于是静默放行、
-    # 断言看起来全绿却什么都没验到。CI 就是这个组合。
+    # Build a legal declaration "higher than local": last component +1, same component count.
+    # Do not use running + (0,) -- a two-component machine then gets a legal three-component
+    # version, but a three-component machine like macOS 26.6.2 builds "26.6.2.0", which
+    # _parse_dotted_version rejects and then silently passes through, so assertions look
+    # green without testing anything. CI is exactly this combination.
     bumped = list(running)
     bumped[-1] += 1
     declared = ".".join(str(part) for part in bumped)
@@ -151,61 +176,61 @@ else:
     higher = record(declared)
 
     said, ret = ask("y\n", higher, "jq", "1.8.2")
-    check("打出声明要求", declared in said, True)
-    check("打出本机版本", actual in said, True)
-    check("说明「可能仍然可用」", "may still work" in said, True)
-    check("问句带默认值 [y/N]", "[y/N]" in said, True)
-    check("是黄字", "\033[33m" in said and "\033[0m" in said, True)
-    check("答复 y：继续", ret, True)
+    check("prints the declared requirement", declared in said, True)
+    check("prints the local version", actual in said, True)
+    check("says 'may still work'", "may still work" in said, True)
+    check("prompt has default [y/N]", "[y/N]" in said, True)
+    check("is yellow", chr(27) + "[33m" in said and chr(27) + "[0m" in said, True)
+    check("answer y: continue", ret, True)
 
-    check("答复 Y：继续", ask("Y\n", higher, "jq", "1.8.2")[1], True)
-    check("答复 n：中止", ask("n\n", higher, "jq", "1.8.2")[1], False)
-    check("直接回车（默认 N）：中止", ask("\n", higher, "jq", "1.8.2")[1], False)
-    check("答复 yes：中止（只认单个 y）", ask("yes\n", higher, "jq", "1.8.2")[1], False)
-    check("非交互（读不到答复）：中止", ask("", higher, "jq", "1.8.2")[1], False)
+    check("answer Y: continue", ask("Y\n", higher, "jq", "1.8.2")[1], True)
+    check("answer n: abort", ask("n\n", higher, "jq", "1.8.2")[1], False)
+    check("bare Enter (default N): abort", ask("\n", higher, "jq", "1.8.2")[1], False)
+    check("answer yes: abort (only a single y counts)", ask("yes\n", higher, "jq", "1.8.2")[1], False)
+    check("non-interactive (no answer): abort", ask("", higher, "jq", "1.8.2")[1], False)
 
-    # -F / --force：越过询问，但警告照打
+    # -F / --force: skip the prompt, but still warn
     said, ret = ask("", higher, "jq", "1.8.2", True)
-    check("--force：不询问、直接继续", ret, True)
-    check("--force：不问句", "[y/N]" not in said, True)
-    check("--force：仍然打警告", declared in said, True)
+    check("--force: no prompt, continue directly", ret, True)
+    check("--force: no prompt text", "[y/N]" not in said, True)
+    check("--force: still warns", declared in said, True)
 
-    # -s：不询问，直接拒绝。原因由调用点的 steplog.fail 负责输出
-    # （纯 -s 时 fd 已指向 /dev/null，一个字节都不出去；-sS 才留着错误）。
+    # -s: no prompt, reject directly. The reason is printed by the caller's steplog.fail
+    # (with plain -s fd points to /dev/null so nothing escapes; -sS keeps the error).
     inst.silent.set_silent(True)
     said, ret = ask("y\n", higher, "jq", "1.8.2")
-    check("-s：一个字都不打", said, "")
-    check("-s：不询问、直接拒绝（答复被忽略）", ret, False)
+    check("-s: prints nothing", said, "")
+    check("-s: no prompt, reject directly (answer ignored)", ret, False)
 
-    # -s + -F：force 优先，仍然强制安装
+    # -s + -F: force wins, still force installs
     said, ret = ask("", higher, "jq", "1.8.2", True)
-    check("-s + --force：仍然强制安装", ret, True)
-    check("-s + --force：也不打字", said, "")
+    check("-s + --force: still force installs", ret, True)
+    check("-s + --force: prints nothing either", said, "")
 
-    # -sS：行为同 -s，只是错误留在输出里（由 steplog 决定，本函数不打）
+    # -sS: same as -s, only errors stay in output (decided by steplog; this function prints nothing)
     inst.silent.set_silent(True, show_error=True)
     said, ret = ask("", higher, "jq", "1.8.2")
-    check("-sS：同样不询问、直接拒绝", ret, False)
-    check("-sS：本函数自己不打字", said, "")
+    check("-sS: also no prompt, reject directly", ret, False)
+    check("-sS: the function itself prints nothing", said, "")
     inst.silent.set_silent(False)
 
 
-# min_client_version 随版本号重置一起删掉了：它唯一的作用是拦住不认识
-# `install: tree` 的旧客户端，而那些 4.5 之前的客户端已经读不到新索引。
+# min_client_version was removed together with the version reset: its only job
+# was blocking old clients that did not understand `install: tree`, and those
+# pre-4.5 clients can no longer read the new index anyway.
 PYEOF
-)
+) || RC=$?
 
-# python 块崩溃时 PASS/FAIL 都不会打出来，统计会变成 0/0 然后「全绿」—— 必须单独抓
-[[ $? -eq 0 ]] || { HARD_FAIL=$((HARD_FAIL + 1)); echo -e "${RED_BOLD}🌊 FAIL: 版本与警告段 python 异常退出${RESET}"; }
+if [[ $RC -ne 0 ]]; then
+    fail "version and warning python block exited abnormally"
+fi
+log_output "$OUTPUT"
+PASSED=$((PASSED + $(count_lines "$OUTPUT" 'PASS: ')))
+FAILED=$((FAILED + $(count_lines "$OUTPUT" 'FAIL: ')))
 
-echo "$OUTPUT" | grep -v '^PASS: \|^FAIL: \|^NOTE: \|^SKIP: \|^#\|^$'
-
-PASSED=$(echo "$OUTPUT" | grep -c '^PASS: ')
-FAILED=$(echo "$OUTPUT" | grep -c '^FAIL: ')
-echo "$OUTPUT" | grep '^FAIL: '
-echo "$OUTPUT" | grep '^SKIP: \|^NOTE: '
-
-# -------------------- 4. info 的输出 --------------------
+# -------------------- info output --------------------
+section "info output"
+RC=0
 OUTPUT=$("$PYTHON" - "$REPO_DIR" <<'PYEOF'
 import json
 import sys
@@ -236,37 +261,40 @@ remote = {"aut": "A", "des": "D", "hom": "H", "lic": "L"}
 with_field = info.info_fields("jq", remote, [], ["1.8.2"], "14.0")
 without = info.info_fields("jq", remote, [], ["1.8.2"])
 
-check("info_fields 带 min_os", with_field.get("min_os"), "14.0")
-check("info_fields 不带 min_os 时字段不出现", "min_os" in without, False)
+check("info_fields carries min_os", with_field.get("min_os"), "14.0")
+check("min_os field is absent when not declared", "min_os" in without, False)
 
 as_json = json.loads(info.info_as_json(with_field))
-check("json 里有 min_os", as_json.get("min_os"), "14.0")
-check("json 无声明时没有 min_os", "min_os" in json.loads(info.info_as_json(without)), False)
+check("json has min_os", as_json.get("min_os"), "14.0")
+check("json has no min_os when undeclared", "min_os" in json.loads(info.info_as_json(without)), False)
 
-check("yaml 里有 min_os", 'min_os: "14.0"' in info.info_as_yaml(with_field), True)
-check("yaml 无声明时没有 min_os", "min_os" in info.info_as_yaml(without), False)
+check("yaml has min_os", 'min_os: "14.0"' in info.info_as_yaml(with_field), True)
+check("yaml has no min_os when undeclared", "min_os" in info.info_as_yaml(without), False)
 
-check("toml 里有 min_os", 'min_os = "14.0"' in info.info_as_toml(with_field), True)
-check("toml 无声明时没有 min_os", "min_os" in info.info_as_toml(without), False)
+check("toml has min_os", 'min_os = "14.0"' in info.info_as_toml(with_field), True)
+check("toml has no min_os when undeclared", "min_os" in info.info_as_toml(without), False)
 
 print(f"# summary {passed} {failed}")
 PYEOF
-)
+) || RC=$?
 
-[[ $? -eq 0 ]] || { HARD_FAIL=$((HARD_FAIL + 1)); echo -e "${RED_BOLD}🌊 FAIL: info 输出段 python 异常退出${RESET}"; }
+if [[ $RC -ne 0 ]]; then
+    fail "info output python block exited abnormally"
+fi
+log_output "$OUTPUT"
+PASSED=$((PASSED + $(count_lines "$OUTPUT" 'PASS: ')))
+FAILED=$((FAILED + $(count_lines "$OUTPUT" 'FAIL: ')))
 
-PASSED=$((PASSED + $(echo "$OUTPUT" | grep -c '^PASS: ')))
-FAILED=$((FAILED + $(echo "$OUTPUT" | grep -c '^FAIL: ')))
-echo "$OUTPUT" | grep '^FAIL: '
-
-# -------------------- 5. 回填脚本的写入规则 --------------------
+# -------------------- backfill script write rules --------------------
+section "Backfill write rules"
 BACKFILL="$REPO_DIR/../infosource/scripts/backfill_min_os.py"
 if [[ -f "$BACKFILL" ]]; then
-    # 单独一个目录：上面的 WORK 已经被 HOME 的临时配置占住，不能再覆盖
+    # Separate directory: WORK above is taken by the temporary HOME config, do not reuse it
     BACKFILL_WORK="$WORK/backfill"
     mkdir -p "$BACKFILL_WORK"
 
     printf 'sha256:"%s"\nurl: "u"\n' "$(printf 'a%.0s' {1..64})" > "$BACKFILL_WORK/_pkg@1.0"
+    RC=0
     OUTPUT=$("$PYTHON" - "$BACKFILL" "$BACKFILL_WORK/_pkg@1.0" <<'PYEOF'
 import importlib.util
 import sys
@@ -276,33 +304,30 @@ bf = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(bf)
 
 path = sys.argv[2]
-actions = (bf.write_field(path, "12.1", False),   # 首次：追加
-           bf.write_field(path, "12.1", False),   # 重跑：不动
-           bf.write_field(path, "13.0", False))   # 改值：原位替换
+actions = (bf.write_field(path, "12.1", False),   # first time: append
+           bf.write_field(path, "12.1", False),   # rerun: untouched
+           bf.write_field(path, "13.0", False))   # changed value: replace in place
 ok = actions == ("added", "unchanged", "updated")
 print(("PASS: " if ok else "FAIL: ")
-      + f"回填幂等（added/unchanged/updated）-> {actions}")
+      + f"backfill is idempotent (added/unchanged/updated) -> {actions}")
 
 text = open(path, encoding="utf-8").read()
 good = text.endswith("\n") and text.count('min_os: "13.0"') == 1
-print(("PASS: " if good else "FAIL: ") + "回填后仍以换行结尾且只有一行 min_os")
+print(("PASS: " if good else "FAIL: ") + "backfill ends with a newline and has exactly one min_os line")
 PYEOF
-)
-    [[ $? -eq 0 ]] || { HARD_FAIL=$((HARD_FAIL + 1)); echo -e "${RED_BOLD}🌊 FAIL: 回填段 python 异常退出${RESET}"; }
-    PASSED=$((PASSED + $(echo "$OUTPUT" | grep -c '^PASS: ')))
-    FAILED=$((FAILED + $(echo "$OUTPUT" | grep -c '^FAIL: ')))
-    echo "$OUTPUT" | grep '^FAIL: '
+) || RC=$?
+    if [[ $RC -ne 0 ]]; then
+        fail "backfill python block exited abnormally"
+    fi
+    log_output "$OUTPUT"
+    PASSED=$((PASSED + $(count_lines "$OUTPUT" 'PASS: ')))
+    FAILED=$((FAILED + $(count_lines "$OUTPUT" 'FAIL: ')))
 else
-    echo "SKIP: 未找到 ${BACKFILL}（infosource 与 MacWave 不在同一父目录）"
+    log "SKIP: $BACKFILL not found (infosource and MacWave are not siblings)"
 fi
 
-FAILED=$((FAILED + HARD_FAIL))
-
 echo
-echo "=========================================="
-echo -e "🌊 Passed: $PASSED"
-echo -e "🌊 Failed: $FAILED"
-echo "=========================================="
-
+section "Summary"
+log "Passed: $PASSED"
+log "Failed: $FAILED"
 [[ "$FAILED" -eq 0 ]] || exit 1
-echo -e "${GREEN}🌊 All min_os tests passed${RESET}"

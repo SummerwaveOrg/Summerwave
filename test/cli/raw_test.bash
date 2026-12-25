@@ -1,10 +1,10 @@
 #!/bin/bash
 
 # raw_test.bash
-# `--raw`（install / upgrade）：输出不带 🌊、不带 ANSI 颜色、进度条用井号刻度。
+# `--raw`（install / upgrade）：输出不带 wave mark、不带 ANSI 颜色、进度条用井号刻度。
 #
 # 为什么单独一个测试：这个旗标的实现分在三处 ——
-#   cli/silent.py       剥旗标、换输出流（剥 🌊 与颜色码）
+#   cli/silent.py       剥旗标、换输出流（剥 wave mark 与颜色码）
 #   pkg/pkginstaller.py 下载进度改走 _RawProgress，不再用 rich
 # 三处任何一处漏掉，症状都是「--raw 的输出里还混着别的东西」，而那种东西在终端上
 # 看着「差不多」，只有落进日志才刺眼。所以这里既断言输出里**有**井号进度条，
@@ -22,27 +22,34 @@ export LANG=en_US.UTF-8
 # （不通过就不装）。真实验签由 signature_test.bash 单独覆盖，这里放开。
 export MACWAVE_ALLOW_UNSIGNED=1
 
-set -u
-
-RED_BOLD='\033[1;31m'
-GREEN='\033[32m'
-RESET='\033[0m'
+set -eEuo pipefail
+set -x
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
 source "$REPO_DIR/scripts/components.sh"
 
+TEST_DIR="/tmp/sw_raw"
+RESULTS="$TEST_DIR/results/raw.log"
+rm -rf "$TEST_DIR"; mkdir -p "$TEST_DIR/results"
+log() { echo -e "$1" | tee -a "$RESULTS"; }
+section() { log "===CONTENT==="; log "$1"; }
+
 FAILED=0
 PASSED=0
 
-pass() { echo -e "${GREEN}🌊 PASS: $1${RESET}"; PASSED=$((PASSED + 1)); }
-fail() { echo -e "${RED_BOLD}🌊 FAIL: $1${RESET}"; FAILED=$((FAILED + 1)); }
+pass() { log "PASS: $1"; PASSED=$((PASSED + 1)); }
+fail() { log "FAIL: $1"; FAILED=$((FAILED + 1)); }
+
+WAVE_MARK=$'\360\237\214\212'
+HEAVY_MARK=$'\342\224\201\342\224\201'
+BLOCK_MARK=$'\342\226\210'
 
 ok() {
     if [[ "$2" == *"$3"* ]]; then
         pass "$1"
     else
-        fail "$1 — 输出里没有「$3」"
+        fail "$1 -- output does not contain \"$3\""
         printf '%s\n' "$2" | sed 's/^/      /' | head -20
     fi
 }
@@ -51,17 +58,30 @@ not_ok() {
     if [[ "$2" != *"$3"* ]]; then
         pass "$1"
     else
-        fail "$1 — 输出里不该出现「$3」"
+        fail "$1 -- output should not contain \"$3\""
         printf '%s\n' "$2" | sed 's/^/      /' | head -20
     fi
 }
 
-# -------------------- 沙箱 --------------------
+# not_escape <description> <text>: the text must not contain an ESC byte
+not_escape() {
+    if printf '%s' "$2" | python3 -c 'import sys; sys.exit(1 if chr(27) in sys.stdin.read() else 0)'; then
+        pass "$1"
+    else
+        fail "$1 -- output contains an ESC escape sequence"
+    fi
+}
 
+# -------------------- sandbox --------------------
+
+set +x
 WORK=$(mktemp -d)
+set -x
 HTTP_PID=""
 cleanup() {
-    [[ -n "$HTTP_PID" ]] && kill "$HTTP_PID" 2>/dev/null
+    if [[ -n "$HTTP_PID" ]]; then
+        kill "$HTTP_PID" 2>/dev/null || true
+    fi
     rm -rf "$WORK"
 }
 trap cleanup EXIT
@@ -73,7 +93,9 @@ MIRROR="$WORK/mirror"
 
 # 安装根写死成 /opt/macwave：MACWAVE_TEST 把它映射进测试根，组件拷进那棵树。
 export MACWAVE_TEST="$TEST_ROOT"
+set +x
 BASE="$(sandbox_prefix "$TEST_ROOT")"
+set -x
 mkdir -p "$HOME_DIR" "$BASE/var"
 copy_components "$BASE"
 printf "MACWAVE_VERSION='4.4.0'\n" > "$BASE/var/config.sh"
@@ -81,15 +103,19 @@ printf "MACWAVE_VERSION='4.4.0'\n" > "$BASE/var/config.sh"
 # 装依赖在用户级 site-packages 里，而下面每条命令都把 HOME 换成沙箱目录 ——
 # 不补这一条，wave 会报「缺 requests / packaging / rich」而不是跑测试。
 # 在换 HOME 之前算好路径，用 PYTHONPATH 带进去。
+set +x
 USER_SITE=$(python3 -c 'import site; print(site.getusersitepackages())')
+set -x
 if [[ -d "$USER_SITE" ]]; then
     export PYTHONPATH="${PYTHONPATH:+$PYTHONPATH:}$USER_SITE"
 fi
 
+set +x
 ARCH="$(host_arch)"
 BOTTLE_TAG="$(host_bottle_tag)"
+set -x
 
-# -------------------- 假索引 + 假产物 --------------------
+# -------------------- fake index + fake artifact --------------------
 
 NAME="rawpkg"
 INDEX="$MIRROR"
@@ -109,7 +135,9 @@ printf '#!/bin/sh\necho raw\n' > "$PAYLOAD_DIR/$NAME"
 head -c 300000 /dev/zero | tr '\0' 'x' >> "$PAYLOAD_DIR/$NAME"
 tar -cjf "$MIRROR/$NAME/${NAME}@1.0.${BOTTLE_TAG}.tar.bz2" -C "$PAYLOAD_DIR" "$NAME"
 
+set +x
 SHA=$(shasum -a 256 "$MIRROR/$NAME/${NAME}@1.0.${BOTTLE_TAG}.tar.bz2" | awk '{print $1}')
+set -x
 cat > "$INDEX/$NAME/_${NAME}@1.0.${BOTTLE_TAG}" <<EOF
 sha256: "$SHA"
 file: "${NAME}-1.0-${ARCH}.tar.bz2"
@@ -118,16 +146,18 @@ aut: "MacWave Team"
 des: "Fixture package for the --raw regression"
 EOF
 
+set +x
 PORT=$(python3 - <<'PY'
 import socket
 s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1]); s.close()
 PY
 )
+set -x
 ( cd "$MIRROR" && exec python3 -m http.server "$PORT" --bind 127.0.0.1 >/dev/null 2>&1 ) &
 HTTP_PID=$!
 
-for _ in $(seq 1 40); do
-    curl -sf -o /dev/null "http://127.0.0.1:$PORT/versions" && break
+for _ in {1..40}; do
+    if curl -sf -o /dev/null "http://127.0.0.1:$PORT/versions"; then break; fi
     sleep 0.1
 done
 
@@ -140,201 +170,235 @@ wave() {
         python3 "$BASE/lib/wave.py" "$@"
 }
 
-# -------------------- 1. 不带 --raw：人读的那份 --------------------
+# -------------------- default output (control) --------------------
 
-echo "========== 1. 默认输出（对照） =========="
+section "Default output (control)"
 
-out=$(wave install "$NAME" 2>&1)
-RC=$?
+RC=0
+set +x
+out=$(wave install "$NAME" 2>&1) || RC=$?
+set -x
 if [[ "$RC" -eq 0 ]]; then
-    pass "默认安装成功"
+    pass "default install succeeded"
 else
-    fail "默认安装失败（exit ${RC}）"
+    fail "default install failed (exit ${RC})"
     printf '%s\n' "$out" | sed 's/^/      /' | head -20
 fi
-ok   "默认输出带 🌊（这正是 --raw 要去掉的东西）" "$out" "🌊"
-not_ok "默认输出里没有井号进度条"               "$out" "#"
+ok   "default output has the wave mark (what --raw removes)" "$out" "$WAVE_MARK"
+not_ok "default output has no hash progress bar"               "$out" "#"
 
 # 装完了一个版本，后面 --raw 想重新走一遍下载，得先把版本目录删掉
 rm -rf "$BASE/Shore/${NAME}/1.0"
 
-# -------------------- 2. --raw：无 emoji、无颜色、井号进度条 --------------------
+# -------------------- --raw: no emoji, no colour, hash progress bar --------------------
 
-echo
-echo "========== 2. --raw =========="
+section "--raw"
 
-out=$(wave install "$NAME" --raw 2>&1)
-RC=$?
+RC=0
+set +x
+out=$(wave install "$NAME" --raw 2>&1) || RC=$?
+set -x
 if [[ "$RC" -eq 0 ]]; then
-    pass "--raw 安装成功"
+    pass "--raw install succeeded"
 else
-    fail "--raw 安装失败（exit ${RC}）"
+    fail "--raw install failed (exit ${RC})"
     printf '%s\n' "$out" | sed 's/^/      /' | head -20
 fi
 
-not_ok "输出里没有 🌊"                 "$out" "🌊"
-not_ok "输出里没有 ESC 转义序列"        "$out" "$(printf '\033')"
-not_ok "输出里没有 rich 的清行序列"     "$out" "[2K"
+not_ok "output has no wave mark"                 "$out" "$WAVE_MARK"
+not_escape "output has no ESC escape sequence"   "$out"
+not_ok "output has no rich clear-line sequence"     "$out" "[2K"
 
 # 井号进度条：至少一行形如 "rawpkg: ####....  40%"，并且最后到 100%
-progress_lines=$(printf '%s\n' "$out" | grep -cE "^${NAME}: [#.]+ +[0-9]+%$")
+set +x
+progress_lines=$(printf '%s\n' "$out" | grep -cE "^${NAME}: [#.]+ +[0-9]+%$") || true
+set -x
 if [[ "$progress_lines" -ge 2 ]]; then
-    pass "进度条是多行井号刻度（${progress_lines} 行）"
+    pass "progress bar is multiple hash-tick lines (${progress_lines} lines)"
 else
-    fail "井号进度条行数不对（${progress_lines} 行）"
+    fail "hash progress bar line count is wrong (${progress_lines} lines)"
     printf '%s\n' "$out" | sed 's/^/      /' | head -20
 fi
-ok "进度条走到 100%" "$out" "#################### 100%"
-not_ok "进度条不带百分比以外的装饰" "$out" "━━"
+ok "progress bar reaches 100%" "$out" "#################### 100%"
+not_ok "progress bar has no decoration beyond the percentage" "$out" "$HEAVY_MARK"
 
 # 安装本身照旧：文件、链接、版本目录都得在
 if [[ -x "$BASE/Shore/${NAME}/1.0/$NAME" ]]; then
-    pass "--raw 装出来的可执行文件在位"
+    pass "--raw installed executable is in place"
 else
-    fail "--raw 装完没有可执行文件"
+    fail "--raw install produced no executable"
 fi
 if [[ -L "$BASE/bin/$NAME" ]]; then
-    pass "--raw 装完建了不带版本号的链接"
+    pass "--raw install created an unversioned link"
 else
-    fail "--raw 装完没有链接"
+    fail "--raw install created no link"
 fi
 
-# -------------------- 3. 错误输出也不带颜色与 emoji --------------------
+# -------------------- error output also has no colour or emoji --------------------
 
-echo
-echo "========== 3. 出错时的 --raw =========="
+section "--raw on error"
 
-out=$(wave install no_such_pkg_here --raw 2>&1)
-ok     "--raw 的错误仍然是错误（说清是哪一步）" "$out" "step 4/11"
-ok     "--raw 的错误给出下一步"                 "$out" "Next"
-not_ok "--raw 的错误里没有 🌊"                  "$out" "🌊"
-not_ok "--raw 的错误里没有 ESC 转义序列"        "$out" "$(printf '\033')"
+set +x
+out=$(wave install no_such_pkg_here --raw 2>&1) || true
+set -x
+ok     "--raw errors are still errors (say which step)" "$out" "step 4/11"
+ok     "--raw errors give the next step"                 "$out" "Next"
+not_ok "--raw errors have no wave mark"                  "$out" "$WAVE_MARK"
+not_escape "--raw errors have no ESC escape sequence"    "$out"
 
-# -------------------- 4. 旗标归属 --------------------
+# -------------------- flag ownership --------------------
 
-echo
-echo "========== 4. 旗标归属 =========="
+section "Flag ownership"
 
-out=$(wave uninstall "$NAME" --raw 2>&1)
-RC=$?
+RC=0
+set +x
+out=$(wave uninstall "$NAME" --raw 2>&1) || RC=$?
+set -x
 if [[ "$RC" -eq 1 ]]; then
-    pass "--raw 用在 uninstall 上被拒绝（exit 1）"
+    pass "--raw used on uninstall is rejected (exit 1)"
 else
-    fail "--raw 用在 uninstall 上没有被拒绝（exit ${RC}）"
+    fail "--raw used on uninstall was not rejected (exit ${RC})"
 fi
-ok "--raw 被拒绝时指向真正支持它的命令" "$out" "--raw only applies to"
-ok "--raw 被拒绝时说的是「用错了命令」"  "$out" "wave install"
+ok "--raw rejection points at the commands that really support it" "$out" "--raw only applies to"
+ok "--raw rejection says it is used on the wrong command"  "$out" "wave install"
 
-out=$(wave install "$NAME" --raw -s 2>&1)
+set +x
+out=$(wave install "$NAME" --raw -s 2>&1) || true
+set -x
 if [[ -z "$out" ]]; then
-    pass "-s 与 --raw 同时给：静默胜出，一个字节都不打"
+    pass "-s and --raw together: silent wins, not a single byte printed"
 else
-    fail "-s 与 --raw 同时给却有输出"
+    fail "-s and --raw together produced output"
     printf '%s\n' "$out" | sed 's/^/      /' | head -10
 fi
 
 # info / mirror 的 --raw 含义不同，不能被 silent 吞掉
-out=$(wave info "$NAME" --raw 2>&1)
-ok "info --raw 仍是「原文」语义（@common 原文，不是被重排的字段）" \
-   "$out" 'bin_name: "rawpkg"' 
+set +x
+out=$(wave info "$NAME" --raw 2>&1) || true
+set -x
+ok "info --raw is still the 'literal text' meaning (raw @common, not reordered fields)" \
+   "$out" 'bin_name: "rawpkg"'
 
-# -------------------- 5. upgrade 也认 --raw --------------------
+# -------------------- upgrade also accepts --raw --------------------
 
-echo
-echo "========== 5. upgrade =========="
+section "upgrade"
 
-out=$(wave upgrade "$NAME" --raw 2>&1)
-not_ok "upgrade 接受 --raw（没有 illegal option）" "$out" "illegal option"
-not_ok "upgrade --raw 的输出里没有 🌊"             "$out" "🌊"
+set +x
+out=$(wave upgrade "$NAME" --raw 2>&1) || true
+set -x
+not_ok "upgrade accepts --raw (no illegal option)" "$out" "illegal option"
+not_ok "upgrade --raw output has no wave mark"             "$out" "$WAVE_MARK"
 
-# -------------------- 5.5 其它命令的 --raw 也不带表情符号 --------------------
+# -------------------- other commands' --raw has no emoji either --------------------
 #
 # `--raw` 在 info / mirror / prefix / list / linkquery / doctor / status / version
-# 上含义各不相同（原文、只打值、一行一个、TAB 分列…），但「输出里没有 🌊、没有
+# 上含义各不相同（原文、只打值、一行一个、TAB 分列…），但「输出里没有 wave mark、没有
 # 颜色码」对所有命令是同一条约定。以前只有 install / reinstall / upgrade 在
 # cli/silent.py 里换了输出流，其余几个靠各自模块自觉 —— 漏一处就漏出 emoji，
 # 比如 `wave -V --raw` 和这些命令的报错路径。
 
-echo
-echo "========== 5.5 其它命令的 --raw =========="
+section "Other commands' --raw"
 
 for invocation in "list --raw" "status --raw" "linkquery --raw" "doctor --raw" \
                   "prefix --raw" "mirror --raw" "info $NAME --raw" "version --raw"; do
     # shellcheck disable=SC2086
-    out=$(wave $invocation 2>&1)
-    not_ok "$invocation 的输出里没有 🌊"             "$out" "🌊"
-    not_ok "$invocation 的输出里没有 ESC 转义序列"   "$out" "$(printf '\033')"
+    set +x
+    out=$(wave $invocation 2>&1) || true
+    set -x
+    not_ok "$invocation output has no wave mark"             "$out" "$WAVE_MARK"
+    not_escape "$invocation output has no ESC escape sequence"   "$out"
 done
 
 # 报错路径同样在内：--raw 是输出约定，出错时也不该混回 emoji。
-out=$(wave doctor --raw --no-such-flag 2>&1 || true)
-not_ok "doctor --raw 报未知旗标时没有 🌊" "$out" "🌊"
-out=$(wave prefix --raw --set 2>&1 || true)
-not_ok "prefix --raw 的报错没有 🌊"       "$out" "🌊"
-out=$(wave list --raw --no-such-flag 2>&1 || true)
-not_ok "list --raw 的报错没有 🌊"         "$out" "🌊"
+set +x
+out=$(wave doctor --raw --no-such-flag 2>&1 || true) || true
+set -x
+not_ok "doctor --raw unknown flag error has no wave mark" "$out" "$WAVE_MARK"
+set +x
+out=$(wave prefix --raw --set 2>&1 || true) || true
+set -x
+not_ok "prefix --raw error has no wave mark"       "$out" "$WAVE_MARK"
+set +x
+out=$(wave list --raw --no-such-flag 2>&1 || true) || true
+set -x
+not_ok "list --raw error has no wave mark"         "$out" "$WAVE_MARK"
 
-out=$(wave -V --raw 2>&1)
-[[ "$out" == "Summerwave 4.4.0" ]] \
-    && pass "-V --raw 是不带表情符号的版本号" \
-    || fail "-V --raw 的输出形状不对：$out"
+set +x
+out=$(wave -V --raw 2>&1) || true
+set -x
+if [[ "$out" == "Summerwave 4.4.0" ]]; then
+    pass "-V --raw is the version number without an emoji"
+else
+    fail "-V --raw output shape is wrong: $out"
+fi
 
-# -------------------- 6. install.sh --raw --------------------
+# -------------------- install.sh --raw --------------------
 #
-# 与 `wave install --raw` 同一条规则：不带 🌊、不带颜色。安装器自己有 180 多处
-# 🌊 字符串，所以它是在文件描述符这一层过滤的 —— 这一节钉的就是「一律」。
+# 与 `wave install --raw` 同一条规则：不带 wave mark、不带颜色。安装器自己有 180 多处
+# wave mark 字符串，所以它是在文件描述符这一层过滤的 —— 这一节钉的就是「一律」。
 
-echo
-echo "========== 6. install.sh --raw =========="
+section "install.sh --raw"
 
 INSTALL_SH="$REPO_DIR/lib/install.sh"
 
 # 版本数据指向一个必然失败的地址，干跑会回落到占位版本号 —— 于是不联网。
 install_dry() {
     local root
+    set +x
     root=$(mktemp -d "$WORK/inst.XXXXXX")
+    set -x
     MACWAVE_TEST="$root" \
         SUMMERWAVE_RELEASE_DOMAIN="http://127.0.0.1:1" \
         /bin/bash "$INSTALL_SH" --dry-run "$@" 2>&1
 }
 
-out=$(install_dry)
-ok     "不带 --raw 时有 🌊（对照）"    "$out" "🌊"
+set +x
+out=$(install_dry) || true
+set -x
+ok     "without --raw it has the wave mark (control)"    "$out" "$WAVE_MARK"
 
-out=$(install_dry --raw)
-not_ok "install.sh --raw 输出里没有 🌊"          "$out" "🌊"
-not_ok "install.sh --raw 输出里没有 ESC 转义序列" "$out" "$(printf '\033')"
-ok     "install.sh --raw 仍在走流程（有 Dry run 行）" "$out" "Dry run"
-not_ok "install.sh --raw 去掉了 WAVE 艺术字"        "$out" "█"
-ok     "对照：不带 --raw 时有艺术字"                "$(install_dry)" "█"
-not_ok "install.sh --raw 连结尾的装饰（~~~ / 诗句）也去掉" "$out" "tide rises"
-ok     "对照：不带 --raw 时有那句诗"                "$(install_dry)" "tide rises"
+set +x
+out=$(install_dry --raw) || true
+set -x
+not_ok "install.sh --raw output has no wave mark"          "$out" "$WAVE_MARK"
+not_escape "install.sh --raw output has no ESC escape sequence" "$out"
+ok     "install.sh --raw still runs the flow (has a Dry run line)" "$out" "Dry run"
+not_ok "install.sh --raw removes the WAVE art"        "$out" "$BLOCK_MARK"
+set +x
+dry_plain=$(install_dry) || true
+set -x
+ok     "control: without --raw the art is present"                "$dry_plain" "$BLOCK_MARK"
+not_ok "install.sh --raw also removes the ending decoration (~~~ / poem)" "$out" "tide rises"
+ok     "control: without --raw that poem is present"                "$dry_plain" "tide rises"
 
-out=$(/bin/bash "$INSTALL_SH" --help --raw 2>&1)
-not_ok "--help --raw 也没有 🌊"          "$out" "🌊"
-not_ok "--help --raw 也没有 ESC 转义序列" "$out" "$(printf '\033')"
-ok     "--help --raw 列出了 --raw"        "$out" "--raw"
+set +x
+out=$(/bin/bash "$INSTALL_SH" --help --raw 2>&1) || true
+set -x
+not_ok "--help --raw also has no wave mark"          "$out" "$WAVE_MARK"
+not_escape "--help --raw also has no ESC escape sequence" "$out"
+ok     "--help --raw lists --raw"        "$out" "--raw"
 
 # 下载进度：从 install.sh 里把 mw_download 抠出来单测（与 selfupdate_test 抽
 # mw_seconds 同一手法）。镜像里那个产物是真的文件，所以走的是真实 curl。
+set +x
 out=$(/bin/bash -c '
 mw_raw() { return 0; }
 CURL_CACERT=""
 eval "$(sed -n "/^mw_download()/,/^}/p" "$1")"
 mw_download "$2" "$3" 30
-' _ "$INSTALL_SH" "http://127.0.0.1:$PORT/$NAME/${NAME}@1.0.${BOTTLE_TAG}.tar.bz2" "$WORK/bar.out" 2>&1)
+' _ "$INSTALL_SH" "http://127.0.0.1:$PORT/$NAME/${NAME}@1.0.${BOTTLE_TAG}.tar.bz2" "$WORK/bar.out" 2>&1) || true
+set -x
 if printf '%s' "$out" | grep -qE '^#{10}  [0-9]+$'; then
-    pass "mw_download 的 --raw 刻度是十个井号加字节数"
+    pass "mw_download --raw ticks are ten hashes plus a byte count"
 else
-    fail "mw_download 的 --raw 刻度形状不对：$out"
+    fail "mw_download --raw tick shape is wrong: $out"
 fi
-not_ok "mw_download 的刻度不带 ESC" "$out" "$(printf '\033')"
+not_escape "mw_download ticks carry no ESC" "$out"
 
-echo
-echo "=========================================="
-echo -e "🌊 Passed: $PASSED"
-echo -e "🌊 Failed: $FAILED"
-echo "=========================================="
-
-[[ "$FAILED" -eq 0 ]] || exit 1
-echo -e "${GREEN}🌊 All --raw tests passed${RESET}"
+section "Summary"
+log "Passed: $PASSED"
+log "Failed: $FAILED"
+if [[ "$FAILED" -ne 0 ]]; then
+    exit 1
+fi
+log "All --raw tests passed"

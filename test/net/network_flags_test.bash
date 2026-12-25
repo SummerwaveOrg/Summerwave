@@ -1,30 +1,38 @@
 #!/bin/bash
 
 # network_flags_test.bash
-# --http-version / --proto / --proto-redir / --proto-default / --tls-version /
-# --tls-max 的解析、curl 参数映射，以及 <prefix>/libexec/curl 的绝对路径调用。
+# Parsing of --http-version / --proto / --proto-redir / --proto-default /
+# --tls-version / --tls-max, their mapping to curl arguments, and the absolute
+# path invocation of <prefix>/libexec/curl.
 #
-# 全程离线：curl 用一个会记录参数并写固定内容的假脚本代替，不碰网络。
+# Fully offline: curl is replaced by a fake script that logs its arguments and
+# writes fixed content; no network is touched.
+
+set -eEuo pipefail
+set -x
 
 unset MACWAVE_LANG LC_ALL LC_MESSAGES
 export LANG=en_US.UTF-8
 
-set -u
+TEST_DIR="/tmp/sw_network_flags_test"
+RESULTS="$TEST_DIR/results/network_flags_test.log"
+rm -rf "$TEST_DIR"
+mkdir -p "$TEST_DIR/results"
 
-RED_BOLD='\033[1;31m'
-GREEN='\033[32m'
-RESET='\033[0m'
+log() { echo -e "$1" | tee -a "$RESULTS"; }
+section() { log "===CONTENT==="; log "$1"; }
+
+PASSED=0
+FAILED=0
+pass() { log "PASS: $1"; PASSED=$((PASSED + 1)); }
+fail() { log "FAIL: $1"; FAILED=$((FAILED + 1)); }
+
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
 PYTHON=${PYTHON:-python3}
 
 # shellcheck source=./components.sh
 source "$REPO_DIR/scripts/components.sh"
-
-PASSED=0
-FAILED=0
-pass() { echo -e "  ${GREEN}✅ $1${RESET}"; PASSED=$((PASSED + 1)); }
-fail() { echo -e "  ${RED_BOLD}❌ $1${RESET}"; FAILED=$((FAILED + 1)); }
 
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/network-flags.XXXXXX")
 WORK=$(cd "$WORK" && pwd -P)
@@ -58,7 +66,7 @@ def check(name, cond, detail=""):
     if not cond:
         problems.append(f"{name}: {detail}")
 
-# 1. 空格、等号、以 - / = 开头的值
+# space, equals sign, and values starting with - / =
 o = common.parse(["wave", "install", "jq", "--http-version", "1.1"])
 check("http space", o.http_version == "1.1")
 o = common.parse(["wave", "install", "jq", "--http-version=2"])
@@ -72,12 +80,12 @@ check("proto spaces around comma", o.proto == "=https,http", o.proto)
 o = common.parse(["wave", "install", "jq", "--tls-version=1.2", "--tls-max", "1.3"])
 check("tls", o.tls_version == "1.2" and o.tls_max == "1.3")
 
-# 2. 词法：--proto 的值不能被拆成短旗标
+# tokenising: the value of --proto must not be split into short flags
 check("tokens skip value",
       flags.tokens(["install", "jq", "--proto", "-all,+https", "--http2"],
                    value_flags={"--proto"}) == ["--proto", "--http2"])
 
-# 3. curl 参数映射
+# curl argument mapping
 cfg = {
     "timeout": timeouts.Budget(),
     "limit_rate": 1024,
@@ -96,7 +104,7 @@ for expected in ("--http2", "--proto", "=https", "--proto-redir", "--proto-defau
                  "--proxy"):
     check(f"arg {expected}", expected in args, " ".join(args))
 
-# 3b. 下载行为那一组：--retry / -4 -6 / --interface / --resolve / --ciphers
+# download behaviour group: --retry / -4 -6 / --interface / --resolve / --ciphers
 o = common.parse(["wave", "install", "jq", "--retry", "0"])
 check("retry 0 is explicit", o.retry == 0 and o.uses_curl(), repr(o.retry))
 o = common.parse(["wave", "install", "jq", "--retry=5", "--retry-delay", "1min"])
@@ -117,7 +125,7 @@ o = common.parse(["wave", "install", "jq", "--ciphers", "ECDHE-RSA-AES128-GCM-SH
                   "--tls13-ciphers", "TLS_AES_128_GCM_SHA256"])
 check("ciphers", o.ciphers.startswith("ECDHE") and o.tls13_ciphers.startswith("TLS_"))
 
-# 3c. 取值不合法时报错退出，而不是把坏值丢给 curl
+# invalid values exit with an error instead of passing a bad value to curl
 def rejects(argv):
     try:
         common.parse(argv)
@@ -134,7 +142,8 @@ check("resolve addr starting with dash",
 check("ciphers with space", rejects(["wave", "install", "jq", "--ciphers", "A B"]))
 check("-4 with -6", rejects(["wave", "install", "jq", "-4", "-6"]))
 
-# 3c'. -x 是 --proxy 的短写法：空格写法、短簇末尾都认，内联值与坏协议都拒绝
+# -x is the short form of --proxy: accepted after a space and at the end of a
+# short-flag cluster; inline values and bad schemes are rejected
 o = common.parse(["wave", "install", "jq", "-x", "http://127.0.0.1:8080"])
 check("-x proxy", o.proxy == "http://127.0.0.1:8080", repr(o.proxy))
 o = common.parse(["wave", "install", "jq", "-vx", "socks5://127.0.0.1:1080"])
@@ -151,7 +160,7 @@ check("-x missing value", rejects(["wave", "install", "jq", "-x"]))
 check("-x= missing value", rejects(["wave", "install", "jq", "-x="]))
 check("-x rejects attached value", rejects(["wave", "install", "jq", "-xhttp://127.0.0.1:8080"]))
 
-# 3d. 这一组在 curl 参数里出现，且 0 不会被当成「没给」
+# this group appears in the curl arguments, and 0 is not treated as "not given"
 cfg2 = dict(cfg, retry=0, retry_delay=9, ip_version="6",
             resolves=["h:443:1.2.3.4"], interface="utun3",
             ciphers="ECDHE-X", tls13_ciphers="TLS_X")
@@ -166,7 +175,7 @@ check("--ciphers reaches curl", ("--ciphers", "ECDHE-X") in pairs)
 check("--tls13-ciphers reaches curl", ("--tls13-ciphers", "TLS_X") in pairs)
 check("no -4 when -6 given", "-4" not in args2)
 
-# 4. 自带 curl 的绝对路径；缺了要报错
+# the bundled curl absolute path; missing it must raise
 got = curl.require(os.environ["BASE"])
 check("require absolute", got == exe, f"{got!r} != {exe!r}")
 os.unlink(exe)
@@ -181,15 +190,15 @@ if problems:
     sys.exit(1)
 PY
 
-echo "========== 解析与参数映射 =========="
+section "Parsing and argument mapping"
 if BASE="$BASE" REPO="$REPO_DIR" "$PYTHON" "$WORK/test.py"; then
-    pass "空格/等号/前导符号、词法与 curl 参数映射"
+    pass "space/equals/leading symbols, tokenising and curl argument mapping"
 else
-    fail "解析或参数映射失败"
+    fail "parsing or argument mapping failed"
 fi
 
-echo "========== 下载走 <prefix>/libexec/curl =========="
-# 重新放回假 curl；它会记录收到的参数并写 8 字节。
+section "Downloads go through <prefix>/libexec/curl"
+# Put the fake curl back; it logs the received arguments and writes 8 bytes.
 cp "$BASE/libexec/curl" "$BASE/libexec/curl.bak" 2>/dev/null || true
 if [ ! -x "$BASE/libexec/curl" ]; then
     cp "$BASE/libexec/curl.bak" "$BASE/libexec/curl" 2>/dev/null || true
@@ -207,7 +216,7 @@ out = Path(os.environ["OUT"])
 pkginstaller.download_file("https://example.invalid/x", out, cfg, "wave install x", "x")
 print(out.read_text())
 PY
-# 假 curl 在 test.py 里被删掉过；重建一个（内容相同）
+# The fake curl was deleted inside test.py; rebuild one (same content)
 mkdir -p "$BASE/libexec"
 cat > "$BASE/libexec/curl" <<'FAKE'
 #!/bin/sh
@@ -225,21 +234,22 @@ exit 0
 FAKE
 chmod 755 "$BASE/libexec/curl"
 OUT="$WORK/out.bin" CURL_ARGS_LOG="$WORK/args.log" SUMMERWAVE_TEST="$WORK" REPO="$REPO_DIR" \
-    "$PYTHON" "$WORK/download.py" >/dev/null 2>&1
+    "$PYTHON" "$WORK/download.py" >/dev/null 2>&1 || true
 if [ -f "$WORK/out.bin" ] && [ "$(cat "$WORK/out.bin")" = "abcdefgh" ]; then
-    pass "下载写入的是假 curl 的输出"
+    pass "the download wrote the fake curl's output"
 else
-    fail "下载没有走 libexec/curl"
+    fail "the download did not go through libexec/curl"
 fi
 if grep -q -- "--http2" "$WORK/args.log" 2>/dev/null; then
-    pass "curl 收到了 --http2"
+    pass "curl received --http2"
 else
-    fail "curl 没收到 --http2：$(cat "$WORK/args.log" 2>/dev/null | tr '\n' ' ')"
+    fail "curl did not receive --http2: $(cat "$WORK/args.log" 2>/dev/null | tr '\n' ' ' || true)"
 fi
 
-echo
-echo "=========================================="
-echo "🌊 Passed: $PASSED"
-echo "🌊 Failed: $FAILED"
-echo "=========================================="
-[ "$FAILED" -eq 0 ] && exit 0 || exit 1
+log "===CONTENT==="
+log "Passed: $PASSED"
+log "Failed: $FAILED"
+if [ "$FAILED" -eq 0 ]; then
+    exit 0
+fi
+exit 1

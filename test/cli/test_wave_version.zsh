@@ -4,11 +4,20 @@ set -eEuo pipefail
 set -x
 
 TEST_DIR="/tmp/sw_test"
+RESULTS="$TEST_DIR/results/wave_version_test.log"
 
 rm -rf "$TEST_DIR"
 mkdir -p "$TEST_DIR/results"
 
-# 返回 124 = 超时；否则是命令自己的退出码
+log() { printf '%s\n' "$1" | tee -a "$RESULTS"; }
+section() { log "===CONTENT==="; log "$1"; }
+
+PASSED=0
+FAILED=0
+pass() { log "PASS: $1"; PASSED=$((PASSED + 1)); }
+fail() { log "FAIL: $1"; FAILED=$((FAILED + 1)); }
+
+# Return 124 on timeout; otherwise the command's own exit code
 run_timeout() {
   local secs=$1; shift
 
@@ -38,20 +47,31 @@ run_timeout() {
 
 # macOS 实际使用时经常遇到 `wave -V` 很长时间都不返回结果，
 # 所以这里测试看看什么情况
+section "wave -V --raw --test"
 foreach i (1 2 3)
   rc=0
+  set +x
   get_version_out=$(run_timeout 5 /bin/bash $HOME/Projects/SummerwaveOrg/Summerwave/lib/wave -V --raw --test 2>/dev/null) || rc=$?
+  set -x
 
-if (( rc == 124 )); then
-  echo -e "===Test get wave version===\nError: Timeout during no.${i} test\n" > "$TEST_DIR/results/wave_version_test.log"
-  break
-elif (( rc != 0 )); then
-  echo -e "===Test get wave version===\nError: wave_version_test exited with unknown code ${rc} during no.${i} test\n" > "$TEST_DIR/results/wave_version_test.log"
-  break
-elif ! [[ "$get_version_out" =~ ^Summerwave\ [0-9]+\.[0-9]+\.[0-9]+@[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{4}Z$ ]]; then
-  echo -e "===Test get wave version===\nError: unknown output '${get_version_out}' during no.${i} test\n" > "$TEST_DIR/results/wave_version_test.log"
-  break
-else
-  echo -e "===Test get wave version===\nSuccess: wave_version_test passed." > "$TEST_DIR/results/wave_version_test.log"
-fi > "$TEST_DIR/results/wave_version_test.log"
+  if (( rc == 124 )); then
+    fail "Timeout during iteration ${i} test"
+    break
+  elif (( rc != 0 )); then
+    fail "wave_version_test exited with unknown code ${rc} during iteration ${i} test"
+    break
+  elif ! [[ "$get_version_out" =~ ^Summerwave\ [0-9]+\.[0-9]+\.[0-9]+@[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{4}Z$ ]]; then
+    fail "unknown output '${get_version_out}' during iteration ${i} test"
+    break
+  else
+    pass "wave_version_test passed (iteration ${i})"
+  fi
 end
+
+section "Summary"
+log "Passed: $PASSED"
+log "Failed: $FAILED"
+if (( FAILED != 0 )); then
+  exit 1
+fi
+log "All wave version checks passed"

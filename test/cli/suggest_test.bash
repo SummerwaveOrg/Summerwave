@@ -19,26 +19,35 @@
 unset MACWAVE_LANG LC_ALL LC_MESSAGES
 export LANG=en_US.UTF-8
 
-set -u
-
-RED_BOLD='\033[1;31m'
-GREEN='\033[32m'
-RESET='\033[0m'
+set -eEuo pipefail
+set -x
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
 source "$REPO_DIR/scripts/components.sh"
 
+TEST_DIR="/tmp/sw_suggest"
+RESULTS="$TEST_DIR/results/suggest.log"
+rm -rf "$TEST_DIR"; mkdir -p "$TEST_DIR/results"
+log() { echo -e "$1" | tee -a "$RESULTS"; }
+section() { log "===CONTENT==="; log "$1"; }
+
 PASSED=0
 FAILED=0
-pass() { echo -e "  ${GREEN}✅ $1${RESET}"; PASSED=$((PASSED + 1)); }
-fail() { echo -e "  ${RED_BOLD}❌ $1${RESET}"; FAILED=$((FAILED + 1)); }
+pass() { log "PASS: $1"; PASSED=$((PASSED + 1)); }
+fail() { log "FAIL: $1"; FAILED=$((FAILED + 1)); }
 
-echo "========== closest_name =========="
+set +x
+COMPONENT_PATHS_STR="$(component_paths)"
+COMPONENT_NAMES_STR="$(components)"
+set -x
 
-MACWAVE_COMPONENT_PATHS="$(component_paths)" \
-MACWAVE_COMPONENT_NAMES="$(components)" \
-    python3 - "$REPO_DIR" <<'PY'
+section "closest_name"
+
+rc=0
+MACWAVE_COMPONENT_PATHS="$COMPONENT_PATHS_STR" \
+MACWAVE_COMPONENT_NAMES="$COMPONENT_NAMES_STR" \
+    python3 - "$REPO_DIR" <<'PY' || rc=$?
 import os
 import sys
 from pathlib import Path
@@ -66,7 +75,7 @@ problems = []
 def expect(probe, want):
     got = module.closest_name(probe, NAMES)
     if got != want:
-        problems.append(f"closest_name({probe!r}) -> {got!r}，应为 {want!r}")
+        problems.append(f"closest_name({probe!r}) -> {got!r}, expected {want!r}")
 
 
 # 短名字只错一个字母：ratio 恰好 0.50，旧的 cutoff=0.6 一个建议都不给
@@ -86,11 +95,11 @@ expect("htpz", "htop")
 # 完全不像的必须给 None —— 乱指一条同样装不上的命令比不给建议更糟
 for probe in ("curl", "python", "zz", "ab", "xyz", ""):
     if module.closest_name(probe, NAMES) is not None:
-        problems.append(f"closest_name({probe!r}) 给了建议，应当没有")
+        problems.append(f"closest_name({probe!r}) gave a suggestion, should be none")
 
 # 名字清单为空时不能崩
 if module.closest_name("jq", []) is not None:
-    problems.append("空名字清单应返回 None")
+    problems.append("an empty name list should return None")
 
 # 编辑距离本身
 import itertools
@@ -101,37 +110,37 @@ def lev(a, b):
 
 
 if lev("", "") != 0 or lev("", "abc") != 3 or lev("abc", "") != 3:
-    problems.append("空串的编辑距离不对")
+    problems.append("edit distance for empty strings is wrong")
 if lev("xk", "sk") != 1:
-    problems.append("xk -> sk 的编辑距离应为 1")
+    problems.append("edit distance xk -> sk should be 1")
 if lev("curl", "ncdu") != 4:
-    problems.append("curl -> ncdu 的编辑距离应为 4")
+    problems.append("edit distance curl -> ncdu should be 4")
 if lev("same", "same") != 0:
-    problems.append("相同字符串的编辑距离应为 0")
+    problems.append("edit distance of identical strings should be 0")
 
 if problems:
     for problem in problems:
         print(f"FAIL {problem}")
 else:
-    print(f"OK {len(NAMES)} 个名字，建议与拒绝对判断都正确")
+    print(f"OK {len(NAMES)} names, suggestions and refusals both correct")
 sys.exit(1 if problems else 0)
 PY
-rc=$?
 if [[ "$rc" -eq 0 ]]; then
-    pass "包名建议：错一个字母能认出，完全不像就不乱指"
+    pass "package name suggestions: one wrong letter is found, unrelated names are not guessed"
 else
-    fail "包名建议的行为不对，见上面每一项"
+    fail "package name suggestion behaviour is wrong, see each item above"
 fi
 
-echo "========== budget 参数的完整性 =========="
+section "budget parameter completeness"
 
 # 改超时的时候踩过：批量把 `timeout=30` 换成 `_to(budget or _fallback())`，
 # 但某个函数签名里根本没有 budget —— NameError 被同层的
 # `except Exception: return None, None` 吞掉，表现成「索引里没有这条记录」，
 # 看着像数据问题，实际上是代码错。用静态检查挡住这一类。
-MACWAVE_COMPONENT_PATHS="$(component_paths)" \
-MACWAVE_COMPONENT_NAMES="$(components)" \
-    python3 - "$REPO_DIR" <<'PY'
+rc=0
+MACWAVE_COMPONENT_PATHS="$COMPONENT_PATHS_STR" \
+MACWAVE_COMPONENT_NAMES="$COMPONENT_NAMES_STR" \
+    python3 - "$REPO_DIR" <<'PY' || rc=$?
 import ast, os, sys
 from pathlib import Path
 
@@ -168,26 +177,27 @@ for path in files:
             continue
         params = {a.arg for a in node.args.args} | {a.arg for a in node.args.kwonlyargs}
         if "budget" not in params and node.args.kwarg is None:
-            problems.append(f"{path.name}:{node.lineno} {node.name}() 读了 budget 但签名里没有")
+            problems.append(f"{path.name}:{node.lineno} {node.name}() reads budget but has no such parameter in its signature")
 
 if problems:
     for problem in problems:
         print(f"FAIL {problem}")
 else:
-    print("OK 每个用到 budget 的函数都有这个参数")
+    print("OK every function using budget has this parameter")
 sys.exit(1 if problems else 0)
 PY
-if [[ $? -eq 0 ]]; then
-    pass "budget 参数完整（不会退化成 NameError 被 except 吞掉）"
+if [[ $rc -eq 0 ]]; then
+    pass "budget parameters complete (cannot degrade into a NameError swallowed by except)"
 else
-    fail "有用到 budget 却没声明参数的函数，见上"
+    fail "some function uses budget without declaring the parameter, see above"
 fi
 
-echo "========== 三档超时 =========="
+section "Three timeout levels"
 
-MACWAVE_COMPONENT_PATHS="$(component_paths)" \
-MACWAVE_COMPONENT_NAMES="$(components)" \
-    python3 - "$REPO_DIR" <<'PY'
+rc=0
+MACWAVE_COMPONENT_PATHS="$COMPONENT_PATHS_STR" \
+MACWAVE_COMPONENT_NAMES="$COMPONENT_NAMES_STR" \
+    python3 - "$REPO_DIR" <<'PY' || rc=$?
 import os
 import sys
 from pathlib import Path
@@ -204,10 +214,10 @@ for text, want in [("40", 40.0), ("40s", 40.0), ("1min", 60.0),
                    ("1min20s", 80.0), ("250ms", 0.25), ("2h", 7200.0)]:
     got = T._parse_duration(text)
     if got != want:
-        problems.append(f"_parse_duration({text!r}) = {got}, 应为 {want}")
+        problems.append(f"_parse_duration({text!r}) = {got}, expected {want}")
 for bad in ("abc", "", "0", "-5", "1x"):
     if T._parse_duration(bad) is not None:
-        problems.append(f"_parse_duration({bad!r}) 应当拒绝")
+        problems.append(f"_parse_duration({bad!r}) should reject")
 
 # 三个旗标各自独立生效
 cases = {
@@ -222,39 +232,39 @@ for cmd, (connect, content, total) in cases.items():
     b = common.parse(cmd).timeouts
     if (b.connect, b.content, b.total) != (connect, content, total):
         problems.append(f"{cmd!r} -> {(b.connect, b.content, b.total)}, "
-                        f"应为 {(connect, content, total)}")
+                        f"expected {(connect, content, total)}")
 
 # 没给 --max-time 时总时长不能被默认值压小于显式给的 content
 b = common.parse("wave x --content-time=1min").timeouts
 if b.total < b.content:
-    problems.append(f"--content-time=1min 被总时长 {b.total} 压回去了")
+    problems.append(f"--content-time=1min was clamped down by total timeout {b.total}")
 
 # requests 拿到的元组；read 会被「剩余总时长」压住，所以只要落在合理区间
 b = common.parse("wave x --connect-timeout=3 --content-time=50").timeouts.start()
 connect, read = b.request_timeout
 if connect != 3.0 or not (49.0 < read <= 50.0):
-    problems.append(f"request_timeout = {(connect, read)}, 连接应为 3.0、读应≈50")
+    problems.append(f"request_timeout = {(connect, read)}; connect should be 3.0, read ~50")
 b = common.parse("wave x --max-time=10s --content-time=50").timeouts.start()
 if b.request_timeout[1] > 10:
-    problems.append("总时长 10s 时 read 仍给了 50s，等于总时长形同虚设")
+    problems.append("with a total timeout of 10s, read still got 50s, making the total timeout useless")
 
 if problems:
     for problem in problems:
         print(f"FAIL {problem}")
 else:
-    print("OK 三档超时的解析与互相压制都正确")
+    print("OK the three timeout levels parse and clamp each other correctly")
 sys.exit(1 if problems else 0)
 PY
-if [[ $? -eq 0 ]]; then
-    pass "三档超时：解析、独立生效、总时长兜底"
+if [[ $rc -eq 0 ]]; then
+    pass "three timeout levels: parsing, independence, total-timeout clamp"
 else
-    fail "三档超时的行为不对，见上面每一项"
+    fail "three timeout level behaviour is wrong, see each item above"
 fi
 
-echo
-echo "=========================================="
-echo -e "🌊 Passed: $PASSED"
-echo -e "🌊 Failed: $FAILED"
-echo "=========================================="
-[[ "$FAILED" -eq 0 ]] || exit 1
-echo -e "${GREEN}🌊 All suggestion tests passed${RESET}"
+section "Summary"
+log "Passed: $PASSED"
+log "Failed: $FAILED"
+if [[ "$FAILED" -ne 0 ]]; then
+    exit 1
+fi
+log "All suggestion tests passed"

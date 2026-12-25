@@ -1,24 +1,41 @@
 #!/bin/bash
 
 # unarchive_test.bash
-# 真正的解压入口：按扩展名分发，且 `.tar.zst` 在「Python 会 / 只有 tar 会」两种机器上都能解开。
+# The real extraction entry point: dispatches by extension, and `.tar.zst`
+# extracts on both "Python can" and "only tar can" machines.
 #
-# 为什么需要它：这个脚本是安装链路上唯一一处「格式判断」，而它以前没有任何测试 ——
-# binary_payload_test.bash 用的是自己写的假解压脚本，只测调用方怎么挑文件。
-# 结果是 ollama 的 Linux 产物（上游只发 .tar.zst）静默地永远打不出来（issue #14）。
+# Why it matters: this script is the only place on the install path that decides
+# the format, and it had no tests before -- binary_payload_test.bash used its
+# own fake extractor and only tested how the caller picks files. As a result
+# ollama's Linux artifact (upstream only ships .tar.zst) silently never worked
+# (issue #14).
 #
-# 钉住四件事：
-#   1. 既有格式没被这次重构弄坏（tar.gz / tar.bz2 / zip / 裸 .xz）；
-#   2. `.tar.zst` 与 `.tzst` 都能解，内容逐字节一致；
-#   3. 用的是调用方给的 MW_PYTHON，而不是 PATH 上碰巧存在的 python3；
-#   4. 认不出的扩展名必须明确失败，不能「什么都没解出来却返回 0」。
+# Pins four things:
+#   - existing formats were not broken by the refactor (tar.gz / tar.bz2 / zip / bare .xz);
+#   - `.tar.zst` and `.tzst` both extract, with byte-identical content;
+#   - the caller-supplied MW_PYTHON is used, not whatever python3 is on PATH;
+#   - an unknown extension fails loudly instead of returning 0 having extracted nothing.
 
-set -u
-set +e
+# Pin the language so wave speaks English instead of following the developer locale.
+set -eEuo pipefail
+set -x
 
-RED_BOLD='\033[1;31m'
-GREEN='\033[32m'
-RESET='\033[0m'
+unset MACWAVE_LANG LC_ALL LC_MESSAGES
+export LANG=en_US.UTF-8
+
+
+TEST_DIR="/tmp/sw_unarchive_test"
+RESULTS="$TEST_DIR/results/unarchive_test.log"
+rm -rf "$TEST_DIR"
+mkdir -p "$TEST_DIR/results"
+
+PASSED=0
+FAILED=0
+log() { echo -e "$1" | tee -a "$RESULTS"; }
+section() { log "===CONTENT==="; log "$1"; }
+pass() { log "PASS: $1"; PASSED=$((PASSED + 1)); }
+fail() { log "FAIL: $1"; FAILED=$((FAILED + 1)); }
+skip() { log "SKIP: $1"; }
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
@@ -28,15 +45,13 @@ WORK=$(mktemp -d "${TMPDIR:-/tmp}/unarchive_test.XXXXXX")
 WORK=$(cd "$WORK" && pwd -P)
 trap 'rm -rf "$WORK"' EXIT
 
-PASSED=0
-FAILED=0
-pass() { echo -e "${GREEN}🌊 PASS: $1${RESET}"; PASSED=$((PASSED + 1)); }
-fail() { echo -e "${RED_BOLD}🌊 FAIL: $1${RESET}"; FAILED=$((FAILED + 1)); }
-skip() { echo "🌊 SKIP: $1"; }
+if [[ ! -f "$UNARCHIVE" ]]; then
+    log "FAIL: cannot find $UNARCHIVE"
+    exit 1
+fi
 
-[[ -f "$UNARCHIVE" ]] || { echo "找不到 $UNARCHIVE"; exit 1; }
-
-# 找一个能读写 zstd 的 Python（3.14+）。找不到就试 zstd 命令，都找不到则跳过 zstd 案例。
+# Find a Python that can read/write zstd (3.14+). If none is available, try the
+# zstd command; if neither exists, skip the zstd cases.
 ZSTD_PYTHON=""
 for candidate in "${PYTHON:-}" python3 /opt/macwave/python/*/bin/python3; do
     [[ -n "$candidate" ]] || continue
@@ -46,48 +61,48 @@ for candidate in "${PYTHON:-}" python3 /opt/macwave/python/*/bin/python3; do
         break
     fi
 done
-ZSTD_CMD=$(command -v zstd 2>/dev/null)
+ZSTD_CMD=$(command -v zstd 2>/dev/null || true)
 
-# 造一棵内容固定的小树
+# Build a small tree with fixed content.
 STAGE="$WORK/stage"
 mkdir -p "$STAGE/sub"
 printf 'hello from unarchive\n' > "$STAGE/a.txt"
 printf 'nested\n' > "$STAGE/sub/b.txt"
 chmod 755 "$STAGE/a.txt"
 
-extract() {  # extract <压缩包> <目标目录> [额外的 MW_PYTHON]
+extract() {  # extract <archive> <destination> [extra MW_PYTHON]
     local archive="$1" dest="$2" py="${3:-}"
+    RC=0
     if [[ -n "$py" ]]; then
-        MW_PYTHON="$py" bash "$UNARCHIVE" "$archive" "$dest" >"$WORK/out" 2>&1
+        MW_PYTHON="$py" bash "$UNARCHIVE" "$archive" "$dest" >"$WORK/out" 2>&1 || RC=$?
     else
-        MW_PYTHON="${ZSTD_PYTHON:-python3}" bash "$UNARCHIVE" "$archive" "$dest" >"$WORK/out" 2>&1
+        MW_PYTHON="${ZSTD_PYTHON:-python3}" bash "$UNARCHIVE" "$archive" "$dest" >"$WORK/out" 2>&1 || RC=$?
     fi
-    RC=$?
     OUT=$(cat "$WORK/out")
 }
 
-expect_tree() {  # expect_tree <目标目录> <说明>
+expect_tree() {  # expect_tree <description> <target directory>
     if [[ -f "$2/a.txt" && "$(cat "$2/a.txt")" == "hello from unarchive" \
        && -f "$2/sub/b.txt" && "$(cat "$2/sub/b.txt")" == "nested" ]]; then
         pass "$1"
     else
-        fail "$1（rc=$RC, out=$(printf '%.200s' "$OUT")）"
+        fail "$1 (rc=$RC, out=$(printf '%.200s' "$OUT"))"
     fi
 }
 
-echo "========== 1. 既有格式没被弄坏 =========="
+section "Existing formats are not broken"
 
 tar -czf "$WORK/t.tar.gz" -C "$STAGE" .
 extract "$WORK/t.tar.gz" "$WORK/x-gz"
-expect_tree "tar.gz 仍然能解" "$WORK/x-gz"
+expect_tree "tar.gz still extracts" "$WORK/x-gz"
 
 tar -cjf "$WORK/t.tar.bz2" -C "$STAGE" .
 extract "$WORK/t.tar.bz2" "$WORK/x-bz2"
-expect_tree "tar.bz2 仍然能解" "$WORK/x-bz2"
+expect_tree "tar.bz2 still extracts" "$WORK/x-bz2"
 
 ( cd "$STAGE" && zip -qr "$WORK/t.zip" . )
 extract "$WORK/t.zip" "$WORK/x-zip"
-expect_tree "zip 仍然能解" "$WORK/x-zip"
+expect_tree "zip still extracts" "$WORK/x-zip"
 
 if [[ -n "$ZSTD_PYTHON" ]]; then
     "$ZSTD_PYTHON" - "$WORK/t.tar.gz" > "$WORK/t.xz" <<'PY'
@@ -95,20 +110,19 @@ import lzma, sys
 sys.stdout.buffer.write(lzma.compress(open(sys.argv[1], 'rb').read()))
 PY
     extract "$WORK/t.xz" "$WORK/x-xz"
-    # 裸 .xz 去掉后缀就是解出来的文件名：t.xz → t
+    # Removing the extension of a bare .xz gives the extracted file name: t.xz -> t
     if [[ -s "$WORK/x-xz/t" ]]; then
-        pass "裸 .xz 仍然能解"
+        pass "bare .xz still extracts"
     else
-        fail "裸 .xz 解不出来（rc=$RC, out=$(printf '%.200s' "$OUT")）"
+        fail "bare .xz did not extract (rc=$RC, out=$(printf '%.200s' "$OUT"))"
     fi
 else
-    skip "裸 .xz 需要 Python（lzma），本机没有可用解释器"
+    skip "bare .xz needs Python (lzma) and no usable interpreter is available"
 fi
 
-echo
-echo "========== 2. .tar.zst / .tzst =========="
+section ".tar.zst / .tzst"
 
-make_zstd_tar() {  # make_zstd_tar <输出文件>
+make_zstd_tar() {  # make_zstd_tar <output file>
     if [[ -n "$ZSTD_PYTHON" ]]; then
         tar -cf "$WORK/plain.tar" -C "$STAGE" .
         "$ZSTD_PYTHON" - "$WORK/plain.tar" > "$1" <<'PY'
@@ -127,22 +141,22 @@ PY
 
 if make_zstd_tar "$WORK/t.tar.zst"; then
     extract "$WORK/t.tar.zst" "$WORK/x-zst"
-    expect_tree ".tar.zst 能解" "$WORK/x-zst"
+    expect_tree ".tar.zst extracts" "$WORK/x-zst"
 
     cp "$WORK/t.tar.zst" "$WORK/t.tzst"
     extract "$WORK/t.tzst" "$WORK/x-tzst"
-    expect_tree ".tzst 别名能解" "$WORK/x-tzst"
+    expect_tree ".tzst alias extracts" "$WORK/x-tzst"
 else
-    skip ".tar.zst 需要能写 zstd 的 Python 3.14+ 或 zstd 命令，本机都没有"
+    skip ".tar.zst needs a Python 3.14+ able to write zstd or a zstd command, and neither is available"
 fi
 
-echo
-echo "========== 3. 用的是调用方给的 MW_PYTHON =========="
+section "The caller-supplied MW_PYTHON is used"
 
 SHIM="$WORK/pyshim"
 cat > "$SHIM" <<SHIMEOF
 #!/bin/bash
-# 记一笔再转给真解释器：证明 unarchive.sh 用的是 MW_PYTHON，不是 PATH 上的 python3
+# Record one hit before delegating to the real interpreter: proves unarchive.sh
+# uses MW_PYTHON and not whatever python3 is on PATH.
 echo "called" >> "$WORK/pyshim.log"
 exec ${ZSTD_PYTHON:-python3} "\$@"
 SHIMEOF
@@ -152,35 +166,34 @@ chmod +x "$SHIM"
 if [[ -n "$ZSTD_PYTHON" ]] && [[ -f "$WORK/t.tar.zst" ]]; then
     extract "$WORK/t.tar.zst" "$WORK/x-shim" "$SHIM"
     if [[ -s "$WORK/pyshim.log" ]]; then
-        pass "MW_PYTHON 被用来解压（没有绕回 PATH 上的 python3）"
-        expect_tree "MW_PYTHON 那条路解出来的内容也对" "$WORK/x-shim"
+        pass "MW_PYTHON is used for extraction (no fallback to python3 on PATH)"
+        expect_tree "the MW_PYTHON path extracts correct content too" "$WORK/x-shim"
     else
-        fail "MW_PYTHON 没有被调用（脚本还在用裸 python3）"
+        fail "MW_PYTHON was not called (the script still uses bare python3)"
     fi
 else
-    skip "MW_PYTHON 检查需要 zstd 解释器"
+    skip "the MW_PYTHON check needs a zstd interpreter"
 fi
 
-echo
-echo "========== 4. 认不出的扩展名必须失败 =========="
+section "An unknown extension must fail"
 
 printf 'not an archive\n' > "$WORK/t.weird"
 extract "$WORK/t.weird" "$WORK/x-weird"
 if [[ "$RC" -ne 0 && "$OUT" == *"Unsupported archive format"* ]]; then
-    pass "未知扩展名：非零退出并说明原因"
+    pass "unknown extension: non-zero exit and an explanation"
 else
-    fail "未知扩展名没有被拒绝（rc=$RC, out=$(printf '%.200s' "$OUT")）"
+    fail "unknown extension was not rejected (rc=$RC, out=$(printf '%.200s' "$OUT"))"
 fi
 
-echo
-echo "========== 5. 链接守卫：越界的在落盘前就拒 =========="
+section "Link guard: escaping links are refused before anything is written"
 
-# 软链接与硬链接都要测，但不是因为「多一种格式」：
-#   · symlink 有目标路径 —— 事后也能判，落盘前判是为了挡「写穿」；
-#   · hardlink 没有目标路径（就是同一个 inode），事后只能靠 st_nlink 反推，
-#     所以必须在解压时拦。
+# Test both symlinks and hardlinks, not because "another format" but because:
+#   - a symlink has a target path -- it can be judged afterwards too, but judging
+#     before writing blocks the write-through itself;
+#   - a hardlink has no target path (it is the same inode), so afterwards only
+#     st_nlink can infer it -- it must be caught during extraction.
 
-make_link_payload() {  # make_link_payload <输出> <形状>
+make_link_payload() {  # make_link_payload <output> <shape>
     "$ZSTD_PYTHON" - "$1" "$2" <<'PY'
 import io, sys, tarfile
 from compression import zstd
@@ -212,46 +225,46 @@ if [[ -n "$ZSTD_PYTHON" ]]; then
     make_link_payload "$WORK/esc.tar.zst" escape_symlink
     extract "$WORK/esc.tar.zst" "$WORK/y-esc"
     if [[ "$RC" -ne 0 ]]; then
-        pass "越界符号链接：解压期直接拒绝"
+        pass "escaping symlink: refused during extraction"
     else
-        fail "越界符号链接没被拒绝（rc=$RC, out=$(printf '%.160s' "$OUT")）"
+        fail "escaping symlink was not refused (rc=$RC, out=$(printf '%.160s' "$OUT"))"
     fi
-    [[ ! -e "$WORK/y-esc/lib/x" ]] && pass "拒绝后没有把那条链接留在盘上" \
-        || fail "拒绝后链接仍然落地"
+    [[ ! -e "$WORK/y-esc/lib/x" ]] && pass "the refused link was not left on disk" \
+        || fail "the refused link still landed on disk"
 
     make_link_payload "$WORK/sys.tar.zst" system_symlink
     extract "$WORK/sys.tar.zst" "$WORK/y-sys"
     if [[ "$RC" -eq 0 && -L "$WORK/y-sys/lib/ok" ]]; then
-        pass "指向 /usr/lib 的链接照常放行（豁免清单生效）"
+        pass "a link into /usr/lib is allowed (the exemption list applies)"
     else
-        fail "合法系统链接被误拒（rc=$RC, out=$(printf '%.160s' "$OUT")）"
+        fail "a legitimate system link was wrongly refused (rc=$RC, out=$(printf '%.160s' "$OUT"))"
     fi
 
     make_link_payload "$WORK/hard-out.tar.zst" hardlink_outside
     extract "$WORK/hard-out.tar.zst" "$WORK/y-hard-out"
     if [[ "$RC" -ne 0 && ! -e "$WORK/y-hard-out/lib/h" ]]; then
-        pass "绝对硬链接：解压期拒绝，且没有落地"
+        pass "absolute hardlink: refused during extraction and not written"
     else
-        fail "绝对硬链接没被拦（rc=$RC, out=$(printf '%.160s' "$OUT")）"
+        fail "absolute hardlink was not blocked (rc=$RC, out=$(printf '%.160s' "$OUT"))"
     fi
 
     make_link_payload "$WORK/hard-in.tar.zst" hardlink_inside
     extract "$WORK/hard-in.tar.zst" "$WORK/y-hard-in"
     if [[ "$RC" -eq 0 && -f "$WORK/y-hard-in/lib/h" ]]; then
-        pass "树内硬链接照常放行（不能把正常的包一起拒了）"
+        pass "an in-tree hardlink is allowed (do not reject normal packages)"
     else
-        fail "树内硬链接被误拒（rc=$RC, out=$(printf '%.160s' "$OUT")）"
+        fail "an in-tree hardlink was wrongly refused (rc=$RC, out=$(printf '%.160s' "$OUT"))"
     fi
 else
-    skip "链接守卫用例需要 zstd 解释器"
+    skip "the link-guard cases need a zstd interpreter"
 fi
 
-echo
-echo "----------------------------------------"
-echo "PASSED=$PASSED FAILED=$FAILED"
+log "===CONTENT==="
+log "Passed: $PASSED"
+log "Failed: $FAILED"
 if [[ "$FAILED" -ne 0 ]]; then
-    echo -e "${RED_BOLD}🌊 FAILED${RESET}"
+    log "FAIL: unarchive checks failed"
     exit 1
 fi
-echo -e "${GREEN}🌊 ALL PASSED${RESET}"
+log "All unarchive checks passed"
 exit 0

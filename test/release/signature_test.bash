@@ -1,112 +1,122 @@
 #!/bin/bash
 
 # signature_test.bash
-# GPG 验签的约定：公钥放在哪、怎么验、验不过怎么办。
+# GPG signature verification conventions: where public keys live, how to verify,
+# and what happens when verification fails.
 #
-# 为什么值得一条测试：验签决定「装不装得下去」，是一票否决的闸门。
-# 等它真被接上那天，坏掉的表现会是「所有人安装都失败」或者更糟 —— 「签名不匹配」
-# 被当成「没签名」放过去。所以这里的断言写的是语义，不是实现细节：
+# Why a test: verification decides "can the install proceed" and is a veto gate.
+# Once it is wired up, a broken implementation would look like "everyone's install
+# fails" or worse -- a "signature mismatch" treated as "unsigned" and passed
+# through. So the assertions describe semantics, not implementation details:
 #
-#   好签名 → ok；数据被改 → bad-signature；没签名对 → no-signature；
-#   Keys/ 空 → no-keys；没有 gpg → no-gpg（不是失败）。
+#   good signature -> ok; tampered data -> bad-signature; no signature -> no-signature;
+#   empty Keys/ -> no-keys; no gpg -> no-gpg (not a failure).
 #
-# 用一次性密钥对（临时 GNUPGHOME），不碰本机钥匙环，也不碰仓库里的 Keys/。
+# Uses a one-off key pair (temporary GNUPGHOME), never touches the local keyring
+# or the repo's Keys/.
 
-# 语言：install.sh 会按 locale / 系统首选语言自动切中文，断言因此会随开发者的
-# 系统语言漂（中文 Mac 上所有英文断言一起红）。这里钉成英文 + 清掉外层的覆盖，
-# 专测语言的那几段自己显式给 LANG。
+set -eEuo pipefail
+set -x
+
+# Pin the language: install.sh switches to Chinese from locale / system preference,
+# so assertions would drift with the developer's system language (all English
+# assertions turn red on a Chinese Mac). The language-specific sections set LANG
+# explicitly themselves.
 unset MACWAVE_LANG LC_ALL LC_MESSAGES
 export LANG=en_US.UTF-8
-
-set -u
-
-RED_BOLD='\033[1;31m'
-GREEN='\033[32m'
-RESET='\033[0m'
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
 source "$REPO_DIR/scripts/components.sh"
 
+TEST_DIR="/tmp/sw_signature"
+RESULTS="$TEST_DIR/results/signature.log"
+rm -rf "$TEST_DIR"; mkdir -p "$TEST_DIR/results"
+
 PASSED=0
 FAILED=0
 SKIPPED=0
-pass() { echo -e "  ${GREEN}✅ $1${RESET}"; PASSED=$((PASSED + 1)); }
-fail() { echo -e "  ${RED_BOLD}❌ $1${RESET}"; FAILED=$((FAILED + 1)); }
-skip() { echo -e "  ${YELLOW}⏭  $1${RESET}"; SKIPPED=$((SKIPPED + 1)); }
-YELLOW='\033[33m'
+log() { echo -e "$1" | tee -a "$RESULTS"; }
+section() { log "===CONTENT==="; log "$1"; }
+pass() { log "PASS: $1"; PASSED=$((PASSED + 1)); }
+fail() { log "FAIL: $1"; FAILED=$((FAILED + 1)); }
+skip() { log "SKIP: $1"; SKIPPED=$((SKIPPED + 1)); }
 
-echo "========== 1. 公钥放在哪：仓库 Keys/ 与安装树 <prefix>/Keys/ =========="
+section "Where public keys live: repo Keys/ and install tree <prefix>/Keys/"
 
 if [[ -d "$REPO_DIR/Keys" ]]; then
-    pass "仓库里有 Keys/"
+    pass "the repo has Keys/"
 else
-    fail "仓库里没有 Keys/"
+    fail "the repo has no Keys/"
 fi
 
 if grep -qx "Keys" <(sed -e 's/#.*//' "$REPO_DIR/scripts/assets.txt" | tr -d ' ');
 then
-    pass "Keys/ 列在 scripts/assets.txt 里（随安装清单下发）"
+    pass "Keys/ is listed in scripts/assets.txt (shipped with the install manifest)"
 else
-    fail "Keys/ 不在 scripts/assets.txt 里，装上之后就没有公钥可验"
+    fail "Keys/ is not in scripts/assets.txt, so there would be no public key after install"
 fi
 
-# 只有公钥该在这里：私钥（BEGIN PGP PRIVATE KEY BLOCK）出现在仓库里就是事故
+# Only public keys belong here: a private key (BEGIN PGP PRIVATE KEY BLOCK) in the
+# repo is an incident
 if grep -rl "BEGIN PGP PRIVATE KEY" "$REPO_DIR/Keys" 2>/dev/null | grep -q .; then
-    fail "Keys/ 里有私钥（BEGIN PGP PRIVATE KEY）—— 私钥不进仓库"
+    fail "Keys/ contains a private key (BEGIN PGP PRIVATE KEY) -- private keys must not enter the repo"
 else
-    pass "Keys/ 里没有私钥"
+    pass "Keys/ contains no private key"
 fi
 
-# 目录里只该有公钥与说明；散落的其它文件会被当成「公钥」去 import
-# 说明文件叫 README.md 还是 description.md 都算「说明」（2026-11-19 从前者改名成后者，
-# 下个版本才随发布线铺开，所以两个名字都要认）。
+# Only public keys and a description file belong here; stray files would be imported
+# as "public keys". The description file counts as a description whether it is
+# named README.md or description.md (renamed from the former to the latter on
+# 2026-11-19, rolled out with the next release line, so both names count).
 STRAY=$(find "$REPO_DIR/Keys" -type f ! -name '*.asc' ! -name '*.gpg' ! -name '*.pub' \
-        ! -name '*.pem' ! -name 'README.md' ! -name 'description.md' 2>/dev/null)
+        ! -name '*.pem' ! -name 'README.md' ! -name 'description.md' 2>/dev/null || true)
 if [[ -z "$STRAY" ]]; then
-    pass "Keys/ 里只有公钥（*.asc / *.gpg / *.pub / *.pem）与说明文件"
+    pass "Keys/ only holds public keys (*.asc / *.gpg / *.pub / *.pem) and a description file"
 else
-    fail "Keys/ 里有不认的文件：$STRAY"
+    fail "Keys/ contains unrecognized files: $STRAY"
 fi
 
-echo "========== 2. 安装器会准备 <prefix>/Keys =========="
+section "The installer prepares <prefix>/Keys"
 
 if grep -q 'KEYS_DIR="\$PREFIX/Keys"' "$REPO_DIR/lib/install.sh"; then
-    pass "install.sh 定义了 KEYS_DIR=\$PREFIX/Keys"
+    pass "install.sh defines KEYS_DIR=\$PREFIX/Keys"
 else
-    fail "install.sh 没有定义 KEYS_DIR=\$PREFIX/Keys"
+    fail "install.sh does not define KEYS_DIR=\$PREFIX/Keys"
 fi
 if grep -q 'mkdir -p "\$KEYS_DIR"' "$REPO_DIR/lib/install.sh"; then
-    pass "install.sh 会建这个目录"
+    pass "install.sh creates this directory"
 else
-    fail "install.sh 没有建 Keys 目录"
+    fail "install.sh does not create the Keys directory"
 fi
-# 资源目录不该进 sys.path：Keys 里没有 .py，进了只会让 import 去翻它
+# A resource directory must not enter sys.path: Keys has no .py, adding it would
+# just make imports scan it
 if grep -q 'PREFIX / "Keys"' "$REPO_DIR/lib/wave.py"; then
-    fail "lib/wave.py 把 Keys 加进了 sys.path（它是资源目录）"
+    fail "lib/wave.py adds Keys to sys.path (it is a resource directory)"
 else
-    pass "lib/wave.py 没有把 Keys 当成组件"
+    pass "lib/wave.py does not treat Keys as a component"
 fi
 
-echo "========== 3. 验签语义（一次性密钥对，测 lib/selfupdate.py 的 _verify）=========="
+section "Signature verification semantics (one-off key pair, testing lib/selfupdate.py _verify)"
 #
-# 验签在 0.1.0 挪到了 Python：自更新是「取目标 tag 的 install.sh 与它的 .sig、
-# 验签、执行」（lib/selfupdate.py 的 run_installer）。这里用一次性 RSA 密钥对钉住
-# 语义，不碰仓库里的 Keys/ —— 那把私钥按设计不在仓库里。
+# Verification moved to Python in 0.1.0: self-update is "take the target tag's
+# install.sh and its .sig, verify, run" (run_installer in lib/selfupdate.py).
+# A one-off RSA key pair pins the semantics here without touching the repo's
+# Keys/ -- that private key is by design not in the repo.
 
 WORK_RSA="$(mktemp -d)"
 trap 'rm -rf "$WORK_RSA"' EXIT
 
 openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 \
-    -out "$WORK_RSA/priv.pem" 2>/dev/null
-openssl pkey -in "$WORK_RSA/priv.pem" -pubout -out "$WORK_RSA/pub.pem" 2>/dev/null
+    -out "$WORK_RSA/priv.pem" 2>/dev/null || true
+openssl pkey -in "$WORK_RSA/priv.pem" -pubout -out "$WORK_RSA/pub.pem" 2>/dev/null || true
 printf 'version = "0.1.0"\n' > "$WORK_RSA/data"
 openssl dgst -sha256 -sign "$WORK_RSA/priv.pem" \
-    -out "$WORK_RSA/data.sig" "$WORK_RSA/data" 2>/dev/null
+    -out "$WORK_RSA/data.sig" "$WORK_RSA/data" 2>/dev/null || true
 printf 'version = "9.9.9"\n' > "$WORK_RSA/tampered"
 
 verify_with_python() {
-    # verify_with_python <data> <sig> <pub> → 打印 ok / bad
+    # verify_with_python <data> <sig> <pub> -> prints ok / bad
     PYTHONPATH="$(component_paths)" python3 -c '
 import sys
 import selfupdate
@@ -115,47 +125,51 @@ sys.exit(0 if selfupdate._verify(sys.argv[1], sys.argv[2], sys.argv[3]) else 1)
 }
 
 check_verify() {
-    # check_verify <说明> <数据> <签名> <期望 ok|bad>
+    # check_verify <description> <data> <sig> <expected ok|bad>
     local label="$1" data="$2" sig="$3" want="$4" got
     got="$(verify_with_python "$data" "$sig" "$WORK_RSA/pub.pem")"
     if [[ "$got" == "$want" ]]; then
         pass "$label"
     else
-        fail "${label}（期望 ${want}，实际 ${got}）"
+        fail "$label (expected $want, got $got)"
     fi
 }
 
-check_verify "好签名 → 通过" "$WORK_RSA/data" "$WORK_RSA/data.sig" "ok"
-check_verify "数据被改 → 不通过" "$WORK_RSA/tampered" "$WORK_RSA/data.sig" "bad"
-check_verify "签名对不上 → 不通过" "$WORK_RSA/data" "$WORK_RSA/tampered" "bad"
+check_verify "good signature -> passes" "$WORK_RSA/data" "$WORK_RSA/data.sig" "ok"
+check_verify "tampered data -> fails" "$WORK_RSA/tampered" "$WORK_RSA/data.sig" "bad"
+check_verify "signature mismatch -> fails" "$WORK_RSA/data" "$WORK_RSA/tampered" "bad"
 
 echo
-echo "========== 4. 内嵌 RSA 公钥与仓库里那份必须一致 =========="
+section "Embedded RSA public key must match the one in the repo"
 
 if python3 "$REPO_DIR/scripts/embed_rsa_pub.py" --check > /dev/null 2>&1; then
-    pass "lib/install.sh 与 lib/selfupdate.py 内置的公钥都与 Keys/macwave-rsa.pub.pem 一致"
+    pass "the embedded public keys in lib/install.sh and lib/selfupdate.py match Keys/macwave-rsa.pub.pem"
 else
-    fail "内置公钥与 Keys/macwave-rsa.pub.pem 不一致（跑 python3 scripts/embed_rsa_pub.py）"
+    fail "embedded public key differs from Keys/macwave-rsa.pub.pem (run python3 scripts/embed_rsa_pub.py)"
 fi
 
 if [[ -f "$REPO_DIR/Keys/macwave-rsa.pub.pem" ]] &&
     openssl pkey -pubin -in "$REPO_DIR/Keys/macwave-rsa.pub.pem" -noout 2> /dev/null
 then
-    pass "Keys/macwave-rsa.pub.pem 是可解析的 PEM 公钥"
+    pass "Keys/macwave-rsa.pub.pem is a parseable PEM public key"
 else
-    fail "Keys/macwave-rsa.pub.pem 缺失或解析不了"
+    fail "Keys/macwave-rsa.pub.pem is missing or unparseable"
 fi
 
-# Python 侧从安装树里的 lib/install.sh 抠这把公钥当锚点（不从 Keys/ 读 —— 那是自证）
+# The Python side extracts this key from lib/install.sh in the install tree as an
+# anchor (not from Keys/ -- that would be self-certifying)
 if PYTHONPATH="$(component_paths)" python3 -c '
 import sys
 import selfupdate
 sys.exit(0 if selfupdate._trusted_pub() else 1)
 ' > /dev/null 2>&1; then
-    pass "lib/selfupdate.py 能找到内置公钥锚点"
+    pass "lib/selfupdate.py finds the embedded public key anchor"
 else
-    fail "lib/selfupdate.py 找不到内置公钥锚点"
+    fail "lib/selfupdate.py cannot find the embedded public key anchor"
 fi
 
 echo
-echo "=========================================="
+section "Summary"
+log "Passed: $PASSED"
+log "Failed: $FAILED"
+[[ "$FAILED" -eq 0 ]] || exit 1

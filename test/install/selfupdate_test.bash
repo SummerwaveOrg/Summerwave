@@ -1,12 +1,15 @@
 #!/bin/bash
 
 # selfupdate_test.bash
-# selfupdate 回归：版本数据解析 → 已是最新时的短路 → 跨大版本被拒绝 → 同大版本的端到端自更新
+# selfupdate 回归：版本数据解析 -> 已是最新时的短路 -> 跨大版本被拒绝 -> 同大版本的端到端自更新
 # 最后一步会真的把安装目录更新一遍，所以放在 CI 的最后执行。
 
 # 语言：install.sh 会按 locale / 系统首选语言自动切中文，断言因此会随开发者的
 # 系统语言漂（中文 Mac 上所有英文断言一起红）。这里钉成英文 + 清掉外层的覆盖，
 # 专测语言的那几段自己显式给 LANG。
+set -eEuo pipefail
+set -x
+
 unset MACWAVE_LANG LC_ALL LC_MESSAGES
 export LANG=en_US.UTF-8
 
@@ -14,21 +17,27 @@ export LANG=en_US.UTF-8
 # （不通过就不装）。真实验签由 signature_test.bash 单独覆盖，这里放开。
 export MACWAVE_ALLOW_UNSIGNED=1
 
-set -e
-
-RED_BOLD='\033[1;31m'
-GREEN='\033[32m'
-YELLOW='\033[33m'
-RESET='\033[0m'
-
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
 source "$REPO_DIR/scripts/components.sh"
+
+TEST_DIR="/tmp/sw_selfupdate_test"
+RESULTS="$TEST_DIR/results/selfupdate_test.log"
+rm -rf "$TEST_DIR"
+mkdir -p "$TEST_DIR/results"
+
+PASSED=0
+FAILED=0
+log() { echo -e "$1" | tee -a "$RESULTS"; }
+section() { log "===CONTENT==="; log "$1"; }
+pass() { log "PASS: $1"; PASSED=$((PASSED + 1)); }
+fail() { log "FAIL: $1"; }
+
 WAVE_BIN="$REPO_DIR/lib/wave.py"
 SELFUPDATE_PY="$REPO_DIR/lib/selfupdate.py"
 
 if [[ ! -f "$WAVE_BIN" ]]; then
-    echo -e "${RED_BOLD}🌊 Error: wave.py not found at $WAVE_BIN${RESET}"
+    log "Error: wave.py not found at $WAVE_BIN"
     exit 1
 fi
 
@@ -68,8 +77,6 @@ state_version() {
 }
 write_state_version "4.0.0"
 
-FAILED=0
-
 # ==========================================
 # 0. 本地假发布站点（下面几段都靠它，全程离线）
 # ==========================================
@@ -82,7 +89,7 @@ SU_WORK="$(mktemp -d)"
 # `wait` 必须吞掉返回值：本脚本开了 set -e，而被 TERM 掉的子进程会让 wait 返回
 # 143，set -e 于是把「所有断言都通过」的脚本判成失败（退出码 143，日志里最后一句
 # 却是 All selfupdate tests passed）。
-trap 'kill "$SU_SERVER_PID" 2>/dev/null; wait "$SU_SERVER_PID" 2>/dev/null || true; rm -rf "$SU_WORK" "$SU_ROOT"' EXIT
+trap 'kill "${SU_SERVER_PID:-}" 2>/dev/null || true; wait "${SU_SERVER_PID:-}" 2>/dev/null || true; rm -rf "$SU_WORK" "$SU_ROOT"' EXIT
 
 SU_RELEASE_ROOT="$SU_WORK/release"
 SU_TAG="v4.0.1@2026-01-01T0000Z"
@@ -147,7 +154,7 @@ export SUMMERWAVE_PYTHON_DOMAIN="file://$SU_WORK/python"
 # 1. 版本数据解析与版本比较（离线，不碰网络）
 # ==========================================
 
-echo "========== parse version data =========="
+section "Parse version data"
 
 if python3 - "$SELFUPDATE_PY" << 'PYEOF'
 import importlib.util
@@ -207,20 +214,19 @@ assert module.version_key('2026.11.26-15:52:43') > module.version_key('4.4.1')
 # 老版本号之间仍按 PEP 440（老机器、老数据还要读得懂）
 assert module.version_key('4.4.0') > module.version_key('4.4.0-beta1')
 
-print('🌊 Parsing and version comparison OK')
+print('Parsing and version comparison OK')
 PYEOF
 then
-    echo -e "${GREEN}🌊 OK: parse version data${RESET}"
+    pass "parse version data"
 else
-    echo -e "${RED_BOLD}🌊 FAIL: parse version data${RESET}"
-    FAILED=$((FAILED + 1))
+    fail "parse version data"
 fi
 
 # ==========================================
 # 2. 已是最新时必须短路（不会去执行 update_command）
 # ==========================================
 
-echo "========== already up to date =========="
+section "Already up to date"
 
 # 要「确实已是最新」就得用带构建时刻的版本串：client_key 把没有 @<时刻> 的
 # 老式版本号一律排在发布版之前，所以 9999.0 其实比 4.0.1@2026-… **旧**，
@@ -233,10 +239,9 @@ python3 "$WAVE_BIN" selfupdate > "$LOG_FILE" 2>&1 || RC=$?
 cat "$LOG_FILE"
 
 if [[ "$RC" -eq 0 ]] && grep -q 'already up to date' "$LOG_FILE"; then
-    echo -e "${GREEN}🌊 OK: reports up to date${RESET}"
+    pass "reports up to date"
 else
-    echo -e "${RED_BOLD}🌊 FAIL: expected an up-to-date short circuit (exit $RC)${RESET}"
-    FAILED=$((FAILED + 1))
+    fail "expected an up-to-date short circuit (exit $RC)"
 fi
 rm -f "$LOG_FILE"
 
@@ -244,7 +249,7 @@ rm -f "$LOG_FILE"
 # 2.5 --dry-run：只说会做什么，什么都不做
 # ==========================================
 
-echo "========== --dry-run changes nothing =========="
+section "--dry-run changes nothing"
 
 # 装的是 4.0.0、上面那份版本数据是 4.0.1：同大版本、确实有得升。
 # 协议这一段也该被「问一次」——dry run 只许说，不许问（下面喂 /dev/null，
@@ -262,17 +267,15 @@ grep -q 'Nothing was downloaded and nothing was changed' "$LOG_FILE" || DRY_OK=n
 # 真更新才会打印这句（run_installer 的第一行）
 grep -q 'Downloading the installer' "$LOG_FILE" && DRY_OK=no
 if [[ "$RC" -eq 0 && "$DRY_OK" == "yes" ]]; then
-    echo -e "${GREEN}🌊 OK: dry run reports the plan and exits 0${RESET}"
+    pass "dry run reports the plan and exits 0"
 else
-    echo -e "${RED_BOLD}🌊 FAIL: --dry-run did not behave (exit $RC)${RESET}"
-    FAILED=$((FAILED + 1))
+    fail "--dry-run did not behave (exit $RC)"
 fi
 
 if [[ "$(state_version)" == "4.0.0" ]]; then
-    echo -e "${GREEN}🌊 OK: state untouched by --dry-run${RESET}"
+    pass "state untouched by --dry-run"
 else
-    echo -e "${RED_BOLD}🌊 FAIL: --dry-run changed the state file${RESET}"
-    FAILED=$((FAILED + 1))
+    fail "--dry-run changed the state file"
 fi
 
 rm -f "$LOG_FILE"
@@ -284,7 +287,7 @@ rm -f "$LOG_FILE"
 # 这条旗标以前**不在白名单里却被静默忽略**，于是 `wave selfupdate --check`
 # 会直接开始更新 —— 一个「先看看」的旗标反过来改系统，是最坏的一种意外。
 
-echo "========== --check reports and changes nothing =========="
+section "--check reports and changes nothing"
 
 write_state_version "4.0.0"     # 版本数据是 4.0.1，确实有得升
 
@@ -300,16 +303,14 @@ grep -q 'to install it' "$LOG_FILE" || CHECK_OK=no
 grep -q 'Downloading the installer' "$LOG_FILE" && CHECK_OK=no
 grep -q 'Installer signature' "$LOG_FILE" && CHECK_OK=no
 if [[ "$RC" -eq 0 && "$CHECK_OK" == "yes" ]]; then
-    echo -e "${GREEN}🌊 OK: --check reports the newer version${RESET}"
+    pass "--check reports the newer version"
 else
-    echo -e "${RED_BOLD}🌊 FAIL: --check did not report correctly (exit $RC)${RESET}"
-    FAILED=$((FAILED + 1))
+    fail "--check did not report correctly (exit $RC)"
 fi
 if [[ "$(state_version)" == "4.0.0" ]]; then
-    echo -e "${GREEN}🌊 OK: state untouched by --check${RESET}"
+    pass "state untouched by --check"
 else
-    echo -e "${RED_BOLD}🌊 FAIL: --check changed the state file${RESET}"
-    FAILED=$((FAILED + 1))
+    fail "--check changed the state file"
 fi
 rm -f "$LOG_FILE"
 
@@ -325,11 +326,10 @@ assert data["current"].startswith("4.0.0"), data
 assert data["latest"] == "4.0.1", data
 JSON_CHECK
 if [[ "$JSON_OK" == "yes" ]]; then
-    echo -e "${GREEN}🌊 OK: --check --json is pure JSON with the same verdict${RESET}"
+    pass "--check --json is pure JSON with the same verdict"
 else
-    echo -e "${RED_BOLD}🌊 FAIL: --check --json was not parseable or said the wrong thing${RESET}"
+    fail "--check --json was not parseable or said the wrong thing"
     cat "$LOG_FILE"
-    FAILED=$((FAILED + 1))
 fi
 rm -f "$LOG_FILE"
 
@@ -340,11 +340,10 @@ write_state_version "4.0.1@2026-01-01T0000Z"
 LOG_FILE="$(mktemp)"
 python3 "$WAVE_BIN" selfupdate --check < /dev/null > "$LOG_FILE" 2>&1 || true
 if grep -q 'is up to date' "$LOG_FILE" && ! grep -q 'A newer Summerwave' "$LOG_FILE"; then
-    echo -e "${GREEN}🌊 OK: --check says up to date when it is${RESET}"
+    pass "--check says up to date when it is"
 else
-    echo -e "${RED_BOLD}🌊 FAIL: --check got the up-to-date case wrong${RESET}"
+    fail "--check got the up-to-date case wrong"
     cat "$LOG_FILE"
-    FAILED=$((FAILED + 1))
 fi
 rm -f "$LOG_FILE"
 
@@ -352,7 +351,7 @@ rm -f "$LOG_FILE"
 # 2.7 wave changelog：把 release 正文打印到终端
 # ==========================================
 
-echo "========== wave changelog =========="
+section "wave changelog"
 
 mkdir -p "$SU_RELEASE_ROOT/list"
 python3 - "$SU_RELEASE_ROOT/list/100" "$SU_RELEASE_ROOT/latest" <<'PYCHANGE'
@@ -374,39 +373,38 @@ PYCHANGE
 
 OUT_CHANGELOG=$(python3 "$WAVE_BIN" changelog < /dev/null 2>&1 || true)
 printf '%s\n' "$OUT_CHANGELOG" | grep -q 'Fix alpha' \
-    && echo -e "${GREEN}🌊 OK: changelog prints the latest release notes${RESET}" \
-    || { echo -e "${RED_BOLD}🌊 FAIL: changelog did not print the latest notes${RESET}"; FAILED=$((FAILED + 1)); }
+    && pass "changelog prints the latest release notes" \
+    || { fail "changelog did not print the latest notes"; }
 printf '%s\n' "$OUT_CHANGELOG" | grep -q '修复 alpha' \
-    && { echo -e "${RED_BOLD}🌊 FAIL: default changelog included Chinese section${RESET}"; FAILED=$((FAILED + 1)); } \
-    || echo -e "${GREEN}🌊 OK: default changelog picks the English section${RESET}"
+    && { fail "default changelog included Chinese section"; } \
+    || pass "default changelog picks the English section"
 
 OUT_ZH=$(python3 "$WAVE_BIN" changelog --zh < /dev/null 2>&1 || true)
 printf '%s\n' "$OUT_ZH" | grep -q '修复 alpha' \
-    && echo -e "${GREEN}🌊 OK: changelog --zh prints the Chinese section${RESET}" \
-    || { echo -e "${RED_BOLD}🌊 FAIL: changelog --zh did not print Chinese${RESET}"; FAILED=$((FAILED + 1)); }
+    && pass "changelog --zh prints the Chinese section" \
+    || { fail "changelog --zh did not print Chinese"; }
 printf '%s\n' "$OUT_ZH" | grep -q 'Fix alpha' \
-    && { echo -e "${RED_BOLD}🌊 FAIL: changelog --zh also printed English${RESET}"; FAILED=$((FAILED + 1)); } \
-    || echo -e "${GREEN}🌊 OK: changelog --zh omits the English section${RESET}"
+    && { fail "changelog --zh also printed English"; } \
+    || pass "changelog --zh omits the English section"
 
 OUT_OLD=$(python3 "$WAVE_BIN" changelog 4.0.0 < /dev/null 2>&1 || true)
 printf '%s\n' "$OUT_OLD" | grep -q 'Old note' \
-    && echo -e "${GREEN}🌊 OK: changelog <version> picks that version${RESET}" \
-    || { echo -e "${RED_BOLD}🌊 FAIL: changelog 4.0.0 did not match the tag${RESET}"; FAILED=$((FAILED + 1)); }
+    && pass "changelog <version> picks that version" \
+    || { fail "changelog 4.0.0 did not match the tag"; }
 
 OUT_MISS=$(python3 "$WAVE_BIN" changelog 9.9.9 < /dev/null 2>&1 || true)
 printf '%s\n' "$OUT_MISS" | grep -q 'no release named' \
-    && echo -e "${GREEN}🌊 OK: changelog reports an unknown version${RESET}" \
-    || { echo -e "${RED_BOLD}🌊 FAIL: changelog did not report unknown version${RESET}"; FAILED=$((FAILED + 1)); }
+    && pass "changelog reports an unknown version" \
+    || { fail "changelog did not report unknown version"; }
 
 # --check 的提示要把 wave changelog 告诉用户
 write_state_version "4.0.0"
 LOG_FILE="$(mktemp)"
 python3 "$WAVE_BIN" selfupdate --check < /dev/null > "$LOG_FILE" 2>&1 || true
 if grep -q 'wave changelog' "$LOG_FILE"; then
-    echo -e "${GREEN}🌊 OK: selfupdate --check points at wave changelog${RESET}"
+    pass "selfupdate --check points at wave changelog"
 else
-    echo -e "${RED_BOLD}🌊 FAIL: selfupdate --check did not mention wave changelog${RESET}"
-    FAILED=$((FAILED + 1))
+    fail "selfupdate --check did not mention wave changelog"
 fi
 rm -f "$LOG_FILE"
 
@@ -417,7 +415,7 @@ rm -f "$LOG_FILE"
 # 新版确实存在，但不能用自更新装进去（布局变更到 prune 也不敢自动删、需要新解释器、
 # 换了仓库/分支、给老版本线的回溯修复包）。入口只有一个：wave selfupdate。
 
-echo "========== a blocked release is not self-updated =========="
+section "A blocked release is not self-updated"
 
 cp "$STATE_FILE" "$SU_WORK/config.sh.bak"
 # 装的是比目标更旧的版本，于是「确实有新版」这条路径走得通
@@ -434,24 +432,21 @@ python3 "$WAVE_BIN" selfupdate > "$LOG_FILE" 2>&1 || RC=$?
 cat "$LOG_FILE"
 
 if [[ "$RC" -eq 0 ]] && grep -q 'cannot be installed with selfupdate' "$LOG_FILE"; then
-    echo -e "${GREEN}🌊 OK: wave selfupdate refuses a blocked release${RESET}"
+    pass "wave selfupdate refuses a blocked release"
 else
-    echo -e "${RED_BOLD}🌊 FAIL: expected a refusal for a blocked release (exit $RC)${RESET}"
-    FAILED=$((FAILED + 1))
+    fail "expected a refusal for a blocked release (exit $RC)"
 fi
 if grep -q 'layout changed' "$LOG_FILE" && grep -q 'install.sh' "$LOG_FILE"; then
-    echo -e "${GREEN}🌊 OK: the refusal carries the reason and the way out${RESET}"
+    pass "the refusal carries the reason and the way out"
 else
-    echo -e "${RED_BOLD}🌊 FAIL: the refusal does not say why or what to do${RESET}"
-    FAILED=$((FAILED + 1))
+    fail "the refusal does not say why or what to do"
 fi
 rm -f "$LOG_FILE"
 
 if [[ "$(state_version)" == "$INSTALLED_VERSION_FOR_BLOCK" ]]; then
-    echo -e "${GREEN}🌊 OK: state untouched by the refusal${RESET}"
+    pass "state untouched by the refusal"
 else
-    echo -e "${RED_BOLD}🌊 FAIL: the refusal changed the state file${RESET}"
-    FAILED=$((FAILED + 1))
+    fail "the refusal changed the state file"
 fi
 
 create_release "$SU_TAG"
@@ -461,17 +456,17 @@ cp "$SU_WORK/config.sh.bak" "$STATE_FILE"
 # 3.6 协议更新：装的是 4.4.0 或更早时必须问一次
 # ==========================================
 
-echo "========== 自更新：取 install.sh + 验签 + 执行 =========="
+section "Selfupdate: fetch install.sh, verify signature, execute"
 #
 # 0.1.0 起自更新退化成「取目标 tag 的 install.sh 与它的 .sig、验签、执行」。这里
 # 盯住四条语义：
-#   ① 好签名 → 脚本真的被执行
-#   ② 签名对不上 → 不执行，且没有留下半个文件
-#   ③ 下载中断 → 不留残缺的 install.sh
+#   ① 好签名 -> 脚本真的被执行
+#   ② 签名对不上 -> 不执行，且没有留下半个文件
+#   ③ 下载中断 -> 不留残缺的 install.sh
 #   ④ 镜像模式下按**文件名**寻址（GitHub 才用 asset id）—— 国内必须能整条走镜像
 
 WORK_SU="$(mktemp -d)"
-PYTHONPATH="$(component_paths)" python3 - "$WORK_SU" <<'PY'
+RESULTS="$RESULTS" PYTHONPATH="$(component_paths)" python3 - "$WORK_SU" <<'PY'
 import os
 import shutil
 import subprocess
@@ -485,11 +480,12 @@ failures = 0
 
 def check(label, ok, detail=""):
     global failures
-    if ok:
-        print(f"  \u2705 {label}")
-    else:
+    line = ("  PASS: " if ok else "  FAIL: ") + label + (f" ({detail})" if detail and not ok else "")
+    print(line)
+    with open(os.environ["RESULTS"], "a", encoding="utf-8") as handle:
+        handle.write(line + "\n")
+    if not ok:
         failures += 1
-        print(f"  \u274c {label}" + (f"\uff08{detail}\uff09" if detail else ""))
 
 
 def make_keypair():
@@ -534,7 +530,7 @@ def run(marker):
     return selfupdate.run_installer("v0.1.0@test", env, 60)
 
 
-# ① 好签名 → 执行，且明确告知安装器这是升级模式
+# ① 好签名 -> 执行，且明确告知安装器这是升级模式
 script = os.path.join(work, "install.sh")
 marker = os.path.join(work, "ran")
 mode_file = os.path.join(work, "installer-selfupdate")
@@ -547,11 +543,11 @@ with open(script, "w", encoding="utf-8") as handle:
 sig = sign(script)
 fake_release(script, sig)
 result = run(marker)
-check("好签名 → install.sh 真的被执行", result.returncode == 0 and os.path.exists(marker))
-check("install.sh 收到 MACWAVE_SELFUPDATE=1",
+check("good signature -> install.sh really runs", result.returncode == 0 and os.path.exists(marker))
+check("install.sh receives MACWAVE_SELFUPDATE=1",
       os.path.exists(mode_file) and open(mode_file, encoding="utf-8").read() == "1")
 
-# ② 数据被改 → 拒绝，且不执行
+# ② 数据被改 -> 拒绝，且不执行
 if os.path.exists(marker):
     os.unlink(marker)
 with open(script, "a", encoding="utf-8") as handle:
@@ -559,11 +555,11 @@ with open(script, "a", encoding="utf-8") as handle:
 fake_release(script, sig)
 try:
     run(marker)
-    check("数据被改 → 拒绝执行", False, "居然没有退出")
+    check("modified data -> refuse to execute", False, "it did not exit")
 except SystemExit as error:
-    check("数据被改 → 拒绝执行", error.code == 1 and not os.path.exists(marker))
+    check("modified data -> refuse to execute", error.code == 1 and not os.path.exists(marker))
 
-# ③ 下载中断 → 不留半个文件（只换掉 urlopen，原子写那段是真代码）
+# ③ 下载中断 -> 不留半个文件（只换掉 urlopen，原子写那段是真代码）
 class _Boom:
     def __enter__(self):
         return self
@@ -581,8 +577,8 @@ try:
     real_download(3, "v0.1.2", dest)
 except OSError:
     pass
-check("下载中断 → 目标文件不存在", not os.path.exists(dest))
-check("下载中断 → .part 被清掉",
+check("download interrupted -> destination file does not exist", not os.path.exists(dest))
+check("download interrupted -> .part is cleaned up",
       not [n for n in os.listdir(work) if n.startswith("atomic.bin")])
 
 # ④ 镜像模式的寻址：GitHub 只认 asset id，静态站只认文件名
@@ -609,17 +605,17 @@ def _capture(request, **kwargs):
 selfupdate.urllib.request.urlopen = _capture
 
 os.environ["SUMMERWAVE_RELEASE_DOMAIN"] = "https://mirror.example.com/Summerwave"
-check("镜像域名判定为非 GitHub", selfupdate.is_github_release_api() is False)
+check("mirror domain is judged non-GitHub", selfupdate.is_github_release_api() is False)
 real_download("install.sh", "v0.1.2", os.path.join(work, "never"))
-check("镜像按文件名拼 URL",
+check("mirror builds the URL from the file name",
       seen.get("url", "").endswith("/download/v0.1.2/install.sh"),
       seen.get("url", ""))
 
 os.environ["SUMMERWAVE_RELEASE_DOMAIN"] = \
     "https://api.github.com/repos/SummerwaveOrg/Summerwave"
-check("GitHub 域名判定为 GitHub", selfupdate.is_github_release_api() is True)
+check("GitHub domain is judged GitHub", selfupdate.is_github_release_api() is True)
 real_download(12345, "v0.1.2", os.path.join(work, "never"))
-check("GitHub 按 asset id 拼 URL",
+check("GitHub builds the URL from the asset id",
       seen.get("url", "").endswith("/releases/assets/12345"), seen.get("url", ""))
 
 # ⑤ 镜像地址带 user:pass@ 时必须走 curl。urllib 会把 user:pass@host 当成
@@ -643,10 +639,10 @@ os.environ["SUMMERWAVE_RELEASE_DOMAIN"] = \
     "https://user:pass@mirror.example.com/Summerwave"
 dest = os.path.join(work, "with-auth.sh")
 real_download("install.sh", "v0.1.2", dest)
-check("带凭据的镜像下载走 curl",
+check("a credentialed mirror download goes through curl",
       os.path.exists(dest) and "-o" in seen.get("curl", []),
       seen.get("curl", []))
-check("curl 收到带凭据的 URL",
+check("curl receives the credentialed URL",
       any("user:pass@mirror.example.com" in str(arg) for arg in seen.get("curl", [])),
       seen.get("curl", []))
 selfupdate.subprocess.run = saved_run
@@ -661,13 +657,13 @@ PY
 if [[ "$?" == "0" ]]; then
     :
 else
-    fail "自更新 run_installer 的语义"
+    fail "selfupdate run_installer semantics"
 fi
 rm -rf "$WORK_SU"
 
-echo "========== every command resolves to a module =========="
+section "Every command resolves to a module"
 
-if python3 - "$PREFIX" << 'PYEOF'
+if python3 - "${PREFIX:-}" << 'PYEOF'
 import os
 import sys
 
@@ -685,7 +681,7 @@ spec.loader.exec_module(commands_module)
 
 commands = [(entry.name, entry.module) for entry in commands_module.COMMANDS]
 if not commands:
-    print('🌊 Error: could not read any entry from cli/commands.py')
+    print('Error: could not read any entry from cli/commands.py')
     sys.exit(1)
 
 missing = []
@@ -695,30 +691,29 @@ for command, module in commands:
         missing.append(f'{command} -> {module}.py')
 
 if missing:
-    print('🌊 Error: these commands have no module file: ' + ', '.join(missing))
+    print('Error: these commands have no module file: ' + ', '.join(missing))
     sys.exit(1)
 
-print(f'🌊 All {len(commands)} command(s) resolve to a module file')
+print(f'All {len(commands)} command(s) resolve to a module file')
 PYEOF
 then
-    echo -e "${GREEN}🌊 OK: every command module exists${RESET}"
+    pass "every command module exists"
 else
-    echo -e "${RED_BOLD}🌊 FAIL: a command module is missing after selfupdate${RESET}"
-    FAILED=$((FAILED + 1))
+    fail "a command module is missing after selfupdate"
 fi
 
 # ==========================================
 # 汇总
 # ==========================================
 
-echo ""
-echo "=========================================="
+log "===CONTENT==="
+log "Passed: $PASSED"
+log "Failed: $FAILED"
+
 if [[ "$FAILED" -gt 0 ]]; then
-    echo -e "${RED_BOLD}🌊 selfupdate tests failed: $FAILED${RESET}"
-    echo "=========================================="
+    log "selfupdate tests failed: $FAILED"
     exit 1
 fi
 
-echo -e "${GREEN}🌊 All selfupdate tests passed.${RESET}"
-echo "=========================================="
+log "All selfupdate tests passed."
 exit 0

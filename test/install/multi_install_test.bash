@@ -1,56 +1,67 @@
 #!/bin/bash
 
 # multi_install_test.bash
-# `wave install a, b, c@ver` —— 逗号分隔的多包安装。
+# `wave install a, b, c@ver` -- comma-separated multi-package install.
 #
-# 为什么要单独测：
-#   * 「逗号后面可以没有空格」是解析层的约定，`jq,yq` 与 `jq, yq` 在 shell 里
-#     是**不同的 argv 形态**（一个词 vs 两个词），解析必须两种都认；
-#   * 一个包失败不能拖垮其余 —— 汇总里要能看出哪个成了、哪个没成；
-#   * 旗标（--no-link / --proxy / --ver）不能因为多包而错位，尤其是带值的旗标，
-#     它们的值不能被抓成包名。
+# Why it has its own test:
+#   * "no space after the comma" is a parser convention; `jq,yq` and `jq, yq` are
+#     different argv shapes in the shell (one word vs two), and both must be
+#     accepted;
+#   * one failed package must not drag the rest down -- the summary must show
+#     which succeeded and which failed;
+#   * flags (--no-link / --proxy / --ver) must not get misaligned by multiple
+#     packages, especially value-taking flags, whose values must not be taken
+#     for package names.
 #
-# 全程离线：假索引与假产物都起在 127.0.0.1，安装目录是 MACWAVE_TEST 临时根。
+# Fully offline: fake index and fake artifacts on 127.0.0.1, install tree under
+# a MACWAVE_TEST temporary root.
 
-# 语言：wave 会按 locale / 系统首选语言自动切中文，英文断言因此会随开发者的
-# 系统语言漂（中文 Mac 上整片红）。这里钉成英文；专测语言的 uilang_test.bash
-# 自己显式给值。
+# Pin the language so wave speaks English instead of following the developer locale.
+set -eEuo pipefail
+set -x
+
 unset MACWAVE_LANG LC_ALL LC_MESSAGES
 export LANG=en_US.UTF-8
 
-set -u
 
-RED_BOLD='\033[1;31m'
-GREEN='\033[32m'
-RESET='\033[0m'
+TEST_DIR="/tmp/sw_multi_install_test"
+RESULTS="$TEST_DIR/results/multi_install_test.log"
+rm -rf "$TEST_DIR"
+mkdir -p "$TEST_DIR/results"
+
+PASSED=0
+FAILED=0
+log() { echo -e "$1" | tee -a "$RESULTS"; }
+section() { log "===CONTENT==="; log "$1"; }
+pass() { log "PASS: $1"; PASSED=$((PASSED + 1)); }
+fail() { log "FAIL: $1"; FAILED=$((FAILED + 1)); }
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
 PYTHON=${PYTHON:-python3}
 
-# 索引按 arm64 / amd64 分目录，而 CI 的 Linux runner 是 x86_64 —— 写死 arm64
-# 会让产物名与客户端要的对不上（platform.machine() 决定它去要哪个）。按本机选。
+# The index is split into arm64 / amd64 directories, and the CI Linux runner is
+# x86_64 -- hardcoding arm64 would make artifact names differ from what the
+# client asks for (platform.machine() decides). Pick by host.
 case "$(uname -m)" in
     arm64|aarch64) ARCH=arm64 ;;
     *) ARCH=amd64 ;;
 esac
-PASSED=0
-FAILED=0
-pass() { echo -e "  ${GREEN}✅ $1${RESET}"; PASSED=$((PASSED + 1)); }
-fail() { echo -e "  ${RED_BOLD}❌ $1${RESET}"; FAILED=$((FAILED + 1)); }
 
-# shellcheck source=./components.sh
+# shellcheck source=../../scripts/components.sh
 source "$REPO_DIR/scripts/components.sh"
 
-# 0.1.0 的产物标签：<os>-<arch>，写进版本记录名（与 config/platforminfo.py 的
-# bottle_tag() 一致）。
+# 0.1.0 artifact tag: <os>-<arch>, written into the version record name (matches
+# bottle_tag() in config/platforminfo.py).
 BOTTLE_TAG="$(host_bottle_tag)"
 
 WORK=$(mktemp -d)
 PORT=$((18000 + RANDOM % 1000))
 SERVER_PID=""
 cleanup() {
-    [ -n "$SERVER_PID" ] && kill "$SERVER_PID" 2>/dev/null
+    if [ -n "$SERVER_PID" ]; then
+        kill "$SERVER_PID" 2>/dev/null || true
+    fi
     rm -rf "$WORK"
 }
 trap cleanup EXIT
@@ -59,7 +70,7 @@ MIRROR="$WORK/mirror"
 ROOT="$WORK/root"
 BASE="$(sandbox_prefix "$ROOT")"
 
-echo "========== 0. 造一个本地镜像（三个假包） =========="
+section "Build a local mirror (three fake packages)"
 mkdir -p "$MIRROR/infosource" "$MIRROR/bottle" "$BASE/var"
 copy_components "$BASE/" >/dev/null
 printf "MACWAVE_VERSION='4.5.0'\n" > "$BASE/var/config.sh"
@@ -83,7 +94,9 @@ aut: "probe"
 EOF
     if [[ -n "$alias" ]]; then
         echo "aliases: \"$alias\"" >> "$MIRROR/infosource/$name/_$name@common"
-        [[ -n "$alias2" ]] && echo "         \"$alias2\"" >> "$MIRROR/infosource/$name/_$name@common"
+        if [[ -n "$alias2" ]]; then
+            echo "         \"$alias2\"" >> "$MIRROR/infosource/$name/_$name@common"
+        fi
     fi
     cat > "$MIRROR/infosource/$name/_$name@1.0.$BOTTLE_TAG" <<EOF
 sha256: "$sha"
@@ -107,9 +120,9 @@ sleep 1
 
 if curl -s -o /dev/null -w '%{http_code}' \
         "http://127.0.0.1:$PORT/infosource/versions" | grep -q 200; then
-    pass "本地镜像起来了（${PORT}）"
+    pass "local mirror is up (${PORT})"
 else
-    fail "本地镜像没起来，后面的用例都会误报"
+    fail "local mirror did not start; later cases would be false failures"
     exit 1
 fi
 
@@ -119,245 +132,251 @@ export SUMMERWAVE_BOTTLE_DOMAIN="http://127.0.0.1:$PORT/bottle"
 
 run_wave() { "$PYTHON" "$REPO_DIR/lib/wave.py" "$@" </dev/null; }
 
-echo
-echo "========== 1. 逗号分隔、其中一个是坏名字 =========="
-OUT=$(run_wave install "test_x, test_zzz" 2>&1); RC=$?
+section "Comma-separated list with one bad name"
+RC=0
+OUT=$(run_wave install "test_x, test_zzz" 2>&1) || RC=$?
 if [ "$RC" -ne 0 ]; then
-    pass "有包失败时退出码非 0"
+    pass "a failing package makes the exit code non-zero"
 else
-    fail "有包失败却返回 0：$OUT"
+    fail "a package failed but the exit code is 0: $OUT"
 fi
 case "$OUT" in
-    *"Installed 1 of 2"*) pass "汇总写明装成 1 个 / 共 2 个" ;;
-    *) fail "汇总行不对：$(printf '%s' "$OUT" | tail -3)" ;;
+    *"Installed 1 of 2"*) pass "the summary says 1 of 2 installed" ;;
+    *) fail "the summary line is wrong: $(printf '%s' "$OUT" | tail -3)" ;;
 esac
 case "$OUT" in
-    *"failed test_zzz"*) pass "汇总里点名失败的是 test_zzz" ;;
-    *) fail "没点名失败的包" ;;
+    *"failed test_zzz"*) pass "the summary names test_zzz as the failure" ;;
+    *) fail "the failed package is not named" ;;
 esac
 if [ -L "$BASE/bin/test_x" ]; then
-    pass "失败的那个没妨碍 test_x 装好"
+    pass "the failed one did not prevent test_x from installing"
 else
-    fail "test_x 没装上（一个坏名字拖垮了整批）"
+    fail "test_x was not installed (one bad name dragged the whole batch down)"
 fi
 if [ -L "$BASE/bin/test_x@1.0" ]; then
-    pass "安装同时建了带版本号的链接 bin/test_x@1.0"
+    pass "install also created the versioned link bin/test_x@1.0"
 else
-    fail "安装没有建带版本号的链接 bin/test_x@1.0"
+    fail "install did not create the versioned link bin/test_x@1.0"
 fi
 if [ -x "$BASE/bin/test_x@1.0" ] && [[ "$("$BASE/bin/test_x@1.0")" == "test_x" ]]; then
-    pass "test_x@1.0 可以直接调用"
+    pass "test_x@1.0 can be invoked directly"
 else
-    fail "test_x@1.0 不能直接调用"
+    fail "test_x@1.0 cannot be invoked directly"
 fi
 
-echo
-echo "========== 2. 逗号后面不带空格 =========="
-OUT=$(run_wave install "test_y,test_z" 2>&1); RC=$?
+section "Comma without a following space"
+RC=0
+OUT=$(run_wave install "test_y,test_z" 2>&1) || RC=$?
 if [ "$RC" -eq 0 ]; then
-    pass "test_y,test_z（无空格）安装成功"
+    pass "test_y,test_z (no space) installs successfully"
 else
-    fail "无空格写法失败（rc=${RC}）：$(printf '%s' "$OUT" | tail -3)"
+    fail "the no-space form failed (rc=${RC}): $(printf '%s' "$OUT" | tail -3)"
 fi
 for name in test_y test_z; do
     if [ -L "$BASE/bin/$name" ]; then
-        pass "$name 的链接在"
+        pass "the link for $name is there"
     else
-        fail "$name 没装上"
+        fail "$name was not installed"
     fi
 done
 LIST_OUT=$(run_wave list 2>&1)
 case "$LIST_OUT" in
-    *test_x*) pass "wave list 里能看到 test_x" ;;
-    *) fail "wave list 缺 test_x：$LIST_OUT" ;;
+    *test_x*) pass "wave list shows test_x" ;;
+    *) fail "wave list is missing test_x: $LIST_OUT" ;;
 esac
 case "$LIST_OUT" in
-    *test_z*) pass "wave list 里能看到 test_z" ;;
-    *) fail "wave list 缺 test_z：$LIST_OUT" ;;
+    *test_z*) pass "wave list shows test_z" ;;
+    *) fail "wave list is missing test_z: $LIST_OUT" ;;
 esac
 
-echo
-echo "========== 3. 带值的旗标不能被当成包名 =========="
-OUT=$(run_wave install --ver 1.0 "test_x, test_y" 2>&1); RC=$?
+section "A value-taking flag is not taken for a package name"
+RC=0
+OUT=$(run_wave install --ver 1.0 "test_x, test_y" 2>&1) || RC=$?
 case "$OUT" in
     *"--ver cannot be used when installing several packages"*)
-        pass "多包 + --ver 明确拒绝" ;;
-    *) fail "多包 + --ver 没给出清楚的拒绝（rc=${RC}）：$(printf '%s' "$OUT" | tail -3)" ;;
+        pass "multiple packages + --ver is explicitly refused" ;;
+    *) fail "multiple packages + --ver did not give a clear refusal (rc=${RC}): $(printf '%s' "$OUT" | tail -3)" ;;
 esac
 if [ "$RC" -ne 0 ]; then
-    pass "多包 + --ver 退出码非 0"
+    pass "multiple packages + --ver exits non-zero"
 else
-    fail "多包 + --ver 返回了 0"
+    fail "multiple packages + --ver returned 0"
 fi
 
-echo
-echo "========== 3.5 只用空格分隔（不带逗号）也认 =========="
-# 这是「用户手滑/习惯」的那条路：apt、brew 都是空格分隔，所以这里也照收，
-# 而不是把第二个词当噪声丢掉 —— 静默忽略参数比报错更危险。
-OUT=$(run_wave install test_x test_y 2>&1); RC=$?
+section "Space-separated packages (no comma) are accepted too"
+# This is the "user slipped / habit" path: apt and brew use space separation, so
+# accept it too instead of dropping the second word as noise -- silently
+# ignoring an argument is more dangerous than an error.
+RC=0
+OUT=$(run_wave install test_x test_y 2>&1) || RC=$?
 if [ "$RC" -eq 0 ]; then
-    pass "wave install a b c（空格分隔）同样按多包处理"
+    pass "wave install a b c (space-separated) is treated as multiple packages too"
 else
-    fail "空格分隔没被当成多包（rc=${RC}）：$(printf '%s' "$OUT" | tail -3)"
+    fail "space separation was not treated as multiple packages (rc=${RC}): $(printf '%s' "$OUT" | tail -3)"
 fi
 case "$OUT" in
-    *"Installed 2 of 2"*) pass "空格分隔的汇总也是 2 of 2" ;;
-    *) fail "空格分隔的汇总不对：$(printf '%s' "$OUT" | tail -3)" ;;
+    *"Installed 2 of 2"*) pass "the space-separated summary is 2 of 2 too" ;;
+    *) fail "the space-separated summary is wrong: $(printf '%s' "$OUT" | tail -3)" ;;
 esac
 
-echo
-echo "========== 4. 单个包的老写法不受影响 =========="
-OUT=$(run_wave install test_y 2>&1); RC=$?
+section "The old single-package form is unaffected"
+RC=0
+OUT=$(run_wave install test_y 2>&1) || RC=$?
 if [ "$RC" -eq 0 ]; then
-    pass "wave install <单个包> 仍然可用"
+    pass "wave install <single package> still works"
 else
-    fail "单包安装坏了（rc=${RC}）：$(printf '%s' "$OUT" | tail -3)"
+    fail "single-package install broke (rc=${RC}): $(printf '%s' "$OUT" | tail -3)"
 fi
 
-echo
-echo "========== 5. --no-link 真的不建链接 =========="
-# 链接是 pkginstaller.sh 建的，以前只有 Python 那一步认这个旗标 —— 于是
-# `wave install --no-link` 照样在 bin/ 下留一条链接（format-test 一直在报）。
-run_wave uninstall test_y >/dev/null 2>&1
+section "--no-link really creates no link"
+# Links are created by pkginstaller.sh; previously only the Python step knew
+# this flag -- so `wave install --no-link` still left a link in bin/ (format-test
+# kept reporting it).
+run_wave uninstall test_y >/dev/null 2>&1 || true
 if [ -L "$BASE/bin/test_y" ]; then
     rm -f "$BASE/bin/test_y"
 fi
-OUT=$(run_wave install test_y --no-link 2>&1); RC=$?
+RC=0
+OUT=$(run_wave install test_y --no-link 2>&1) || RC=$?
 if [ "$RC" -eq 0 ]; then
-    pass "--no-link 安装成功"
+    pass "--no-link install succeeds"
 else
-    fail "--no-link 安装失败（rc=${RC}）：$(printf '%s' "$OUT" | tail -3)"
+    fail "--no-link install failed (rc=${RC}): $(printf '%s' "$OUT" | tail -3)"
 fi
 if [ -L "$BASE/bin/test_y" ]; then
-    fail "--no-link 仍然建出了 bin/test_y"
+    fail "--no-link still created bin/test_y"
 else
-    pass "--no-link 没有建 bin/test_y"
+    pass "--no-link created no bin/test_y"
 fi
 if [ -L "$BASE/bin/test_y@1.0" ]; then
-    pass "--no-link 仍然建了带版本号的链接 bin/test_y@1.0"
+    pass "--no-link still created the versioned link bin/test_y@1.0"
 else
-    fail "--no-link 连带版本号的链接也没建"
+    fail "--no-link did not create the versioned link either"
 fi
 case "$OUT" in
-    *"Link created at"*) fail "--no-link 还在宣称建了链接" ;;
-    *) pass "--no-link 不宣称建了链接" ;;
+    *"Link created at"*) fail "--no-link still claims it created a link" ;;
+    *) pass "--no-link does not claim it created a link" ;;
 esac
 
-echo
-echo "========== 6. 拼错的取值旗标：只报一次，值不当包名 =========="
-# `--limit-rte 10k` 里 10k 是值，不是第二个包名。校验必须先于拆包名，
-# 否则同一条参数错误会被打印两遍，还会多一次「failed 10k」。
-OUT=$(run_wave install test_x --limit-rte 10k 2>&1); RC=$?
+section "Misspelled value option: reported once, value not taken for a package name"
+# In `--limit-rte 10k`, 10k is a value, not a second package name. Validation
+# must come before splitting package names, otherwise the same argument error is
+# printed twice and there is an extra "failed 10k".
+RC=0
+OUT=$(run_wave install test_x --limit-rte 10k 2>&1) || RC=$?
 if [ "$RC" -ne 0 ]; then
-    pass "写错取值旗标时退出码非 0"
+    pass "a misspelled value option exits non-zero"
 else
-    fail "写错取值旗标却返回 0：$(printf '%s' "$OUT" | tail -3)"
+    fail "a misspelled value option returned 0: $(printf '%s' "$OUT" | tail -3)"
 fi
-count=$(printf '%s\n' "$OUT" | grep -c "illegal option --limit-rte")
+count=$(printf '%s\n' "$OUT" | grep -c "illegal option --limit-rte" || true)
 if [ "$count" -eq 1 ]; then
-    pass "同一条旗标错误只报一次"
+    pass "the same option error is reported only once"
 else
-    fail "旗标错误报了 ${count} 次：$(printf '%s' "$OUT" | grep 'illegal option')"
+    fail "the option error was reported ${count} times: $(printf '%s' "$OUT" | grep 'illegal option')"
 fi
 case "$OUT" in
     *"Did you mean"*)
         if printf '%s' "$OUT" | grep -q -- "--limit-rate"; then
-            pass "给出 --limit-rate 建议"
+            pass "it suggests --limit-rate"
         else
-            fail "建议里没有 --limit-rate：$(printf '%s' "$OUT" | tail -4)"
+            fail "the suggestion does not include --limit-rate: $(printf '%s' "$OUT" | tail -4)"
         fi
         ;;
-    *) fail "没有 --limit-rate 建议：$(printf '%s' "$OUT" | tail -4)" ;;
+    *) fail "no --limit-rate suggestion: $(printf '%s' "$OUT" | tail -4)" ;;
 esac
 case "$OUT" in
-    *"wave install test_x --limit-rate 10k"*) pass "给出可直接复制的完整命令" ;;
-    *) fail "没有完整命令建议：$(printf '%s' "$OUT" | tail -4)" ;;
+    *"wave install test_x --limit-rate 10k"*) pass "it gives a complete copy-pasteable command" ;;
+    *) fail "no complete command suggestion: $(printf '%s' "$OUT" | tail -4)" ;;
 esac
 case "$OUT" in
     *"[1/2]"*|*"failed 10k"*|*"Installed 0 of 2"*)
-        fail "值 10k 仍被当成包名：$(printf '%s' "$OUT" | tail -4)" ;;
-    *) pass "值 10k 没有被当成包名" ;;
+        fail "the value 10k is still treated as a package name: $(printf '%s' "$OUT" | tail -4)" ;;
+    *) pass "the value 10k is not treated as a package name" ;;
 esac
 
-OUT=$(run_wave install test_x --limit-rte=10k 2>&1); RC=$?
+RC=0
+OUT=$(run_wave install test_x --limit-rte=10k 2>&1) || RC=$?
 case "$OUT" in
-    *"wave install test_x --limit-rate=10k"*) pass "--flag=value 的建议保留等号写法" ;;
-    *) fail "--flag=value 的建议不对：$(printf '%s' "$OUT" | tail -4)" ;;
+    *"wave install test_x --limit-rate=10k"*) pass "the --flag=value suggestion keeps the equals form" ;;
+    *) fail "the --flag=value suggestion is wrong: $(printf '%s' "$OUT" | tail -4)" ;;
 esac
 
-OUT=$(run_wave install test_x --limit-rte 2>&1); RC=$?
+RC=0
+OUT=$(run_wave install test_x --limit-rte 2>&1) || RC=$?
 case "$OUT" in
-    *"wave install test_x --limit-rate 400K"*) pass "缺值时补上示例值 400K" ;;
-    *) fail "缺值时的建议不对：$(printf '%s' "$OUT" | tail -4)" ;;
+    *"wave install test_x --limit-rate 400K"*) pass "a missing value gets the example value 400K" ;;
+    *) fail "the missing-value suggestion is wrong: $(printf '%s' "$OUT" | tail -4)" ;;
 esac
 
-OUT=$(run_wave install test_z --limit-rate 10k 2>&1); RC=$?
+RC=0
+OUT=$(run_wave install test_z --limit-rate 10k 2>&1) || RC=$?
 if [ "$RC" -eq 0 ]; then
-    pass "拼写正确的 --limit-rate 仍然可用"
+    pass "the correctly spelled --limit-rate still works"
 else
-    fail "--limit-rate 被误判（rc=${RC}）：$(printf '%s' "$OUT" | tail -3)"
+    fail "--limit-rate was misjudged (rc=${RC}): $(printf '%s' "$OUT" | tail -3)"
 fi
 
-echo
-echo "========== 7. 别名：wave install <别名> 装到规范名下 =========="
+section "Aliases: wave install <alias> installs under the canonical name"
 if [ -f "$MIRROR/infosource/ALIASES.toml" ]; then
-    pass "镜像生成了 ALIASES.toml 映射文件"
+    pass "the mirror generated the ALIASES.toml map file"
 else
-    fail "镜像没有 ALIASES.toml 映射文件"
+    fail "the mirror has no ALIASES.toml map file"
 fi
 
-OUT=$(run_wave install test_alias 2>&1); RC=$?
+RC=0
+OUT=$(run_wave install test_alias 2>&1) || RC=$?
 if [ "$RC" -eq 0 ]; then
-    pass "wave install test_alias 成功（没有快照，走 ALIASES.toml 文件）"
+    pass "wave install test_alias succeeds (no snapshot, goes through ALIASES.toml)"
 else
-    fail "别名安装失败（rc=${RC}）：$(printf '%s' "$OUT" | tail -4)"
+    fail "alias install failed (rc=${RC}): $(printf '%s' "$OUT" | tail -4)"
 fi
 if [ -d "$BASE/Shore/test_a/1.0" ]; then
-    pass "装到规范包名的目录 Shore/test_a/1.0"
+    pass "installed under the canonical package directory Shore/test_a/1.0"
 else
-    fail "安装目录不对：$(ls "$BASE/Shore" 2>&1)"
+    fail "the install directory is wrong: $(ls "$BASE/Shore" 2>&1)"
 fi
 if [ -L "$BASE/bin/test_a" ] && [[ "$("$BASE/bin/test_a")" == "test_a" ]]; then
-    pass "链接仍是 bin/test_a（与直接装 test_a 完全一样）"
+    pass "the link is still bin/test_a (exactly like installing test_a directly)"
 else
-    fail "bin/test_a 链接不对"
+    fail "the bin/test_a link is wrong"
 fi
 if [ -e "$BASE/Shore/test_alias" ] || [ -e "$BASE/bin/test_alias" ]; then
-    fail "别名不应该产生第二个目录或命令"
+    fail "an alias should not produce a second directory or command"
 else
-    pass "别名不产生第二个安装目录，也不建 bin/test_alias"
+    pass "an alias creates no second install directory and no bin/test_alias"
 fi
 
 LIST_OUT=$(run_wave list 2>&1)
 case "$LIST_OUT" in
-    *"test_a@1.0 (aliases: test_alias, test_alias2)"*) pass "wave list 显示安装名与多个别名" ;;
-    *) fail "wave list 没显示别名：$LIST_OUT" ;;
+    *"test_a@1.0 (aliases: test_alias, test_alias2)"*) pass "wave list shows the installed name and multiple aliases" ;;
+    *) fail "wave list does not show the aliases: $LIST_OUT" ;;
 esac
 
-OUT=$(run_wave uninstall test_alias 2>&1); RC=$?
+RC=0
+OUT=$(run_wave uninstall test_alias 2>&1) || RC=$?
 if [ "$RC" -eq 0 ] && [ ! -d "$BASE/Shore/test_a/1.0" ]; then
-    pass "uninstall 认别名（用缓存下来的 aliases 映射）"
+    pass "uninstall accepts the alias (using the cached aliases map)"
 else
-    fail "uninstall 别名失败（rc=${RC}）：$(printf '%s' "$OUT" | tail -3)"
+    fail "uninstall by alias failed (rc=${RC}): $(printf '%s' "$OUT" | tail -3)"
 fi
 
-OUT=$(run_wave install test_alias2 2>&1); RC=$?
+RC=0
+OUT=$(run_wave install test_alias2 2>&1) || RC=$?
 if [ "$RC" -eq 0 ] && [ -d "$BASE/Shore/test_a/1.0" ]; then
-    pass "第二个别名 test_alias2 同样解析到 test_a（TOML 里多条映射）"
+    pass "the second alias test_alias2 also resolves to test_a (multiple TOML entries)"
 else
-    fail "第二个别名失败（rc=${RC}）：$(printf '%s' "$OUT" | tail -3)"
+    fail "the second alias failed (rc=${RC}): $(printf '%s' "$OUT" | tail -3)"
 fi
 
-echo
-echo "=========================================="
-echo "🌊 Passed: $PASSED"
-echo "🌊 Failed: $FAILED"
-echo "=========================================="
+log "===CONTENT==="
+log "Passed: $PASSED"
+log "Failed: $FAILED"
 
 if [ "$FAILED" -eq 0 ]; then
-    echo "🌊 All multi-install checks passed"
+    log "All multi-install checks passed"
     exit 0
 else
-    echo "🌊 multi-install checks failed"
+    log "multi-install checks failed"
     exit 1
 fi

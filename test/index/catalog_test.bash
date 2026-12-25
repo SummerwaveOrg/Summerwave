@@ -1,30 +1,30 @@
 #!/bin/bash
 
 # catalog_test.bash
-# 本地索引快照的客户端回归：取件、校验、降级，以及 `wave catalog` / `wave index`。
+# Client regression for the local index snapshot: fetching, verifying, falling
+# back, plus `wave catalog` / `wave index`.
 #
-# 为什么要一条：本地快照是「一次取件、几百次查表」的全部依据。它错起来很安静 ——
-# 快照读不到就退回逐文件取件，命令照样成功，只是慢了二十倍；校验和不对照收，
-# 装下去的包会在解压那步才炸。所以这里钉住的是**路径**，不是输出好看：
+# Why a test: the local snapshot is the sole basis for "fetch once, look up
+# hundreds of times". Its failures are quiet -- if the snapshot cannot be read,
+# it falls back to per-file fetching and the command still succeeds, just twenty
+# times slower; if a checksum does not match but is accepted, installed packages
+# only blow up at unpack time. So what is pinned here is the **path**, not pretty
+# output:
 #
-#   1. 没有快照时 `wave catalog` 会去取，并把它落到 <根>/var/cache/index/
-#   2. `--json` 只列本平台版本（别的平台那条不许出现）
-#   3. 有快照时 `wave info` / `wave search` / `wave latest` 完全离线
-#   4. 校验和对不上 → 拒绝替换，旧快照留着
-#   5. schema 不认得 / 文件是坏的 → 当没有快照，退回逐文件取件
-#   6. 服务器连不上 → 旧快照照用，并说清「这是旧的」
+#   1. with no snapshot, `wave catalog` fetches one and stores it under <root>/var/cache/index/
+#   2. `--json` lists only this platform's versions (another platform's entry must not appear)
+#   3. with a snapshot, `wave info` / `wave search` / `wave latest` are fully offline
+#   4. checksum mismatch -> refuse replacement, keep the old snapshot
+#   5. unknown schema / corrupt file -> treat as no snapshot, fall back to per-file fetch
+#   6. server unreachable -> keep using the old snapshot, and say "this is old"
 
-# 语言：英文断言，钉住 locale
+set -eEuo pipefail
+set -x
+
 unset MACWAVE_LANG LC_ALL LC_MESSAGES
 export LANG=en_US.UTF-8
-# 赝品镜像没有 .sig，验签一律放行
+# The fake mirror has no .sig; allow unsigned everywhere
 export MACWAVE_ALLOW_UNSIGNED=1
-
-set -u
-
-RED_BOLD='\033[1;31m'
-GREEN='\033[32m'
-RESET='\033[0m'
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
@@ -32,17 +32,23 @@ source "$REPO_DIR/scripts/components.sh"
 WAVE_SRC="$REPO_DIR/lib/wave.py"
 PYTHON="${MACWAVE_PYTHON:-python3}"
 
-FAILED=0
+TEST_DIR="/tmp/sw_catalog"
+RESULTS="$TEST_DIR/results/catalog.log"
+rm -rf "$TEST_DIR"; mkdir -p "$TEST_DIR/results"
+
 PASSED=0
-pass() { echo -e "${GREEN}🌊 PASS: $1${RESET}"; PASSED=$((PASSED + 1)); }
-fail() { echo -e "${RED_BOLD}🌊 FAIL: $1${RESET}"; FAILED=$((FAILED + 1)); }
+FAILED=0
+log() { echo -e "$1" | tee -a "$RESULTS"; }
+section() { log "===CONTENT==="; log "$1"; }
+pass() { log "PASS: $1"; PASSED=$((PASSED + 1)); }
+fail() { log "FAIL: $1"; FAILED=$((FAILED + 1)); }
 
 ok() {
     if [[ "$2" == *"$3"* ]]; then
         pass "$1"
     else
-        fail "$1 — 输出里没有「$3」"
-        printf '%s\n' "$2" | sed 's/^/      /'
+        fail "$1 -- output does not contain '$3'"
+        printf '%s\n' "$2" | sed 's/^/      /' | tee -a "$RESULTS"
     fi
 }
 
@@ -50,11 +56,11 @@ not_ok() {
     if [[ "$2" != *"$3"* ]]; then
         pass "$1"
     else
-        fail "$1 — 输出里不该出现「$3」"
+        fail "$1 -- output must not contain '$3'"
     fi
 }
 
-# json <描述> <文档> <python 断言（doc 是变量）>
+# json_ok <description> <document> <python assertion (doc is a variable)>
 json_ok() {
     if "$PYTHON" -c "
 import json, sys
@@ -63,17 +69,17 @@ $3
 " "$2" >/dev/null 2>&1; then
         pass "$1"
     else
-        fail "$1 — 断言不成立"
-        printf '%s\n' "$2" | head -20 | sed 's/^/      /'
+        fail "$1 -- assertion failed"
+        printf '%s\n' "$2" | head -20 | sed 's/^/      /' | tee -a "$RESULTS"
     fi
 }
 
-# -------------------- 沙箱 --------------------
+# -------------------- sandbox --------------------
 
 WORK=$(mktemp -d)
 HTTP_PID=""
 cleanup() {
-    [[ -n "$HTTP_PID" ]] && kill "$HTTP_PID" 2>/dev/null
+    if [[ -n "$HTTP_PID" ]]; then kill "$HTTP_PID" 2>/dev/null || true; fi
     rm -rf "$WORK"
 }
 trap cleanup EXIT
@@ -87,18 +93,19 @@ copy_components "$BASE/"
 printf "MACWAVE_VERSION='4.1.0'\n" > "$BASE/var/config.sh"
 
 TAG="$(PYTHONPATH="$(component_paths)" "$PYTHON" -c \
-      'import platforminfo; print(platforminfo.bottle_tag())' 2>/dev/null)"
-[[ -n "$TAG" ]] || { echo "🌊 Error: cannot determine the bottle tag" >&2; exit 1; }
+      'import platforminfo; print(platforminfo.bottle_tag())' 2>/dev/null || true)"
+[[ -n "$TAG" ]] || { log "FAIL: cannot determine the bottle tag"; exit 1; }
 OTHER="$(case "$TAG" in macos-*) echo "linux-amd64";; *) echo "macos-arm64";; esac)"
 
-# 装一个旧版 jq，`wave latest` 才有得比
+# Install an old jq so `wave latest` has something to compare against
 mkdir -p "$BASE/Shore/jq/1.7.1" "$BASE/bin"
 : > "$BASE/Shore/jq/1.7.1/jq"
 ln -s "../Shore/jq/1.7.1/jq" "$BASE/bin/jq"
 
-# -------------------- 假索引 --------------------
+# -------------------- fake index --------------------
 #
-# 同一份目录既当「快照的来源」也当「逐文件取件的来源」：降级之后走的就是后者。
+# The same directory serves as both "source of the snapshot" and "source for
+# per-file fetching": after fallback the latter path is used.
 INDEX="$WORK/mirror"
 mkdir -p "$INDEX/jq"
 printf 'jq\nwget\n' > "$INDEX/versions"
@@ -118,8 +125,9 @@ url: "https://example.invalid/jq-1.8.2.tar.gz"
 min_os: "11.0"
 EOF
 
-# catalog.json：jq 三个本平台版本 + 一条别的平台的，另有一个只在快照里出现的包，
-# 用来证明「包清单来自快照，不是来自逐文件清单」。
+# catalog.json: three jq versions for this platform + one for another platform,
+# plus a package that only exists in the snapshot, proving "package list comes
+# from the snapshot, not from the per-file list".
 cat > "$INDEX/catalog.json" <<EOF
 {"schema":1,"generated_at":"2026-12-03T00:00:00Z","index_commit":"deadbee","packages":{
 "extra":{"meta":{"kind":"pkg","des":"Only in the snapshot","bin_name":"extra","aliases":["ex","x"]},
@@ -154,13 +162,14 @@ start_server() {
         curl -sf -o /dev/null "http://127.0.0.1:$PORT/catalog.json" && return 0
         sleep 0.1
     done
-    echo "🌊 Error: the fake index did not come up" >&2
+    log "FAIL: the fake index did not come up"
     exit 1
 }
 stop_server() {
-    [[ -n "$HTTP_PID" ]] && kill "$HTTP_PID" 2>/dev/null
+    if [[ -n "$HTTP_PID" ]]; then kill "$HTTP_PID" 2>/dev/null || true; fi
     HTTP_PID=""
-    # 端口真的空出来再往下走，否则下一步的「服务器已关」断言可能撞上还没退出的进程
+    # Wait until the port is really free, otherwise the next "server is down"
+    # assertion may hit a process that has not exited yet
     local _
     for _ in $(seq 1 40); do
         curl -sf -o /dev/null "http://127.0.0.1:$PORT/catalog.json" || return 0
@@ -169,7 +178,7 @@ stop_server() {
 }
 
 USER_SITE="$($PYTHON -c 'import site; print(site.getusersitepackages())')"
-[[ -d "$USER_SITE" ]] && export PYTHONPATH="$USER_SITE"
+if [[ -d "$USER_SITE" ]]; then export PYTHONPATH="$USER_SITE"; fi
 
 CACHE="$BASE/var/cache/index"
 
@@ -180,31 +189,39 @@ wave() {
         MACWAVE_TEST="$TEST_ROOT" \
         MACWAVE_ALLOW_UNSIGNED=1 \
         SUMMERWAVE_API_DOMAIN="http://127.0.0.1:$PORT" \
-        "$PYTHON" "$BASE/lib/wave.py" "$@"
+        "$PYTHON" "$BASE/lib/wave.py" "$@" || true
+}
+
+wave_out() {
+    local __out
+    set +x
+    __out=$(wave "$@" 2>&1) || true
+    set -x
+    printf '%s' "$__out"
 }
 
 start_server
 
-echo "========== 1. 还没有快照 =========="
+section "No snapshot yet"
 
 out=$(wave index)
-ok "说清没有本地索引"   "$out" "No local index yet"
-ok "并告诉用户怎么取"   "$out" "wave index refresh"
-[[ ! -f "$CACHE/catalog.json" ]] && pass "这时候确实没有 catalog.json" \
-    || fail "还没取就有 catalog.json 了"
+ok "it says there is no local index"  "$out" "No local index yet"
+ok "and tells the user how to fetch it" "$out" "wave index refresh"
+[[ ! -f "$CACHE/catalog.json" ]] && pass "indeed there is no catalog.json at this point" \
+    || fail "catalog.json already exists before fetching"
 
-echo "========== 2. wave catalog 会去取 =========="
+section "wave catalog fetches the snapshot"
 
 out=$(wave catalog)
-ok "列出了快照里的包"         "$out" "extra"
-ok "也列了逐文件清单里的包"   "$out" "jq"
-ok "行尾有一句话描述"         "$out" "Command-line JSON processor"
-[[ -f "$CACHE/catalog.json" ]] && pass "落到 <根>/var/cache/index/" || fail "没有落盘"
+ok "lists packages from the snapshot"       "$out" "extra"
+ok "also lists packages from the per-file list" "$out" "jq"
+ok "each line has a one-line description"   "$out" "Command-line JSON processor"
+[[ -f "$CACHE/catalog.json" ]] && pass "stored under <root>/var/cache/index/" || fail "not written to disk"
 
 doc=$(wave catalog --json)
-json_ok "--json 顶层有 schema 与 packages" "$doc" \
+json_ok "--json has schema and packages at top level" "$doc" \
     'assert doc["schema"] == 1; assert isinstance(doc["packages"], list)'
-json_ok "--json 每个包都有 name/versions/latest" "$doc" '
+json_ok "--json gives every package name/versions/latest" "$doc" '
 by = {p["name"]: p for p in doc["packages"]}
 assert set(by) == {"extra", "jq"}, by.keys()
 jq = by["jq"]
@@ -213,112 +230,112 @@ assert jq["versions"] == ["1.8.2", "1.7.1"], jq["versions"]
 assert jq["description"] == "Command-line JSON processor", jq
 assert jq["kind"] == "pkg", jq
 '
-json_ok "别的平台的版本不许出现在 versions 里" "$doc" '
+json_ok "another platform's version must not appear in versions" "$doc" '
 jq = [p for p in doc["packages"] if p["name"] == "jq"][0]
 assert "9.9" not in jq["versions"], jq["versions"]
 '
 
-echo "========== 3. 有快照时查询完全离线 =========="
+section "Queries are fully offline with a snapshot"
 
 stop_server
-out=$(wave info jq --json 2>&1)
-ok "info 在服务器关掉后照常回答"   "$out" '"name": "jq"'
-ok "作者来自快照的 meta"           "$out" '"author": "Stephen Dolan"'
-ok "最新版来自快照"               "$out" '"latest": "1.8.2"'
-ok "min_os 来自版本记录"           "$out" '"min_os": "11.0"'
-ok "sha256 来自版本记录"           "$out" "5555555555"
-not_ok "别的平台的 9.9 不许算进可用版本" "$out" "9.9"
+out=$(wave_out info jq --json)
+ok "info still answers after the server is stopped" "$out" '"name": "jq"'
+ok "author comes from snapshot meta"                "$out" '"author": "Stephen Dolan"'
+ok "latest comes from the snapshot"                 "$out" '"latest": "1.8.2"'
+ok "min_os comes from the version record"           "$out" '"min_os": "11.0"'
+ok "sha256 comes from the version record"           "$out" "5555555555"
+not_ok "another platform's 9.9 must not count as available" "$out" "9.9"
 
-out=$(wave search jq 2>&1)
-ok "search 在服务器关掉后照常回答" "$out" "jq"
-# extra 只存在于快照里（逐文件清单里没有它），能搜到就证明用的是快照
-out=$(wave search extra 2>&1)
-ok "search 用的是快照里的包名"      "$out" "extra"
+out=$(wave_out search jq)
+ok "search still answers after the server is stopped" "$out" "jq"
+# extra only exists in the snapshot (not in the per-file list); finding it proves the snapshot is used
+out=$(wave_out search extra)
+ok "search uses package names from the snapshot" "$out" "extra"
 out=$(wave catalog --json)
-json_ok "catalog 用本地快照，不重下" "$doc" 'pass'
-ok "catalog 安静地用了缓存"        "$(wave catalog)" "via cache"
+json_ok "catalog uses the local snapshot without re-downloading" "$doc" 'pass'
+ok "catalog quietly used the cache" "$(wave catalog)" "via cache"
 
 echo
-echo "========== 3b. 别名（离线，来自快照 meta） =========="
+section "Aliases (offline, from snapshot meta)"
 
-out=$(wave info json --json 2>&1)
-ok "info 的别名解析到规范包名"   "$out" '"name": "jq"'
-ok "info 的 aliases 字段列出别名" "$out" '"aliases"'
-ok "aliases 里是 json"          "$out" '"json"'
-out=$(wave info json 2>&1)
-ok "人读输出的 Name 是规范名"    "$out" "🌊 Name:               jq"
-ok "人读输出列出别名"            "$out" "Aliases:            json"
+out=$(wave_out info json --json)
+ok "info resolves an alias to the canonical package name" "$out" '"name": "jq"'
+ok "info aliases field lists the alias" "$out" '"aliases"'
+ok "aliases contains json" "$out" '"json"'
+out=$(wave_out info json)
+ok "human output Name is the canonical name" "$out" "Name:               jq"
+ok "human output lists aliases" "$out" "Aliases:            json"
 
-out=$(wave search json 2>&1)
-ok "search 按别名命中规范包"     "$out" "🌊 - jq (alias: json)"
+out=$(wave_out search json)
+ok "search by alias hits the canonical package" "$out" "- jq (alias: json)"
 
-out=$(wave latest json 2>&1)
-ok "latest 认别名"              "$out" "jq"
+out=$(wave_out latest json)
+ok "latest accepts aliases" "$out" "jq"
 
-out=$(wave list 2>&1)
-ok "list 显示安装名与别名"       "$out" "jq@1.7.1 (alias: json)"
-out=$(wave list --raw 2>&1)
-ok "list --raw 仍然是真实安装名" "$out" "jq@1.7.1"
-not_ok "list --raw 不带别名"     "$out" "alias"
-out=$(wave list --json 2>&1)
-json_ok "list --json 带上 aliases" "$out" '
+out=$(wave_out list)
+ok "list shows installed name and alias" "$out" "jq@1.7.1 (alias: json)"
+out=$(wave_out list --raw)
+ok "list --raw still shows the real installed name" "$out" "jq@1.7.1"
+not_ok "list --raw has no alias" "$out" "alias"
+out=$(wave_out list --json)
+json_ok "list --json carries aliases" "$out" '
 p = [p for p in doc["packages"] if p["name"] == "jq"][0]
 assert p["aliases"] == ["json"], p
 '
 
 mkdir -p "$BASE/Shore/extra/3.1"
-out=$(wave list 2>&1)
-ok "多个别名在 list 里列成 aliases" "$out" "extra@3.1 (aliases: ex, x)"
-out=$(wave link x 2>&1)
-ok "link 认别名"                "$out" "extra"
-out=$(wave linkquery x 2>&1)
-ok "linkquery 认别名"           "$out" "extra => 3.1"
-out=$(wave unlink x 2>&1)
-ok "unlink 认别名"              "$out" "extra"
-out=$(wave uninstall x 2>&1)
-ok "uninstall 认别名"           "$out" "extra"
-[[ ! -d "$BASE/Shore/extra/3.1" ]] && pass "uninstall 别名卸掉了规范版本目录" \
-    || fail "uninstall 别名后 Shore/extra/3.1 还在"
+out=$(wave_out list)
+ok "multiple aliases are listed as aliases in list" "$out" "extra@3.1 (aliases: ex, x)"
+out=$(wave_out link x)
+ok "link accepts aliases" "$out" "extra"
+out=$(wave_out linkquery x)
+ok "linkquery accepts aliases" "$out" "extra => 3.1"
+out=$(wave_out unlink x)
+ok "unlink accepts aliases" "$out" "extra"
+out=$(wave_out uninstall x)
+ok "uninstall accepts aliases" "$out" "extra"
+[[ ! -d "$BASE/Shore/extra/3.1" ]] && pass "uninstall by alias removed the canonical version directory" \
+    || fail "Shore/extra/3.1 still exists after uninstalling by alias"
 
-echo "========== 4. wave latest 也走快照 =========="
+section "wave latest also uses the snapshot"
 
 out=$(wave latest --all)
-ok "latest 离线也能判断"       "$out" "jq"
-ok "认出装了旧版本"           "$out" "1.8.2"
+ok "latest can decide offline" "$out" "jq"
+ok "it detects an older version installed" "$out" "1.8.2"
 
-echo "========== 5. 服务器连不上 / 校验和不对 =========="
+section "Server unreachable / checksum mismatch"
 
-out=$(wave index refresh 2>&1)
-ok "refresh 说清失败原因"      "$out" "cannot refresh the local index"
-[[ -f "$CACHE/catalog.json" ]] && pass "刷新失败时旧快照还在" || fail "旧快照被弄丢了"
+out=$(wave_out index refresh)
+ok "refresh explains why it failed" "$out" "cannot refresh the local index"
+[[ -f "$CACHE/catalog.json" ]] && pass "the old snapshot survives a failed refresh" || fail "the old snapshot was lost"
 
-echo "========== 6. 坏快照当没有 =========="
+section "A broken snapshot counts as absent"
 
 printf 'this is not json\n' > "$CACHE/catalog.json"
 out=$(wave index status --json)
-json_ok "读不懂的快照算不存在" "$out" 'assert doc["exists"] is False'
-out=$(wave catalog 2>&1)
-ok "catalog 对坏快照退回逐文件取件（此处无网络必然失败）" "$out" "cannot read the package index"
+json_ok "an unreadable snapshot counts as absent" "$out" 'assert doc["exists"] is False'
+out=$(wave_out catalog)
+ok "catalog falls back to per-file fetch for a broken snapshot (no network here, so it must fail)" "$out" "cannot read the package index"
 
 start_server
-out=$(wave catalog 2>&1)
-ok "网络回来之后又能取了"      "$out" "jq"
-[[ -f "$CACHE/catalog.json" ]] && pass "坏文件被整份替换" || fail "还是会话没写出新快照"
+out=$(wave_out catalog)
+ok "fetching works again once the network is back" "$out" "jq"
+[[ -f "$CACHE/catalog.json" ]] && pass "the broken file is replaced wholesale" || fail "no new snapshot was written"
 
-echo "========== 7. 校验和对不上就拒绝替换 =========="
+section "Checksum mismatch refuses replacement"
 
 before=$("$PYTHON" -c 'import sys;print(open(sys.argv[1]).read())' "$CACHE/catalog.json")
 printf '%s  catalog.json\n' "$(printf '0%.0s' $(seq 1 64))" > "$INDEX/catalog.sha256"
-out=$(wave index refresh 2>&1)
-ok "拒绝装载校验和对不上的快照" "$out" "catalog.sha256"
+out=$(wave_out index refresh)
+ok "refuses to load a snapshot with a mismatched checksum" "$out" "catalog.sha256"
 after=$("$PYTHON" -c 'import sys;print(open(sys.argv[1]).read())' "$CACHE/catalog.json")
-[[ "$before" == "$after" ]] && pass "旧快照一个字节都没动" || fail "旧快照被换成坏数据了"
+[[ "$before" == "$after" ]] && pass "the old snapshot is unchanged byte for byte" || fail "the old snapshot was replaced with bad data"
 printf '%s  catalog.json\n' "$SHA" > "$INDEX/catalog.sha256"
 
-echo "========== 8. schema 比认得的新 =========="
+section "schema newer than recognized"
 
 out=$(wave index refresh --json)
-json_ok "refresh --json 报告 updated" "$out" 'assert doc["status"] == "updated", doc'
+json_ok "refresh --json reports updated" "$out" 'assert doc["status"] == "updated", doc'
 "$PYTHON" - "$CACHE/catalog.json" <<'PY'
 import json, sys
 path = sys.argv[1]
@@ -327,75 +344,73 @@ document["schema"] = 99
 open(path, "w").write(json.dumps(document))
 PY
 out=$(wave index status --json)
-json_ok "schema=99 当成读不懂" "$out" 'assert doc["exists"] is False'
+json_ok "schema=99 counts as unreadable" "$out" 'assert doc["exists"] is False'
 wave catalog >/dev/null 2>&1
 out=$(wave index status --json)
-json_ok "重新取一份之后就正常了" "$out" 'assert doc["exists"] is True; assert doc["schema"] == 1'
+json_ok "fetching a fresh copy makes it healthy again" "$out" 'assert doc["exists"] is True; assert doc["schema"] == 1'
 
-echo "========== 9. wave index clear =========="
+section "wave index clear"
 
 out=$(wave index clear)
-ok "clear 说删了几个文件"     "$out" "Removed"
-[[ ! -f "$CACHE/catalog.json" ]] && pass "文件确实没了" || fail "clear 之后还在"
+ok "clear reports how many files were removed" "$out" "Removed"
+[[ ! -f "$CACHE/catalog.json" ]] && pass "the file is really gone" || fail "it still exists after clear"
 out=$(wave index status --json)
-json_ok "clear 之后 status 说没有" "$out" 'assert doc["exists"] is False'
+json_ok "after clear status says absent" "$out" 'assert doc["exists"] is False'
 
-echo "========== 10. 帮助与参数 =========="
+section "Help and arguments"
 
 out=$(wave --help)
-ok "命令清单里有 catalog"  "$out" "catalog"
-ok "命令清单里有 index"    "$out" "index"
+ok "the command list has catalog" "$out" "catalog"
+ok "the command list has index" "$out" "index"
 out=$(wave catalog --help)
-ok "catalog --help 有用法" "$out" "wave catalog [--json] [--refresh]"
+ok "catalog --help shows usage" "$out" "wave catalog [--json] [--refresh]"
 out=$(wave index --help)
-ok "index --help 有用法"   "$out" "wave index [status|refresh|clear]"
-out=$(wave catalog nonsense 2>&1)
-ok "catalog 不吃位置参数"  "$out" "takes no argument"
-out=$(wave index bogus 2>&1)
-ok "index 拒绝未知动作"    "$out" "unknown action"
+ok "index --help shows usage" "$out" "wave index [status|refresh|clear]"
+out=$(wave_out catalog nonsense)
+ok "catalog takes no positional arguments" "$out" "takes no argument"
+out=$(wave_out index bogus)
+ok "index rejects unknown actions" "$out" "unknown action"
 
-echo "========== 11. wave update =========="
+section "wave update"
 
-# 用户习惯 apt / brew 的 update 一词；它必须只刷索引，不装不升级任何东西。
-# 这一节同时钉住「离线怎么说话」：刷新失败时旧快照还在，要说清楚。
+# Users know apt / brew's update; it must refresh the index only and install/upgrade nothing.
+# This section also pins "how it speaks offline": on a failed refresh, the old snapshot
+# is still usable and that must be said clearly.
 start_server
 out=$(wave update)
-ok "update 报出刷新结果"        "$out" "Index updated"
-ok "update 说清没动已装的包"    "$out" "Nothing was installed or upgraded"
-ok "update 指向真正的升级命令"  "$out" "wave upgrade"
-ok "update 指向自更新命令"      "$out" "wave selfupdate"
-[[ -f "$CACHE/catalog.json" ]] && pass "update 之后快照在本地" \
-    || fail "update 没有落下快照"
+ok "update reports the refresh result" "$out" "Index updated"
+ok "update says nothing installed was touched" "$out" "Nothing was installed or upgraded"
+ok "update points at the real upgrade command" "$out" "wave upgrade"
+ok "update points at the self-update command" "$out" "wave selfupdate"
+[[ -f "$CACHE/catalog.json" ]] && pass "the snapshot is local after update" \
+    || fail "update did not write a snapshot"
 
 out=$(wave update --json)
-json_ok "update --json 给出状态与包数" "$doc" 'pass'
-ok "json 里有 package 计数"     "$(wave update --json)" '"packages"'
+json_ok "update --json gives status and package count" "$doc" 'pass'
+ok "json contains a package count" "$(wave update --json)" '"packages"'
 
 stop_server
-# 用一个必然没人监听的端口问一次，而不是依赖刚 kill 掉的那个进程已经退出 ——
-# 端口释放有延迟时这条断言会假红。
+# Ask a port that is definitely not listening instead of relying on the just-killed
+# process having exited -- port release has a delay and this assertion would flake.
 out=$(env -u SUMMERWAVE_BOTTLE_DOMAIN -u SUMMERWAVE_DEPS_DOMAIN HOME="$HOME_DIR" \
     MACWAVE_TEST="$TEST_ROOT" MACWAVE_ALLOW_UNSIGNED=1 \
     SUMMERWAVE_API_DOMAIN="http://127.0.0.1:1" \
-    "$PYTHON" "$BASE/lib/wave.py" update 2>&1)
-ok "连不上时明说刷新失败"       "$out" "cannot refresh the index"
-ok "并说明旧快照仍可用"         "$out" "still usable"
+    "$PYTHON" "$BASE/lib/wave.py" update 2>&1 || true)
+ok "when unreachable it says the refresh failed" "$out" "cannot refresh the index"
+ok "and explains the old snapshot is still usable" "$out" "still usable"
 
-out=$(wave update nonsense 2>&1)
-ok "update 不吃位置参数"        "$out" "takes no argument"
+out=$(wave_out update nonsense)
+ok "update takes no positional arguments" "$out" "takes no argument"
 
 out=$(wave --help)
-ok "帮助里列出 update"          "$out" "update"
+ok "help lists update" "$out" "update"
 out=$(wave update --help)
-ok "update --help 有用法"       "$out" "wave update"
+ok "update --help shows usage" "$out" "wave update"
 
 stop_server
 
 echo
-echo "=========================================="
-echo -e "🌊 Passed: $PASSED"
-echo -e "🌊 Failed: $FAILED"
-echo "=========================================="
-
+section "Summary"
+log "Passed: $PASSED"
+log "Failed: $FAILED"
 [[ "$FAILED" -eq 0 ]] || exit 1
-echo -e "${GREEN}🌊 All catalog tests passed${RESET}"

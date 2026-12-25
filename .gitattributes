@@ -19,8 +19,12 @@
 #
 # 影响面（GitHub 按字节统计）：
 #   scripts/    6 个 .sh + 1 个 .py，约 2000 行 —— 从 Shell / Python 中移除
+#   test/       全部测试（.bash / .zsh / .py / CONTRACT.md）
 #   .templates/ 现只有 .json / .txt / .gitkeep 与一个无扩展名的文件（data / prose
 #               与无扩展名，默认本就不计入），一并声明是为了以后往里放 .py / .sh
 #               时不再计入
 .templates/**   -linguist-detectable
 scripts/**      -linguist-detectable
+
+# test/ 下全是测试（脚本、约定文档），整体不进语言统计，不必按扩展名逐个列。
+test/**         -linguist-detectable

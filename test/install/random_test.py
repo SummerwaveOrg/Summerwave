@@ -6,7 +6,7 @@
 #   1. 每次随机挑一个「安装目录方案」（含 33% 概率的自定义方案 ~/test dir），
 #      自己把脚本部署进去，跑完无论成败都清理干净。
 #   2. 从索引（仓库根，单一命名空间）里随机抽 10~20 个软件包（必含 wget），
-#      下载体积超过 200MB 的包重抽；逐个 install → 校验 → uninstall。
+#      下载体积超过 200MB 的包重抽；逐个 install -> 校验 -> uninstall。
 #   3. 指定版本号 / 不指定版本号各占一半，但两组都必须落在 [5, 15] 内，否则重抽。
 #      指定版本号的包里，1~2 个给「不存在的版本」，1~2 个给「非法版本」，其余正常。
 #   4. 三种特殊模式各至少一次：-C 断点续传（随机打断 0~3 次，含进度条渲染）、
@@ -83,14 +83,14 @@ COMMAND_BATTERY = {
 }
 ILLEGAL_COMMAND_COUNT = 5
 HELP_VERSION_CASES = 8
-BOGUS_VERSION_COUNT = (1, 2)                 # 不存在 / 非法版本各 1~2 个
+BOGUS_VERSION_COUNT = (1, 2)                 # does not exist / 非法版本各 1~2 个
 
 NONEXISTENT_VERSIONS = ("999.999.999", "0.0.0-does-not-exist", "12345.6789.0")
 ILLEGAL_VERSIONS = ("not-a-version", "1.0.0-!!!", "..%2f..%2fetc%2fpasswd", "v1.2.3@beta")
 
 ILLEGAL_FLAGS = ("--bogus", "-Z", "--no-such-flag", "-Q", "--definitely-not-a-flag")
 
-# 会按白名单校验旗标的命令；不在名单里的对未知旗标是静默忽略的（见 predict 的说明）。
+# 会按白名单校验旗标的命令；不在名单里的对unknown旗标是静默忽略的（见 predict 的说明）。
 FLAG_VALIDATING_COMMANDS = {"install", "upgrade", "info", "mirror", "latest"}
 
 # 4.x 新增的参数。比例按代价定：离线的、只读的多跑，联网的、会改系统的少跑。
@@ -101,7 +101,7 @@ SILENT_PROBABILITY = 0.20            # 安装/卸载时带上静默旗标的概�
 # 的例子，`X` 在 install 上属于非法旗标，会以 rc=1 静默失败（错误被 -s 吞掉）。
 SILENT_FORMS = ("-s", "--silent", "-Cs")
 SHOW_ERROR_FORMS = ("-S", "--show-error")          # 只让错误仍打出来，本身不静默
-# -sS 单独一档：它压掉一切正常输出，只留错误，且错误不带 🌊（输出给脚本读）
+# -sS 单独一档：它压掉一切正常输出，只留错误，且错误不带 wave 标记（输出给脚本读）
 INFO_FORMAT_PROBABILITY = 0.30       # info 带 --json/--yaml/--toml/--raw 的概率
 MIRROR_FORMAT_PROBABILITY = 0.40     # mirror 带输出格式旗标的概率
 MIRROR_EXTRA_PROBABILITY = 0.25      # mirror 再带一个修饰旗标的概率
@@ -136,7 +136,7 @@ RESUME_MIN_BYTES = 512 * 1024                # 断点续传：至少下了这么
 RESUME_RATE_LIMIT = "300K"                   # 断点续传时故意限速，否则下载太快根本来不及打断
 
 SIZE_PROBE_TIMEOUT = 8                       # 单次 HEAD 超时
-SIZE_PROBE_BUDGET_SECONDS = 60               # 探体积总预算；用尽就按「体积未知」放行
+SIZE_PROBE_BUDGET_SECONDS = 60               # 探体积总预算；用尽就按「体积unknown」放行
 HEARTBEAT_SECONDS = 30                       # 长命令心跳间隔
 PTY_FEED_SECONDS = 2.0                       # pty 里定期喂空行，避免 wave 的 input() 没人应答而挂死
 RESUME_MIN_ARTIFACT = 5 * 1024 * 1024        # 断点续传挑体积够大的包
@@ -261,18 +261,18 @@ def choose_layout(rng, root_override=None):
          Path(tempfile.gettempdir()) / f"mwhome-{token}"),
         ("path-with-space", Path(tempfile.gettempdir()) / f"macwave test {token}", home),
         ("path-with-unicode",
-         Path(tempfile.gettempdir()) / f"macwave 测试 {token}" / "deep" / "deeper", home),
+         Path(tempfile.gettempdir()) / f"macwave test {token}" / "deep" / "deeper", home),
     ]
 
     name, root, home_dir = rng.choice(standard)
     if root_override:
         name, root = "custom-root", Path(root_override).expanduser()
 
-    print(f"🌊 layout: {name}")
-    print(f"🌊   prefix   = {root / 'opt' / 'macwave'}（写死 /opt/macwave 的测试根映射）")
-    print(f"🌊   HOME       = {home_dir}")
+    print(f"layout: {name}")
+    print(f"  prefix   = {root / 'opt' / 'macwave'} (test root mapped to the fixed /opt/macwave)")
+    print(f"  HOME       = {home_dir}")
     if home_dir != home:
-        print("🌊   （HOME 也随方案一起随机）")
+        print("   (HOME is also randomized per layout)")
     return Layout(name, root, home_dir)
 
 
@@ -284,13 +284,13 @@ def setup_environment(layout):
     """
     if layout.root_dir.exists() and any(layout.root_dir.iterdir()):
         raise RuntimeError(
-            f"{layout.root_dir} 已存在且非空，可能是一份真实安装，拒绝覆盖。"
-            f"请用 --root 指向一个空目录，或换一个随机根")
+            f"{layout.root_dir} already exists and is not empty; it may be a real install, refusing to overwrite."
+            f"Point --root at an empty directory or choose another random root")
 
     if layout.prefix.exists():
         if any(layout.prefix.iterdir()) and not (layout.prefix / MARKER_NAME).exists():
             raise RuntimeError(
-                f"{layout.prefix} 已存在且不是本测试创建的目录，拒绝清空它")
+                f"{layout.prefix} exists and was not created by this test; refusing to clear it")
 
     real_home = Path(os.path.expanduser("~"))
     if layout.home_dir != real_home:
@@ -326,7 +326,7 @@ def setup_environment(layout):
         lines.append(f"MACWAVE_BUILD='{installed_build}'")
     (layout.prefix / "var" / "config.sh").write_text("\n".join(lines) + "\n")
 
-    print(f"🌊 deployed scripts into {layout.prefix}")
+    print(f"deployed scripts into {layout.prefix}")
 
 
 def _fetch_text(url):
@@ -380,17 +380,17 @@ def installed_version_for_selfupdate():
 def cleanup(layout, keep=False):
     """只删本次 setup_environment 亲手创建的东西；没创建过就一个字节都不动。"""
     if keep:
-        print(f"🌊 --keep: 保留 {layout.prefix}")
+        print(f"--keep: keeping {layout.prefix}")
         return
     if layout.created_base and layout.prefix.exists():
         shutil.rmtree(layout.prefix, ignore_errors=True)
-        print(f"🌊 removed {layout.prefix}")
+        print(f"removed {layout.prefix}")
     if layout.created_base and layout.root_dir.exists() and not layout.prefix.exists():
         shutil.rmtree(layout.root_dir, ignore_errors=True)
-        print(f"🌊 removed {layout.root_dir}")
+        print(f"removed {layout.root_dir}")
     if layout.created_home and layout.home_dir.exists():
         shutil.rmtree(layout.home_dir, ignore_errors=True)
-        print(f"🌊 removed {layout.home_dir}")
+        print(f"removed {layout.home_dir}")
 
 
 # -------------------- infosource 数据 --------------------
@@ -420,14 +420,14 @@ def locate_infosource(explicit):
     for candidate in candidates:
         if looks_like_infosource(candidate):
             return candidate
-    raise RuntimeError("找不到 infosource 数据（试过 --infosource、$INFOSOURCE_DIR、"
-                       "SeaLane-data/、infosource/）")
+    raise RuntimeError("cannot find infosource data (tried --infosource, $INFOSOURCE_DIR,"
+                       "SeaLane-data/, infosource/)")
 
 
 def detect_arch():
     machine = os.uname().machine.lower()
     if machine not in ARCH_MAP:
-        raise RuntimeError(f"未知架构: {machine}")
+        raise RuntimeError(f"unknown architecture: {machine}")
     return ARCH_MAP[machine]
 
 
@@ -435,7 +435,7 @@ def load_catalog(source, arch):
     """{包名: {版本: (url, sha256, bin_name, deps)}}，从本地 infosource 检出读。"""
     root = source
     if not root.is_dir():
-        raise RuntimeError(f"{root} 不存在")
+        raise RuntimeError(f"{root} does not exist")
 
     # 记录名是 _<名>@<版本>.<os>-<arch>，同一版本四份。客户端只装本机那一份，
     # 而且会把标签自己接上去 —— 收进别的平台，`wave install pkg@1.2.3.linux-amd64`
@@ -541,7 +541,7 @@ def start_heartbeat(label, interval=HEARTBEAT_SECONDS):
 
     def beat():
         while not stop.wait(interval):
-            print(f"  … still running: {label} ({time.monotonic() - started:.0f}s)", flush=True)
+            print(f"  ... still running: {label} ({time.monotonic() - started:.0f}s)", flush=True)
 
     thread = threading.Thread(target=beat, daemon=True)
     thread.start()
@@ -551,7 +551,7 @@ def start_heartbeat(label, interval=HEARTBEAT_SECONDS):
 class SizeProber:
     """HEAD 探体积，带缓存、短超时和总预算。
 
-    预算用尽或探测失败都返回 None（按「体积未知」放行）——宁可跑慢一点，
+    预算用尽或探测失败都返回 None（按「体积unknown」放行）——宁可跑慢一点，
     也不能像最初那样在 CI 里静默等几十分钟。
     """
 
@@ -569,7 +569,7 @@ class SizeProber:
         if self.spent >= self.budget:
             if not self.exhausted:
                 self.exhausted = True
-                print(f"🌊 探体积预算 {self.budget:.0f}s 用尽，剩余包按「体积未知」放行", flush=True)
+                print(f"size-probe budget {self.budget:.0f}s exhausted; remaining packages are allowed as 'size unknown'", flush=True)
             self.cache[url] = None
             return None
 
@@ -578,8 +578,8 @@ class SizeProber:
         elapsed = time.monotonic() - started
         self.spent += elapsed
         self.cache[url] = size
-        shown = f"{size / 1048576:.1f}MB" if size is not None else "未知"
-        print(f"🌊 probing {label or url}: {shown} ({elapsed:.1f}s)", flush=True)
+        shown = f"{size / 1048576:.1f}MB" if size is not None else "unknown"
+        print(f"probing {label or url}: {shown} ({elapsed:.1f}s)", flush=True)
         return size
 
     def _probe(self, url):
@@ -630,7 +630,7 @@ def select_packages(rng, catalog, report, count_override=None, explicit=None,
         wanted = [name for name in explicit if name in catalog]
         missing = [name for name in explicit if name not in catalog]
         if missing:
-            raise RuntimeError(f"指定的包不在数据里: {', '.join(missing)}")
+            raise RuntimeError(f"specified package(s) not in the data: {', '.join(missing)}")
         target = len(wanted)
     else:
         target = count_override or rng.randint(PKG_COUNT_MIN, PKG_COUNT_MAX)
@@ -657,12 +657,12 @@ def select_packages(rng, catalog, report, count_override=None, explicit=None,
         size = prober.size(url, label=name) if prober else None
         plan.artifact_bytes = size
         if size is not None and size > MAX_ARTIFACT_BYTES:
-            report.skip(f"package {name}", f"{size / 1048576:.1f}MB > {MAX_ARTIFACT_MB}MB，重抽")
+            report.skip(f"package {name}", f"{size / 1048576:.1f}MB > {MAX_ARTIFACT_MB}MB, redrawing")
             continue
         plans.append(plan)
 
     if not (count_override or explicit) and len(plans) < PKG_COUNT_MIN:
-        raise RuntimeError(f"可用包不足：只凑到 {len(plans)} 个")
+        raise RuntimeError(f"not enough usable packages: only found {len(plans)} packages")
     return plans
 
 
@@ -676,7 +676,7 @@ def assign_versions(rng, plans, report):
     low = max(SPECIFIED_MIN, count - SPECIFIED_MAX)
     high = min(SPECIFIED_MAX, count - SPECIFIED_MIN)
     if low > high:
-        raise RuntimeError(f"{count} 个包无法满足「指定/不指定各 {SPECIFIED_MIN}~{SPECIFIED_MAX}」")
+        raise RuntimeError(f"{count} packages cannot satisfy 'specified/unspecified {SPECIFIED_MIN}~{SPECIFIED_MAX} each'")
     specified = rng.randint(low, high)
 
     chosen = rng.sample(plans, specified)
@@ -699,8 +699,8 @@ def assign_versions(rng, plans, report):
         plan.bogus = "illegal"
         plan.version = rng.choice(ILLEGAL_VERSIONS)
 
-    print(f"🌊 {count} 个包：指定版本号 {specified} 个"
-          f"（其中不存在 {len(nonexistent)}、非法 {len(illegal)}），不指定 {count - specified} 个")
+    print(f"{count} packages: {specified} with a specified version"
+          f" ({len(nonexistent)} nonexistent, {len(illegal)} illegal), {count - specified} without")
     return plans
 
 
@@ -718,14 +718,14 @@ def assign_modes(rng, plans, prober):
             if size is not None and predicate(size):
                 plan.mode = mode
                 remaining.remove(plan)
-                print(f"🌊 {mode}: {plan.name} ({size / 1048576:.1f}MB)")
+                print(f"{mode}: {plan.name} ({size / 1048576:.1f}MB)")
                 return True
-        print(f"🌊 跳过特殊模式 {mode}：{description}", flush=True)
+        print(f"skipping special mode {mode}: {description}", flush=True)
         return False
 
-    take(lambda size: size >= RESUME_MIN_ARTIFACT, "resume", "没有 ≥5MB 的包可做断点续传")
-    take(lambda size: size <= SKIP_SSL_MAX_ARTIFACT, "skip-ssl", "没有 ≤3MB 的包可做 --skip-ssl")
-    take(lambda size: size >= LIMIT_RATE_MIN_ARTIFACT, "limit-rate", "没有 ≥2MB 的包可做 --limit-rate")
+    take(lambda size: size >= RESUME_MIN_ARTIFACT, "resume", "no package >= 5MB for resume")
+    take(lambda size: size <= SKIP_SSL_MAX_ARTIFACT, "skip-ssl", "no package <= 3MB for --skip-ssl")
+    take(lambda size: size >= LIMIT_RATE_MIN_ARTIFACT, "limit-rate", "no package >= 2MB for --limit-rate")
     return plans
 
 
@@ -755,18 +755,18 @@ class Wave:
         # 每条命令都从这儿走：预算用尽就不再发起新命令，交给 main 正常汇总收尾。
         # 靠 CI 的 timeout 兜底是会"杀死"整个 job 的，那时只能得到一个失败结论。
         if out_of_time():
-            raise TimeBudgetExhausted("--time-budget 已用尽")
+            raise TimeBudgetExhausted("--time-budget exhausted")
         self.commands += 1
         label = f"wave {' '.join(argv)}"
-        print(f"▶ [{self.commands}] {label}", flush=True)
+        print(f"> [{self.commands}] {label}", flush=True)
         return label
 
     def _end(self, label, returncode, started, output=""):
-        mark = "✔" if returncode == 0 else "✘"
+        mark = "PASS" if returncode == 0 else "FAIL"
         print(f"{mark} {label} rc={returncode} ({time.monotonic() - started:.1f}s)", flush=True)
         if returncode != 0 and output:
             tail = " | ".join(line.strip() for line in output.splitlines() if line.strip())[-300:]
-            print(f"    输出尾部: {tail}", flush=True)
+            print(f"    output tail: {tail}", flush=True)
 
     def run(self, argv, timeout=1800, stdin=None, env_extra=None):
         label = self._begin(argv)
@@ -780,7 +780,7 @@ class Wave:
                 [sys.executable, str(self.entry), *argv],
                 input=stdin, capture_output=True, text=True, timeout=timeout, env=env)
         except subprocess.TimeoutExpired:
-            print(f"  ✘ {label} 超时（{timeout}s）", flush=True)
+            print(f"  FAIL {label} timeout ({timeout}s)", flush=True)
             raise
         finally:
             stop.set()
@@ -926,12 +926,12 @@ def expect(checks, result, rc, label, must_contain=(), must_not_contain=(), deta
     out = (result.stdout or "") + (result.stderr or "")
     detail = detail or describe(result)
     checks.check(f"{label}: exit={rc}", result.returncode == rc,
-                 f"实际 {result.returncode} :: {detail}")
-    checks.check(f"{label}: 无 Python 栈回溯", no_traceback(out), detail)
+                 f"actual {result.returncode} :: {detail}")
+    checks.check(f"{label}: no Python traceback", no_traceback(out), detail)
     for needle in must_contain:
-        checks.check(f"{label}: 输出含 {needle!r}", needle in out, detail)
+        checks.check(f"{label}: output contains {needle!r}", needle in out, detail)
     for needle in must_not_contain:
-        checks.check(f"{label}: 输出不含 {needle!r}", needle not in out, detail)
+        checks.check(f"{label}: output does not contain {needle!r}", needle not in out, detail)
 
 
 # -------------------- 阶段 0：旗标假设自检 --------------------
@@ -947,11 +947,11 @@ def phase_flag_sanity(wave, checks):
     做法：给每个旗标再加一个 `--show-error`，让错误重新可见；合法旗标一定会走到
     「缺包名 / 包不存在」，非法旗标则不会。这样一次离线运行就能证伪整张表。
     """
-    banner("阶段 0：旗标假设自检（离线）")
+    banner("Stage 0: flag assumption self-check (offline)")
 
     for form in SILENT_FORMS + SHOW_ERROR_FORMS:
         expect(checks, wave.run(["install", form, "--show-error"], timeout=60), 1,
-               f"install {form} --show-error（缺包名）",
+               f"install {form} --show-error (missing package name)",
                must_contain=("no package name",))
 
     for form in SILENT_FORMS + SHOW_ERROR_FORMS:
@@ -1027,7 +1027,7 @@ def uninstall_token(plan):
 
 
 def phase_install_cycle(wave, rng, plans, checks):
-    banner("阶段 1：随机软件包 install → 校验")
+    banner("Stage 1: random package install -> verify")
     installed = []
     for plan in plans:
         label = f"install {install_token(plan)}"
@@ -1051,18 +1051,18 @@ def phase_install_cycle(wave, rng, plans, checks):
             # 负向用例：不存在的版本 / 非法版本都必须干净失败
             result = wave.run(argv)
             if is_rate_limited(result):
-                checks.skip(label, "GitHub API 侧失败（限流/403），跳过断言")
+                checks.skip(label, "GitHub API failure (rate limit/403), skipping assertions")
                 continue
-            checks.check(f"{label}（{plan.bogus}）: 退出码非 0", result.returncode != 0,
+            checks.check(f"{label} ({plan.bogus}): non-zero exit code", result.returncode != 0,
                          describe(result))
-            checks.check(f"{label}（{plan.bogus}）: 无 Python 栈回溯",
+            checks.check(f"{label} ({plan.bogus}): no Python traceback",
                          no_traceback((result.stdout or "") + (result.stderr or "")),
                          describe(result))
             continue
 
         if illegal:
             result = wave.run(argv)
-            expect(checks, result, 1, f"{label} + 非法参数 {illegal}",
+            expect(checks, result, 1, f"{label} + illegal argument {illegal}",
                    must_contain=("illegal",))
             continue
 
@@ -1106,7 +1106,7 @@ def run_plain_install(wave, plan, checks, extra_args=(), silent=False):
     label = " ".join(["install", plan.token, *extra_args])
     result = wave.run(install_args(plan.token, *extra_args))
     if is_rate_limited(result):
-        checks.skip(label, "GitHub API 侧失败（限流/403），跳过断言")
+        checks.skip(label, "GitHub API failure (rate limit/403), skipping assertions")
         return False
     if silent:
         # -s 的语义就是「成败只看退出码」，所以这里不要求任何输出，
@@ -1116,9 +1116,9 @@ def run_plain_install(wave, plan, checks, extra_args=(), silent=False):
             # -s 把失败原因也一起吞了，光记「rc=1、输出为空」根本没法查。
             # 失败时重跑一次不带 -s 的，把真正的原因写进报告。
             again = wave.run(install_args(plan.token, *extra_args[:0]))
-            detail = f"{detail}（重跑不带 -s 的原因）{describe(again)}"
+            detail = f"{detail} (reason from a rerun without -s){describe(again)}"
         expect(checks, result, 0, label, detail=detail)
-        checks.check(f"{label}: 静默时没有任何输出",
+        checks.check(f"{label}: no output at all when silent",
                      not ((result.stdout or "") + (result.stderr or "")), detail)
     else:
         expect(checks, result, 0, label,
@@ -1133,11 +1133,11 @@ def verify_installed(wave, plan, checks, label):
     link = wave.layout.link_path(plan.bin_name)
 
     ok = True
-    ok &= checks.check(f"{label}: 目录 {bin_dir.name} 存在", bin_dir.is_dir(), str(bin_dir))
-    ok &= checks.check(f"{label}: 不带版本号的链接存在", link.is_symlink(), str(link))
+    ok &= checks.check(f"{label}: directory {bin_dir.name} exists", bin_dir.is_dir(), str(bin_dir))
+    ok &= checks.check(f"{label}: unversioned link exists", link.is_symlink(), str(link))
 
     listed = wave.run(["list"])
-    ok &= checks.check(f"{label}: list 里有它", f"{plan.bin_name}@{plan.version}" in listed.stdout,
+    ok &= checks.check(f"{label}: present in list", f"{plan.bin_name}@{plan.version}" in listed.stdout,
                        describe(listed))
 
     ok &= binary_runs(wave, plan, checks, label)
@@ -1153,22 +1153,22 @@ def binary_runs(wave, plan, checks, label):
         try:
             result = wave.run_inline([str(link), extra], timeout=30)
         except Exception as error:
-            checks.warn(f"{label}: 执行 {plan.bin_name} {extra} 失败", str(error))
+            checks.warn(f"{label}: running {plan.bin_name} {extra} failed", str(error))
             continue
         text = result.stdout + result.stderr
         if has_dyld_error(text):
             mismatch = dependency_symbol_mismatch(text)
             if mismatch:
                 symbol, library = mismatch
-                checks.warn(f"{label}: {plan.bin_name} 缺符号 {symbol}（{library} 没导出，"
-                            "疑似 infosource 包数据不匹配，非路径重定向问题）", text[:200])
+                checks.warn(f"{label}: {plan.bin_name} is missing symbol {symbol} ({library} does not export it,"
+                            "likely infosource package data mismatch, not a path relocation problem)", text[:200])
                 return True
-            checks.fail(f"{label}: {plan.bin_name} 有未解析的动态库", text[:200])
+            checks.fail(f"{label}: {plan.bin_name} has unresolved dynamic libraries", text[:200])
             return False
         if result.returncode == 0:
-            checks.ok(f"{label}: {plan.bin_name} {extra} 可执行")
+            checks.ok(f"{label}: {plan.bin_name} {extra} is executable")
             return True
-    checks.warn(f"{label}: 没找到可用的 --version/-V/--help 调用方式（不算失败）")
+    checks.warn(f"{label}: no usable --version/-V/--help invocation found (not a failure)")
     return True
 
 
@@ -1180,41 +1180,41 @@ def run_transfer_interrupt_case(wave, plan, checks):
       - 进程干净退出（无栈回溯）
       - 重新 install 能装到完整正确（SHA256 通过、二进制能跑、list 能看到）
     """
-    label = f"install {plan.token}（重定向中打断）"
-    banner(f"Mach-O 重定向中途打断：{plan.name}")
+    label = f"install {plan.token} (interrupted during relocation)"
+    banner(f"Mach-O relocation interrupted mid-way: {plan.name}")
 
     result = wave.run_in_pty(install_args(plan.token), interrupt_when=transfer_watcher(),
                              timeout=1800)
     if not result.interrupted:
-        checks.warn(f"{label}: 没抓到安装中途的窗口，本轮按普通安装校验")
+        checks.warn(f"{label}: did not catch a mid-install window, verifying as a normal install this round")
         expect(checks, result.as_result, 0, f"install {plan.token}",
                must_contain=("Successfully installed",))
         return verify_installed(wave, plan, checks, f"install {plan.token}")
 
-    checks.check(f"{label}: 退出码非 0", result.returncode != 0, f"实际 {result.returncode}")
-    checks.check(f"{label}: 无 Python 栈回溯", only_interrupt_traceback(result.output),
+    checks.check(f"{label}: non-zero exit code", result.returncode != 0, f"actual {result.returncode}")
+    checks.check(f"{label}: no Python traceback", only_interrupt_traceback(result.output),
                  describe_text(result.output))
     if (only_interrupt_traceback(result.output)
             and "Operation cancelled by user." not in result.output
             and result.returncode != 130):
-        checks.warn(f"{label}: 没看到取消提示", describe_text(result.output))
+        checks.warn(f"{label}: did not see the cancellation notice", describe_text(result.output))
 
     # 打断后的残留：现状会留下半个 bin/ 目录且被 `wave list` 显示出来，先记录不判定
     half_dir = wave.layout.package_dir(plan.name, plan.version)
     listed = wave.run(["list"])
     half_listed = f"{plan.bin_name}@{plan.version}" in listed.stdout
     if half_dir.exists() or half_listed:
-        checks.warn(f"{label}: 打断后留下半装状态",
-                    f"bin 目录={half_dir.exists()} list 可见={half_listed}")
+        checks.warn(f"{label}: half-installed state left after interrupt",
+                    f"bin dir={half_dir.exists()} list-visible={half_listed}")
 
     # 恢复：再装一次必须完全正确
     recovery = wave.run(install_args(plan.token))
     if is_rate_limited(recovery):
-        checks.skip(f"{label} → 重新 install", "GitHub API 侧失败（限流/403）")
+        checks.skip(f"{label} -> reinstall", "GitHub API failure (rate limit/403)")
         return False
-    expect(checks, recovery, 0, f"{label} → 重新 install",
+    expect(checks, recovery, 0, f"{label} -> reinstall",
            must_contain=("Successfully installed",))
-    return verify_installed(wave, plan, checks, f"{label} → 重新 install")
+    return verify_installed(wave, plan, checks, f"{label} -> reinstall")
 
 
 def transfer_watcher(interval=1.0):
@@ -1246,7 +1246,7 @@ def run_resume_case(wave, rng, plan, checks):
     rounds = rng.randint(*RESUME_INTERRUPT_ROUNDS)
     flag = random_flag(rng, "-C", "--continue")
     label = f"install {plan.token} {flag}"
-    banner(f"-C 断点续传：{plan.name}（计划打断 {rounds} 次）")
+    banner(f"-C resume: {plan.name} (planned interrupts: {rounds})")
 
     url = plan.versions[plan.version][0]
     partial = wave.partial_path(url)
@@ -1268,19 +1268,19 @@ def run_resume_case(wave, rng, plan, checks):
             # 还没轮到打断就已经装完了（包小或网快），后面不必再打断
             break
         actual_rounds += 1
-        checks.check(f"-C 第 {actual_rounds} 次打断: 退出码非 0", result.returncode != 0,
-                     f"实际 {result.returncode}")
-        checks.check(f"-C 第 {actual_rounds} 次打断: 无 Python 栈回溯",
+        checks.check(f"-C round {actual_rounds} interrupt: non-zero exit code", result.returncode != 0,
+                     f"actual {result.returncode}")
+        checks.check(f"-C round {actual_rounds} interrupt: no Python traceback",
                      no_traceback(result.output), describe_text(result.output))
-        checks.check(f"-C 第 {actual_rounds} 次打断: 进度条有渲染", result.progress_rendered,
-                     f"pty 输出里没看到百分比：{result.output[-200:]}")
+        checks.check(f"-C round {actual_rounds} interrupt: progress bar rendered", result.progress_rendered,
+                     f"no percentage seen in pty output: {result.output[-200:]}")
         if not partial.exists():
-            checks.fail(f"-C 第 {actual_rounds} 次打断: .partial 应保留", str(partial))
+            checks.fail(f"-C round {actual_rounds} interrupt: .partial should be kept", str(partial))
             return False
         size = partial.stat().st_size
-        checks.check(f"-C 第 {actual_rounds} 次打断: .partial 未回退（{size} ≥ {interrupted_bytes}）",
+        checks.check(f"-C round {actual_rounds} interrupt: .partial did not rewind ({size} >= {interrupted_bytes})",
                      size >= interrupted_bytes,
-                     f"回退了 {interrupted_bytes - size} 字节（服务器不支持 Range？）")
+                     f"rewound {interrupted_bytes - size} bytes (server does not support Range?)")
         interrupted_bytes = size
 
     watched = {"min_size": interrupted_bytes}
@@ -1291,16 +1291,16 @@ def run_resume_case(wave, rng, plan, checks):
 
     result = wave.run_in_pty(install_args(plan.token, flag), on_tick=watch, timeout=1800)
     text = result.output
-    checks.check("-C 续传没有重头开始（.partial 从未回退）",
+    checks.check("-C resume did not restart from scratch (.partial never rewound)",
                  watched["min_size"] >= interrupted_bytes,
-                 f"最小 {watched['min_size']} < 打断时 {interrupted_bytes}（服务器不支持 Range？）")
-    checks.check("-C 没有出现“服务器不支持续传”提示",
+                 f"min {watched['min_size']} < at interrupt {interrupted_bytes} (server does not support Range?)")
+    checks.check("-C no 'server does not support resume' message",
                  "Server does not support resume" not in text, describe_text(text))
-    checks.check("-C 续传进度条有渲染", result.progress_rendered, text[-200:])
-    expect(checks, result.as_result, 0, f"{label}（续传）",
+    checks.check("-C resume progress bar was rendered", result.progress_rendered, text[-200:])
+    expect(checks, result.as_result, 0, f"{label} (resumed)",
            must_contain=("Successfully installed",))
     if actual_rounds == 0:
-        checks.warn(f"{label}: 实际打断 0 次（本轮只验证了 -C 的正常下载）")
+        checks.warn(f"{label}: actually interrupted 0 times (this round only verified a normal -C download)")
     return verify_installed(wave, plan, checks, label)
 
 
@@ -1308,13 +1308,13 @@ def run_skip_ssl_case(wave, plan, checks):
     """--skip-ssl：安全提示是**白名单**语义 —— 只有 y/Y 继续，其余一律中止。
 
     这里钉两件事：
-      answer=y  → 真的跳过校验、装成功
-      answer≠y  → 退出码 1，**什么都没装**（以前是「照装一份带校验的」，于是用户
+      answer=y  -> 真的跳过校验、装成功
+      answer≠y  -> 退出码 1，**什么都没装**（以前是「照装一份带校验的」，于是用户
                   明明写了 --skip-ssl 却拿到一个 SSL 错误，看起来像旗标没生效）
 
     非 y 的答复挑几个典型的：n、直接回车（空串）、以及一个像肯定但不是 y 的词。
     """
-    banner(f"--skip-ssl：{plan.name}")
+    banner(f"--skip-ssl: {plan.name}")
 
     label = f"install {plan.token} --skip-ssl (answer=y)"
     result = wave.run(install_args(plan.token, "--skip-ssl"), stdin="y\n")
@@ -1324,25 +1324,25 @@ def run_skip_ssl_case(wave, plan, checks):
 
     bin_dir = wave.layout.package_dir(plan.name, plan.version)
     for answer in ("n", "", "yes"):
-        shown = "⏎" if answer == "" else answer
+        shown = "<enter>" if answer == "" else answer
         label = f"install {plan.token} --skip-ssl (answer={shown})"
         result = wave.run(install_args(plan.token, "--skip-ssl"), stdin=f"{answer}\n")
         expect(checks, result, 1, label,
                must_contain=("You selected --skip-ssl", "confirmation was declined"))
         # 中止必须是「什么都没发生」，不能只是换个退出码
-        checks.check(f"{label}: 中止后没装任何东西", not bin_dir.exists(), str(bin_dir))
+        checks.check(f"{label}: aborted without installing anything", not bin_dir.exists(), str(bin_dir))
 
     # 后面几段（卸载电池、全局不变量）都假定这些包是装着的：这里把刚才故意
     # 中止掉的那几轮补回来，否则它们会以「Package 'x' is not installed」连环红。
     restore = wave.run(install_args(plan.token, "--skip-ssl"), stdin="y\n")
-    expect(checks, restore, 0, f"{plan.token}: --skip-ssl 用例结束后重新装上",
+    expect(checks, restore, 0, f"{plan.token}: reinstalled after the --skip-ssl case",
            must_contain=("Successfully installed",))
     return ok
 
 
 def run_limit_rate_case(wave, plan, checks):
     """--limit-rate：全程采样看是否超速，结尾再用 体积/时间 复核全程平均速度。"""
-    banner(f"--limit-rate {wave.limit_rate}：{plan.name}")
+    banner(f"--limit-rate {wave.limit_rate}: {plan.name}")
     url = plan.versions[plan.version][0]
     partial = wave.partial_path(url)
     limit = parse_rate(wave.limit_rate)
@@ -1380,28 +1380,28 @@ def run_limit_rate_case(wave, plan, checks):
     # 就是这么误导的（真因是 ConnectionResetError 54，14.6 MB 下到一半断了）。
     # 失败已经由上面那条断言记录过，这里不再制造第二条错结论。
     if result.as_result.returncode != 0:
-        checks.warn(f"--limit-rate {wave.limit_rate}: install 没成功"
-                    f"（rc={result.as_result.returncode}），跳过速度断言")
+        checks.warn(f"--limit-rate {wave.limit_rate}: install did not succeed"
+                    f" (rc={result.as_result.returncode}), skipping speed assertions")
         return
 
     if limit and samples:
         points = [(stamp, size) for stamp, size, rate in samples]
         peak = peak_window_rate(points, LIMIT_RATE_WINDOW_SECONDS)
         checks.check(
-            f"--limit-rate {wave.limit_rate}: 瞬时未超速（{LIMIT_RATE_WINDOW_SECONDS:.0f}s 窗口峰值 "
-            f"{peak / 1024:.0f}K/s，容差 x{LIMIT_RATE_INSTANT_TOLERANCE}）",
+            f"--limit-rate {wave.limit_rate}: instantaneous speed within limit ({LIMIT_RATE_WINDOW_SECONDS:.0f}s window peak "
+            f"{peak / 1024:.0f}K/s, tolerance x{LIMIT_RATE_INSTANT_TOLERANCE})",
             peak <= limit * LIMIT_RATE_INSTANT_TOLERANCE,
-            f"峰值 {peak / 1024:.0f}K/s > {limit * LIMIT_RATE_INSTANT_TOLERANCE / 1024:.0f}K/s")
+            f"peak {peak / 1024:.0f}K/s > {limit * LIMIT_RATE_INSTANT_TOLERANCE / 1024:.0f}K/s")
 
     if limit and total_bytes and elapsed > 1:
         average = total_bytes / elapsed
         checks.check(
-            f"--limit-rate {wave.limit_rate}: 全程平均未超速"
-            f"（{total_bytes / 1048576:.1f}MB / {elapsed:.1f}s = {average / 1024:.0f}K/s）",
+            f"--limit-rate {wave.limit_rate}: overall average speed within limit"
+            f" ({total_bytes / 1048576:.1f}MB / {elapsed:.1f}s = {average / 1024:.0f}K/s)",
             average <= limit * LIMIT_RATE_OVERALL_TOLERANCE,
             f"{average / 1024:.0f}K/s > {limit * LIMIT_RATE_OVERALL_TOLERANCE / 1024:.0f}K/s")
     else:
-        checks.warn("--limit-rate: 缺少体积信息，跳过全程平均速度校验")
+        checks.warn("--limit-rate: missing size info, skipping overall average speed check")
 
     return verify_installed(wave, plan, checks, f"install {plan.token} --limit-rate")
 
@@ -1450,8 +1450,8 @@ def predict(cmd, argv, installed, links):
         return 0, ("usage:",)
 
     # 只有校验旗标白名单的命令会因非法旗标失败。事实是实测出来的：
-    #   install / upgrade / info / mirror / latest  → 拒绝（措辞不同，但都含 "option"）
-    #   list / search / link / unlink / linkquery / selfupdate / uninstall → 静默忽略
+    #   install / upgrade / info / mirror / latest  -> 拒绝（措辞不同，但都含 "option"）
+    #   list / search / link / unlink / linkquery / selfupdate / uninstall -> 静默忽略
     # 按「一律失败」建模会让被忽略的那些误判成失败，反过来漏掉又会让拒绝的误判成成功。
     if cmd in FLAG_VALIDATING_COMMANDS and any(word in ILLEGAL_FLAGS for word in words):
         return 1, ("option",)
@@ -1556,7 +1556,7 @@ def phase_command_battery(wave, rng, checks):
     静态快照跑几轮之后必然对不上（实测 wget 在 install 阶段就被 --skip-ssl
     用例卸掉了，快照却一直认为它装着）。
     """
-    banner("阶段 2：固定命令覆盖（各 5 次）")
+    banner("Stage 2: fixed command coverage (5 times each)")
     for cmd, times in COMMAND_BATTERY.items():
         for _ in range(times):
             installed = installed_bin_names(wave)
@@ -1589,7 +1589,7 @@ def phase_command_battery(wave, rng, checks):
             label = f"wave {' '.join(argv)}"
             result = wave.run(argv, timeout=300)
             if is_rate_limited(result):
-                checks.skip(label, "GitHub API 侧失败（限流/403），跳过断言")
+                checks.skip(label, "GitHub API failure (rate limit/403), skipping assertions")
                 continue
             expect(checks, result, expected_rc, label, must_contain=must_contain)
 
@@ -1598,7 +1598,7 @@ def phase_command_battery(wave, rng, checks):
 
 
 def phase_uninstall_cycle(wave, rng, installed_plans, checks):
-    banner("阶段 3：随机软件包 uninstall")
+    banner("Stage 3: random package uninstall")
     for plan in installed_plans:
         argv = ["uninstall", uninstall_token(plan)]
         if rng.random() < 0.3:
@@ -1614,20 +1614,20 @@ def phase_uninstall_cycle(wave, rng, installed_plans, checks):
         result = wave.run(argv)
         if silent:
             expect(checks, result, 0, label)
-            checks.check(f"{label}: 静默时没有任何输出",
+            checks.check(f"{label}: no output at all when silent",
                          not ((result.stdout or "") + (result.stderr or "")), describe(result))
         else:
             expect(checks, result, 0, label, must_contain=("Successfully uninstalled",))
 
         bin_dir = wave.layout.package_dir(plan.name, plan.version)
         link = wave.layout.link_path(plan.bin_name)
-        checks.check(f"{label}: 目录已删除", not bin_dir.exists(), str(bin_dir))
-        checks.check(f"{label}: 不带版本号的链接已删除", not link.exists(), str(link))
+        checks.check(f"{label}: directory deleted", not bin_dir.exists(), str(bin_dir))
+        checks.check(f"{label}: unversioned link deleted", not link.exists(), str(link))
 
 
 def phase_global_invariants(wave, checks):
     """全局残留检查。前面已经失败过时降级为 WARN，避免一个失败引出一串假失败。"""
-    banner("阶段 4：全局不变量")
+    banner("Stage 4: global invariants")
     strict = not checks.failed
 
     def verify(label, ok, detail=""):
@@ -1636,29 +1636,29 @@ def phase_global_invariants(wave, checks):
         elif strict:
             checks.fail(label, detail)
         else:
-            checks.warn(label, f"{detail}（前面已有失败，可能是它留下的）")
+            checks.warn(label, f"{detail} (an earlier failure exists, this may be left over from it)")
 
     # 依赖也装在 Shore/<依赖名>/<版本>/，所以「包和依赖都被清干净」= Shore 空了
     deps_left = [p for p in (wave.layout.prefix / "Shore").glob("*/*") if p.is_dir()]
-    verify("依赖被级联清干净", not deps_left, ", ".join(str(p) for p in deps_left[:5]))
+    verify("dependencies cleaned up transitively", not deps_left, ", ".join(str(p) for p in deps_left[:5]))
 
     downloads = [p for p in wave.layout.partial_dir.glob("*") if p.is_file()]
-    verify("下载临时目录没有残留", not downloads,
+    verify("download temp directory has no leftovers", not downloads,
            ", ".join(p.name for p in downloads[:5]))
 
     # 不带版本号的链接现在落在 bin/ 里（links/ 已并入），这一条同时覆盖「残留」与「悬空」
     links = [p for p in (wave.layout.prefix / "bin").glob("*") if not p.exists()]
-    verify("bin/ 里没有残留的悬空链接", not links, ", ".join(p.name for p in links[:5]))
+    verify("no dangling links left in bin/", not links, ", ".join(p.name for p in links[:5]))
 
     bins = list((wave.layout.prefix / "bin").glob("*"))
-    verify("bin/ 没有残留", not bins, ", ".join(p.name for p in bins[:5]))
+    verify("bin/ has no leftovers", not bins, ", ".join(p.name for p in bins[:5]))
 
 
 # -------------------- 阶段 5：非法命令与帮助 --------------------
 
 
 def phase_illegal_and_help(wave, rng, checks):
-    banner("阶段 5：非法命令 / -h / -V（含非法参数）")
+    banner("Stage 5: illegal commands / -h / -V (including illegal options)")
     junk = ["frobnicate", "--frobnicate", "installx", "@", "linkquery!!", "uninstall!"]
     for command in rng.sample(junk, ILLEGAL_COMMAND_COUNT):
         label = f"wave {command}"
@@ -1686,26 +1686,26 @@ def phase_max_time_forms(wave, checks):
     带空格那种写法（`--max-time 1min`）在这种调用里会被当成包名，所以交给阶段 1
     的随机用例去证 —— 那是真的装成功，比这里更有说服力。
     """
-    banner("阶段 6：--max-time 的写法覆盖（离线）")
+    banner("Stage 6: --max-time form coverage (offline)")
     for form in MAX_TIME_FORMS:
-        label = f"wave install --max-time={form}（缺包名）"
+        label = f"wave install --max-time={form} (missing package name)"
         result = wave.run(["install", f"--max-time={form}"], timeout=60)
         expect(checks, result, 1, label, must_contain=("no package name",),
                must_not_contain=("cannot parse", "Traceback"))
 
     for form in MAX_TIME_ILLEGAL_FORMS:
-        label = f"wave install jq --max-time={form}（非法取值）"
+        label = f"wave install jq --max-time={form} (illegal value)"
         result = wave.run(["install", "jq", f"--max-time={form}"], timeout=60)
         expect(checks, result, 1, label, must_contain=("cannot parse --max-time",),
                must_not_contain=("Traceback",))
 
-    label = "wave install jq --max-time=（空值）"
+    label = "wave install jq --max-time= (empty value)"
     result = wave.run(["install", "jq", "--max-time="], timeout=60)
     expect(checks, result, 1, label, must_contain=("--max-time needs a value",),
            must_not_contain=("Traceback",))
 
 
-# -------------------- 阶段 7：4.x 新参数矩阵（离线） --------------------
+# -------------------- Stage 7: 4.x new-option matrix (offline) --------------------
 
 
 def phase_flag_matrix(wave, rng, checks):
@@ -1715,7 +1715,7 @@ def phase_flag_matrix(wave, rng, checks):
     与阶段 1 / 3 的随机静默用例互补：那边证明「真装上、真卸掉，且静默时一个字节不输出」，
     这里证明「每种写法都被接受，每种误用都说清原因」。
     """
-    banner("阶段 7：4.x 新参数矩阵（离线）")
+    banner("Stage 7: 4.x new-option matrix (offline)")
 
     # 1) wave mirror（4.1.0）：四种输出格式、修饰旗标、格式互斥
     expect(checks, wave.run(["mirror"], timeout=60), 0, "wave mirror",
@@ -1727,83 +1727,83 @@ def phase_flag_matrix(wave, rng, checks):
     for flag in MIRROR_EXTRA_FLAGS:
         expect(checks, wave.run(["mirror", flag], timeout=60), 0, f"wave mirror {flag}")
     expect(checks, wave.run(["mirror", "--json", "--yaml"], timeout=60), 1,
-           "wave mirror --json --yaml（互斥）", must_contain=("mutually exclusive",))
+           "wave mirror --json --yaml (mutually exclusive)", must_contain=("mutually exclusive",))
     for flag in [f for f in INFO_FORMAT_FLAGS if f != "--raw"]:
         expect(checks, wave.run(["mirror", flag, "--only-set"], timeout=60), 1,
-               f"wave mirror {flag} --only-set（--only-set 只对 --raw 有意义）",
+               f"wave mirror {flag} --only-set (--only-set only applies to --raw)",
                must_contain=("only applies to --raw",))
 
     # 2) wave info（4.1.1）的四种输出格式：用「缺包名」证明格式旗标本身被接受
     for flag in INFO_FORMAT_FLAGS:
         expect(checks, wave.run(["info", flag], timeout=60), 1,
-               f"wave info {flag}（缺包名）", must_contain=("Missing package name",))
+               f"wave info {flag} (missing package name)", must_contain=("Missing package name",))
 
     # 3) -s 只对会改系统的命令生效；给只读命令必须明确拒绝
     for cmd in READ_ONLY_COMMANDS:
-        expect(checks, wave.run([cmd, "-s"], timeout=60), 1, f"wave {cmd} -s（只读命令）",
+        expect(checks, wave.run([cmd, "-s"], timeout=60), 1, f"wave {cmd} -s (read-only command)",
                must_contain=("only applies to",))
 
     # 4) 静默三态：-s / -sS 一个字节都不输出，-S 仍把错误打出来
     for flag in SILENT_FORMS:
-        label = f"wave install {flag}（缺包名，静默）"
+        label = f"wave install {flag} (missing package name, silent)"
         result = wave.run(["install", flag], timeout=60)
         expect(checks, result, 1, label)
-        checks.check(f"{label}: 一个字节都不输出",
+        checks.check(f"{label}: no output at all",
                      not ((result.stdout or "") + (result.stderr or "")), describe(result))
     for flag in SHOW_ERROR_FORMS:
         expect(checks, wave.run(["install", flag], timeout=60), 1,
-               f"wave install {flag}（缺包名）", must_contain=("no package name",))
-    # -sS 留下错误，但输出要给脚本读，所以不带 🌊
+               f"wave install {flag} (missing package name)", must_contain=("no package name",))
+    # -sS 留下错误，但输出要给脚本读，所以不带 wave 标记
     expect(checks, wave.run(["install", "-sS"], timeout=60), 1, "wave install -sS",
-           must_contain=("no package name",), must_not_contain=("🌊",))
+           must_contain=("no package name",), must_not_contain=("\U0001F30A",))
 
     # 5) 静默不改变退出码：卸载一个不存在的包照样是失败
     result = wave.run(["uninstall", "no_such_package_mw", "-s"], timeout=60)
     expect(checks, result, 1, "wave uninstall no_such_package_mw -s")
-    checks.check("wave uninstall no_such_package_mw -s: 一个字节都不输出",
+    checks.check("wave uninstall no_such_package_mw -s: no output at all",
                  not ((result.stdout or "") + (result.stderr or "")), describe(result))
     expect(checks, wave.run(["uninstall", "no_such_package_mw", "-sS"], timeout=60), 1,
            "wave uninstall no_such_package_mw -sS",
-           must_contain=("no_such_package_mw",), must_not_contain=("🌊",))
+           must_contain=("no_such_package_mw",), must_not_contain=("\U0001F30A",))
 
     # 6) upgrade 专属的 -X 四种等价写法，用错命令时要说清「属于谁」
     for flag in REMOVE_OLD_FLAGS:
         expect(checks, wave.run(["install", "jq", flag], timeout=60), 1,
-               f"wave install jq {flag}（upgrade 专属）",
+               f"wave install jq {flag} (upgrade only)",
                must_contain=("only applies to `wave upgrade`",))
 
     # 7) wave upgrade --all（4.1.4）的三条离线错误分支
-    expect(checks, wave.run(["upgrade"], timeout=60), 1, "wave upgrade（缺包名）",
+    expect(checks, wave.run(["upgrade"], timeout=60), 1, "wave upgrade (missing package name)",
            must_contain=("Missing package name",))
     for flag in ("--all", "-a"):
         expect(checks, wave.run(["upgrade", flag, "jq"], timeout=60), 1,
-               f"wave upgrade {flag} jq（互斥）", must_contain=("drop the package name",))
+               f"wave upgrade {flag} jq (mutually exclusive)", must_contain=("drop the package name",))
     expect(checks, wave.run(["upgrade", "jq@1.0"], timeout=60), 1,
-           "wave upgrade jq@1.0（升级不接受版本）",
+           "wave upgrade jq@1.0 (upgrade takes no version)",
            must_contain=("always targets the latest version",))
 
     # 8) 三档超时（后两档尚未发布）：每种写法都被接受，非法值干净拒绝
     for flag in TIMEOUT_FLAGS:
         for form in MAX_TIME_FORMS:
             expect(checks, wave.run(["install", f"{flag}={form}"], timeout=60), 1,
-                   f"wave install {flag}={form}（缺包名）",
+                   f"wave install {flag}={form} (missing package name)",
                    must_contain=("no package name",), must_not_contain=("cannot parse",))
         for form in MAX_TIME_ILLEGAL_FORMS:
             expect(checks, wave.run(["install", "jq", f"{flag}={form}"], timeout=60), 1,
-                   f"wave install jq {flag}={form}（非法取值）",
+                   f"wave install jq {flag}={form} (illegal value)",
                    must_contain=(f"cannot parse {flag}",))
         expect(checks, wave.run(["install", f"{flag}="], timeout=60), 1,
-               f"wave install {flag}=（空值）", must_contain=(f"{flag} needs a value",))
+               f"wave install {flag}= (empty value)", must_contain=(f"{flag} needs a value",))
 
-    # 9) 代理缺值不该被当成「未知旗标」
+    # 9) 代理缺值不该被当成「unknown旗标」
     expect(checks, wave.run(["install", "--proxy"], timeout=60), 1,
-           "wave install --proxy（缺值）", must_not_contain=("Traceback",))
+           "wave install --proxy (missing value)", must_not_contain=("Traceback",))
 
     # 9b) --install-from-source 已下线：它现在是一条**非法旗标**，不是「缺包名」。
     # 这条断言故意盯住「下线之后仍然是干净拒绝」，而不是被静默忽略 ——
     # 静默忽略会让用户以为上游直取生效了，实际走的还是存储。
     expect(checks, wave.run(["install", "jq", "--install-from-source"], timeout=60), 1,
-           "wave install jq --install-from-source（已下线）",
+           "wave install jq --install-from-source (retired)",
            must_contain=("illegal option",), must_not_contain=("Traceback",))
 
 
@@ -1869,32 +1869,32 @@ def dependency_symbol_mismatch(text):
 
 
 def parse_args():
-    parser = argparse.ArgumentParser(description="MacWave 随机化端到端回归")
+    parser = argparse.ArgumentParser(description="MacWave randomized end-to-end regression")
     parser.add_argument("--dry-run", action="store_true",
-                        help="只做包选择与参数生成并把计划打出来，不执行任何 wave 命令"
-                             "（仍会 HEAD 探体积，除非再加 --no-size-probe）")
-    parser.add_argument("--keep", action="store_true", help="跑完保留安装目录（调试用）")
-    parser.add_argument("--seed", type=int, help="随机种子（复现用）")
-    parser.add_argument("--count", type=int, help="覆盖 10~20 的包数（调试用）")
-    parser.add_argument("--packages", help="指定包名（逗号分隔，调试用）")
-    parser.add_argument("--infosource", help="infosource 检出目录")
-    parser.add_argument("--config-dir", help="覆盖测试根（MACWAVE_TEST；安装根固定在它下面的 /opt/macwave）")
+                        help="only select packages and generate arguments and print the plan; run no wave commands"
+                             " (still HEAD-probes sizes unless --no-size-probe is also given)")
+    parser.add_argument("--keep", action="store_true", help="keep the install directory after the run (for debugging)")
+    parser.add_argument("--seed", type=int, help="random seed (for reproduction)")
+    parser.add_argument("--count", type=int, help="override the 10~20 package count (for debugging)")
+    parser.add_argument("--packages", help="explicit package names (comma-separated, for debugging)")
+    parser.add_argument("--infosource", help="infosource checkout directory")
+    parser.add_argument("--config-dir", help="override the test root (MACWAVE_TEST; the install root is fixed at /opt/macwave under it)")
     parser.add_argument("--include-test-packages", action="store_true",
-                        help="把 test_* 测试夹具也放进随机池")
+                        help="include the test_* fixtures in the random pool")
     parser.add_argument("--no-size-probe", action="store_true",
-                        help="跳过 HEAD 探体积（离线自测用，体积上限失效）")
-    parser.add_argument("--log-file", help="把整轮日志同时写一份到该文件（CI 用它上传 artifact）")
-    parser.add_argument("--limit-rate", default="400K", help="--limit-rate 用的速率")
+                        help="skip HEAD size probing (for offline self-tests; the size cap no longer applies)")
+    parser.add_argument("--log-file", help="also write the whole run log to this file (CI uploads it as an artifact)")
+    parser.add_argument("--limit-rate", default="400K", help="rate to use for --limit-rate")
     parser.add_argument("--time-budget", type=float, default=0,
-                        help="本轮最多跑多少分钟（0=不限）；用尽后停止发起新命令并正常汇总")
+                        help="max minutes for this run (0 = unlimited); when exhausted, stop starting new commands and summarize normally")
     parser.add_argument("--transfer-interrupt-probability", type=float,
                         default=TRANSFER_INTERRUPT_PROBABILITY,
-                        help="Mach-O 重定向中途打断的概率（默认 0.05；调试可设 1）")
+                        help="probability of interrupting mid Mach-O relocation (default 0.05; set to 1 for debugging)")
     return parser.parse_args()
 
 
 def print_plan(plans):
-    banner("计划")
+    banner("Plan")
     for plan in plans:
         version = plan.version if plan.specified else "(latest)"
         size = f"{plan.artifact_bytes / 1048576:.1f}MB" if plan.artifact_bytes else "?"
@@ -1916,17 +1916,17 @@ def main():
 
     seed = args.seed if args.seed is not None else random.randrange(2 ** 31)
     rng = random.Random(seed)
-    print(f"🌊 MacWave random regression (seed={seed})", flush=True)
-    print(f"🌊 复现：--seed {seed}", flush=True)
+    print(f"MacWave random regression (seed={seed})", flush=True)
+    print(f"reproduce: --seed {seed}", flush=True)
 
     checks = Report()
     layout = choose_layout(rng, root_override=args.config_dir)
     try:
         source = locate_infosource(args.infosource)
         arch = detect_arch()
-        print(f"🌊 infosource: {source} (arch: {arch})", flush=True)
+        print(f"infosource: {source} (arch: {arch})", flush=True)
         catalog = load_catalog(source, arch)
-        print(f"🌊 候选包 {len(catalog)} 个", flush=True)
+        print(f"candidate packages: {len(catalog)}", flush=True)
 
         prober = None if args.no_size_probe else SizeProber()
         explicit = args.packages.split(",") if args.packages else None
@@ -1938,7 +1938,7 @@ def main():
         print_plan(plans)
 
         if args.dry_run:
-            print(f"🌊 dry-run 结束：{len(plans)} 个包，未执行任何 wave 命令", flush=True)
+            print(f"dry-run finished: {len(plans)} packages, no wave command was run", flush=True)
             return 0
 
         setup_environment(layout)
@@ -1961,10 +1961,10 @@ def main():
         print_summary(seed, layout, checks)
     except TimeBudgetExhausted:
         # 预算用尽是"这轮没跑完"，不是"回归失败"：标注清楚后照常汇总
-        print("🌊 时间预算用尽：停止发起新命令，直接汇总本轮已跑过的用例", flush=True)
-        checks.skip("time-budget", "本轮未跑完，剩余用例没有执行")
+        print("time budget exhausted: stopping new commands and summarizing the cases run so far", flush=True)
+        checks.skip("time-budget", "this round did not finish; remaining cases were not run")
     except Exception as error:
-        print(f"🌊 Error: 随机回归无法继续：{error}", flush=True)
+        print(f"Error: random regression cannot continue: {error}", flush=True)
         checks.fail("run", str(error))
         print_summary(seed, layout, checks)
     finally:
@@ -1978,12 +1978,12 @@ def main():
 
 
 def print_summary(seed, layout, checks):
-    banner("结果")
-    print(f"🌊 seed={seed}  layout={layout.name}", flush=True)
-    print(f"🌊 PASS {checks.passed} / FAIL {len(checks.failed)} / "
+    banner("Result")
+    print(f"seed={seed}  layout={layout.name}", flush=True)
+    print(f"PASS {checks.passed} / FAIL {len(checks.failed)} / "
           f"WARN {len(checks.warned)} / SKIP {len(checks.skipped)}", flush=True)
     for label, detail in checks.failed:
-        print(f"  ✗ {label}" + (f"  <- {detail}" if detail else ""), flush=True)
+        print(f"  FAIL {label}" + (f"  <- {detail}" if detail else ""), flush=True)
     for label, detail in checks.warned:
         print(f"  ! {label}" + (f"  <- {detail}" if detail else ""), flush=True)
     for label, detail in checks.skipped:

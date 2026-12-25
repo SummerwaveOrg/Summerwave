@@ -1,42 +1,53 @@
 #!/bin/bash
 
 # flags_test.bash
-# cli/flags.py 有两半，各测各的：
+# cli/flags.py has two halves, each tested on its own:
 #
-#   拆解（第 8 节）：flag_name / tokens / short_cluster / remove_short ——
-#       silent、upgrader、latest、parse_flags 四处都依赖它们的返回形状。
-#   清单：诊断用的旗标全集，不是校验用的白名单。校验仍在各命令自己的白名单里，
-#       所以两份清单必然并存 —— 那几节负责**不让它们走散**。
+#   Decomposition (the parsing primitives): flag_name / tokens / short_cluster / remove_short --
+#       silent, upgrader, latest and parse_flags all depend on their return shapes.
+#   Registry: the full flag set for diagnostics, not a whitelist for validation. Validation
+#       stays in each command's own whitelist, so the two lists must coexist -- those sections
+#       make sure they do not drift apart.
 #
-# 为什么值得单独一个测试：flags.py 只在「命令名写错」这一条路径上被用到，
-# 平时跑不到。它漏一个新旗标的后果不是崩溃，而是那句本该给出的提示消失，
-# 谁也不会发现。所以拿真实白名单逐项比。
+# Why a dedicated test: flags.py is only reached on the "wrong command name" path, so it is
+# not exercised normally. Missing a new flag does not crash -- it just drops the hint that
+# should have been printed, and nobody notices. So compare item by item with the real
+# whitelists.
 #
-# 全程离线，不碰网络也不碰已安装的 MacWave。
+# Fully offline; touches neither the network nor an installed MacWave.
 
-# 语言：wave 会按 locale / 系统首选语言自动切中文，英文断言因此会随开发者的
-# 系统语言漂（中文 Mac 上整片红）。这里钉成英文；专测语言的 uilang_test.bash
-# 自己显式给值。
+# Language: wave switches to Chinese based on locale / system preferred language, so
+# English assertions drift with the developer's system language (everything goes red on
+# a Chinese Mac). Pin it to English here; uilang_test.bash explicitly sets its own value.
 unset MACWAVE_LANG LC_ALL LC_MESSAGES
 export LANG=en_US.UTF-8
 
-set -u
-
-RED_BOLD='\033[1;31m'
-GREEN='\033[32m'
-RESET='\033[0m'
+set -eEuo pipefail
+set -x
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
 source "$REPO_DIR/scripts/components.sh"
 
+TEST_DIR="/tmp/sw_flags"
+RESULTS="$TEST_DIR/results/flags.log"
+rm -rf "$TEST_DIR"; mkdir -p "$TEST_DIR/results"
+log() { echo -e "$1" | tee -a "$RESULTS"; }
+section() { log "===CONTENT==="; log "$1"; }
+
 PASSED=0
 FAILED=0
-pass() { echo -e "  ${GREEN}✅ $1${RESET}"; PASSED=$((PASSED + 1)); }
-fail() { echo -e "  ${RED_BOLD}❌ $1${RESET}"; FAILED=$((FAILED + 1)); }
+pass() { log "PASS: $1"; PASSED=$((PASSED + 1)); }
+fail() { log "FAIL: $1"; FAILED=$((FAILED + 1)); }
 
-# 逐个与真白名单比对。Python 在这里只读源码常量，所以不需要装好的 MacWave。
-python3 - "$REPO_DIR" <<'PY'
+WAVE_MARK=$'\360\237\214\212'
+
+section "flags.py registry and decomposition rules match the contract"
+
+# Compare item by item with the real whitelists. Python only reads source constants here,
+# so no installed MacWave is needed.
+rc=0
+python3 - "$REPO_DIR" <<'PY' || rc=$?
 import re, sys
 from pathlib import Path
 
@@ -51,81 +62,83 @@ problems = []
 def add(msg):
     problems.append(msg)
 
-# 1) pkginstaller 的三张表
+# 1) pkginstaller's three tables
 src = (repo / "pkg" / "pkginstaller.py").read_text()
 for name in ("ALLOWED_FLAGS", "UPGRADE_ONLY_FLAGS"):
     m = re.search(rf"^{name} = (\{{.*?\}})", src, re.S | re.M)
     if not m:
-        add(f"pkginstaller.{name} 找不到")
+        add(f"pkginstaller.{name} not found")
         continue
     for flag in re.findall(r'"([^"]+)"', m.group(1)):
         if flag not in flags.ALL:
-            add(f"pkginstaller.{name} 里的 {flag} 不在 flags.ALL")
+            add(f"{flag} in pkginstaller.{name} is not in flags.ALL")
 
 m = re.search(r"^OTHER_COMMAND_FLAGS = (\{.*?\})", src, re.S | re.M)
 if m:
     for flag in re.findall(r'^\s*"([^"]+)":', m.group(1), re.M):
         if flag not in flags.ALL:
-            add(f"pkginstaller.OTHER_COMMAND_FLAGS 的键 {flag} 不在 flags.ALL")
+            add(f"key {flag} in pkginstaller.OTHER_COMMAND_FLAGS is not in flags.ALL")
 
-# 2) mirrorinfo 的 FLAGS
+# 2) mirrorinfo's FLAGS
 src = (repo / "lib" / "mirrorinfo.py").read_text()
 m = re.search(r"^FLAGS = (\{.*?\}|\{.*?\})", src, re.S | re.M)
 if m:
     for flag in re.findall(r'"([^"]+)"', m.group(1)):
         if flag not in flags.ALL:
-            add(f"mirrorinfo.FLAGS 里的 {flag} 不在 flags.ALL")
+            add(f"{flag} in mirrorinfo.FLAGS is not in flags.ALL")
 
-# 3) latest 与 info 各自接受的输出格式旗标不能混为一谈。
-#    混过的后果：`wave install jq --json` 提示成「--json 也适用于 latest」，
-#    而 latest 收到 --json 会直接拒绝 —— 把人指到一条同样会失败的命令上。
+# 3) Output format flags accepted by latest and info must not be conflated.
+#    Conflating them makes `wave install jq --json` hint that --json also applies to latest,
+#    while latest rejects --json -- pointing the user at a command that also fails.
 for flag in ("--all", "-a"):
     if flag not in flags.ALL:
-        add(f"latest 接受的 {flag} 不在 flags.ALL")
+        add(f"{flag} accepted by latest is not in flags.ALL")
     if flag not in flags.COMMAND_FLAGS["latest"]:
-        add(f"latest 接受的 {flag} 不在 flags.COMMAND_FLAGS['latest']")
+        add(f"{flag} accepted by latest is not in flags.COMMAND_FLAGS['latest']")
 
 for flag in ("--json", "--yaml", "--toml", "--raw"):
     if flag not in flags.ALL:
-        add(f"info 接受的 {flag} 不在 flags.ALL")
+        add(f"{flag} accepted by info is not in flags.ALL")
     if flag not in flags.COMMAND_FLAGS["info"]:
-        add(f"info 接受的 {flag} 不在 flags.COMMAND_FLAGS['info']")
+        add(f"{flag} accepted by info is not in flags.COMMAND_FLAGS['info']")
     if flag in flags.COMMAND_FLAGS["latest"]:
-        add(f"{flag} 被记到了 latest 名下，但 latest 并不接受它")
+        add(f"{flag} is recorded under latest, but latest does not accept it")
 
 extra = flags.COMMAND_FLAGS["latest"] - {"--all", "-a"}
 if extra:
-    add(f"flags.COMMAND_FLAGS['latest'] 多了 latest 不接受的旗标: {sorted(extra)}")
+    add(f"flags.COMMAND_FLAGS['latest'] has flags latest does not accept: {sorted(extra)}")
 
-# 4) upgrade / link / unlink 的 -a --all、install / uninstall 的 --no-link
+# 4) -a --all for upgrade / link / unlink, --no-link for install / uninstall
 for flag in ("-a", "--all"):
     if flag not in flags.ALL:
-        add(f"link 系命令接受的 {flag} 不在 flags.ALL")
-    # upgrade 也认 -a（批量升级），漏了会让「-a 用错命令」的提示把 upgrade 漏掉
+        add(f"{flag} accepted by link-family commands is not in flags.ALL")
+    # upgrade also accepts -a (batch upgrade); missing it makes the "-a used on the wrong
+    # command" hint omit upgrade
     if flag not in flags.COMMAND_FLAGS["upgrade"]:
-        add(f"upgrade 接受的 {flag} 不在 flags.COMMAND_FLAGS['upgrade']")
+        add(f"{flag} accepted by upgrade is not in flags.COMMAND_FLAGS['upgrade']")
 for flag in flags.NO_LINK:
     if flag not in flags.ALL:
-        add(f"install / uninstall 接受的 {flag} 不在 flags.ALL")
-# 别名必须指向自己人：--unlink 是 --no-link 的旧写法，映射丢了就没人再认得它
+        add(f"{flag} accepted by install / uninstall is not in flags.ALL")
+# Aliases must point at one of our own: --unlink is the old spelling of --no-link, and
+# losing the mapping means nobody recognizes it anymore
 if flags.ALIASES.get("--unlink") != "--no-link":
-    add("flags.ALIASES 里 --unlink 应当映射到 --no-link")
+    add("flags.ALIASES should map --unlink to --no-link")
 
-# 5) 分发前处理的四条
+# 5) The four handled before dispatch
 for flag in ("-h", "--help", "-V", "--version"):
     if flag not in flags.EARLY:
-        add(f"{flag} 不在 flags.EARLY")
+        add(f"{flag} is not in flags.EARLY")
 
-# --proxy 的短写法 -x 属于全局旗标，任何命令都认
+# The short form -x of --proxy is a global flag every command accepts
 for flag in ("-x", "--proxy"):
     if flag not in flags.GLOBAL:
-        add(f"{flag} 不在 flags.GLOBAL（全局旗标必须任何命令都认）")
+        add(f"{flag} is not in flags.GLOBAL (global flags must be accepted by every command)")
     if flag not in flags.ALL:
-        add(f"{flag} 不在 flags.ALL")
+        add(f"{flag} is not in flags.ALL")
 if "-x" not in flags.VALUE_FLAGS:
-    add("-x 不在 flags.VALUE_FLAGS（会被当成布尔旗标，值变成包名）")
+    add("-x is not in flags.VALUE_FLAGS (would be treated as a boolean flag, value becomes a package name)")
 
-# 6) split() 的拆解规则必须与 pkginstaller.parse_flags 一致
+# 6) split() decomposition must match pkginstaller.parse_flags
 cases = {
     "--name=value": ["--name"],
     "-abc": ["-a", "-b", "-c"],
@@ -136,290 +149,322 @@ cases = {
 for token, want in cases.items():
     got = flags.split(token)
     if got != want:
-        add(f"split({token!r}) = {got}，应为 {want}")
+        add(f"split({token!r}) = {got}, expected {want}")
 
-# 7) unknown_flags 的正反例
+# 7) Positive and negative cases for unknown_flags
 if flags.unknown_flags(["jq", "--unkown-flag"]) != ["--unkown-flag"]:
-    add("unknown_flags 没能识别 --unkown-flag")
+    add("unknown_flags did not detect --unkown-flag")
 if flags.unknown_flags(["jq", "-s", "--proxy", "http://x"]) != []:
-    add("unknown_flags 把合法旗标判成了非法")
+    add("unknown_flags judged a valid flag illegal")
 if flags.unknown_flags(["-sX"]) != []:
-    add("unknown_flags 把合并写法 -sX 判成了非法")
+    add("unknown_flags judged the combined form -sX illegal")
 if flags.unknown_flags(["-qz"]) != ["-q", "-z"]:
-    add("unknown_flags 没拆开合并写法 -qz")
+    add("unknown_flags did not split the combined form -qz")
 if flags.unknown_flags(["jq", "-x", "http://127.0.0.1:8080"]) != []:
-    add("unknown_flags 把合法旗标 -x 判成了非法")
+    add("unknown_flags judged the valid flag -x illegal")
 
-# 8) 拆解原语。这一节是给「以后想优化一下」的人看的：这些函数的返回形状被
-#    silent.strip / upgrader.split_input / latest.split_arguments / parse_flags
-#    四处依赖，改成别的形状不会让任何端到端用例变红，只会让某条命令悄悄认不出旗标。
+# 8) Decomposition primitives. This section is for whoever "wants to optimize later":
+#    the return shapes of these functions are depended on by silent.strip /
+#    upgrader.split_input / latest.split_arguments / parse_flags in four places; changing
+#    the shape would not make any end-to-end test red, it would only make a command
+#    silently fail to recognize a flag.
 if flags.flag_name("--max-time=1min") != "--max-time":
-    add("flag_name 没把 --max-time=1min 归一化")
+    add("flag_name did not normalize --max-time=1min")
 if flags.flag_name("jq") != "jq":
-    add("flag_name 动了包名")
+    add("flag_name touched the package name")
 
 if flags.tokens(["jq", "-sX", "--max-time=1min"]) != ["-s", "-X", "--max-time"]:
-    add("tokens 没拆对混合写法")
+    add("tokens did not split the mixed form correctly")
 if flags.tokens(["jq", "-", "--proxy", "x"]) != []:
-    add("tokens 没在单独的 - 处停下（后面那个 --proxy 属于包名的一部分）")
+    add("tokens did not stop at the standalone - (the --proxy after it belongs to the package name)")
 
-# -x 是唯一带值的短旗标：两种写法都要吃掉下一个词，且不能把 URL 当成旗标
+# -x is the only short flag that takes a value: both spellings must consume the next
+# word, and must not treat the URL as a flag
 if flags.tokens(["jq", "-x", "http://127.0.0.1:8080", "--http2"],
                 value_flags=flags.VALUE_FLAGS) != ["-x", "--http2"]:
-    add("tokens 没跳过 -x 的值")
+    add("tokens did not skip the value of -x")
 if flags.tokens(["jq", "-vx", "http://127.0.0.1:8080", "--http2"],
                 value_flags=flags.VALUE_FLAGS) != ["-v", "-x", "--http2"]:
-    add("tokens 没认出短簇末尾的 -x")
+    add("tokens did not recognize -x at the end of a short cluster")
 if flags.tokens(["jq", "-x=http://127.0.0.1:8080", "--http2"],
                 value_flags=flags.VALUE_FLAGS) != ["-x", "--http2"]:
-    add("tokens 把 -x=URL 的值也当成了旗标")
+    add("tokens treated the value in -x=URL as a flag")
 if not flags.takes_next_word("-x", flags.VALUE_FLAGS):
-    add("takes_next_word(-x) 应为 True")
+    add("takes_next_word(-x) should be True")
 if flags.takes_next_word("-x=http://127.0.0.1:8080", flags.VALUE_FLAGS):
-    add("takes_next_word 不该把 -x=value 当成吃下一词")
+    add("takes_next_word should not treat -x=value as consuming the next word")
 if flags.takes_next_word("--proxy=http://127.0.0.1:8080", flags.VALUE_FLAGS):
-    add("takes_next_word 不该把 --proxy=value 当成吃下一词")
+    add("takes_next_word should not treat --proxy=value as consuming the next word")
 
 if flags.short_cluster("-sX") != "sX":
-    add("short_cluster(-sX) 不对")
+    add("short_cluster(-sX) is wrong")
 if flags.short_cluster("--skip-ssl") is not None:
-    add("short_cluster 把长旗标当成了簇")
+    add("short_cluster treated a long flag as a cluster")
 if flags.short_cluster("jq") is not None:
-    add("short_cluster 把包名当成了簇")
+    add("short_cluster treated a package name as a cluster")
 
-# 三种返回值各代表什么，见 flags.remove_short 的说明
+# What the three return values mean, see flags.remove_short's documentation
 if flags.remove_short("-s", "sS") != "":
-    add("remove_short 拿空整个簇时应返回空串")
+    add("remove_short should return an empty string when it empties the whole cluster")
 if flags.remove_short("-sX", "sS") != "-X":
-    add("remove_short 没留住剩下的字母")
+    add("remove_short did not keep the remaining letters")
 if flags.remove_short("-v", "sS") is not None:
-    add("remove_short 没动过时应返回 None")
+    add("remove_short should return None when it changed nothing")
 if flags.remove_short("--silent", "sS") is not None:
-    add("remove_short 不该动长旗标")
-# -x 之后是值：不能把 -x=https://… 里的 s 当成 -s 剥掉
+    add("remove_short should not touch long flags")
+# -x takes a value: must not strip the s in -x=https://... as if it were -s
 if flags.remove_short("-x=https://proxy.example:8443", "sS") is not None:
-    add("remove_short 剥了 -x=URL 值里的 s")
+    add("remove_short stripped the s from the -x=URL value")
 if flags.remove_short("-sx=https://proxy.example:8443", "sS") != "-x=https://proxy.example:8443":
-    add("remove_short 没留住 -sx=URL 里的完整 URL")
+    add("remove_short did not keep the full URL in -sx=URL")
 if flags.short_cluster_head("-vx=https://proxy.example:8443") != "v":
-    add("short_cluster_head 没在 -x 处切开")
+    add("short_cluster_head did not cut at -x")
 
-# 9) 「哪些命令能静默」只该有一份事实。权威在 silent.SILENT_COMMANDS，
-#    清单里的 silent 组只负责让 describe("-s") 说得出话 —— 两边走散的表现很安静：
-#    加一条只读命令后它照样接受 -s，或者加一条能静默的命令后提示里把它漏掉。
+# 9) "Which commands can be silent" must be a single source of truth. The authority is
+#    silent.SILENT_COMMANDS; the silent group in the registry only lets describe("-s") talk --
+#    drifting apart is quiet: a new read-only command still accepts -s, or a new silent
+#    command is missing from the hint.
 import silent
 
 owners = set(flags.owner_commands("-s"))
 if owners != set(silent.SILENT_COMMANDS):
-    add(f"-s 的命令清单与 SILENT_COMMANDS 不一致: "
-        f"清单={sorted(owners)} 代码={sorted(silent.SILENT_COMMANDS)}")
+    add(f"-s command list differs from SILENT_COMMANDS: "
+        f"registry={sorted(owners)} code={sorted(silent.SILENT_COMMANDS)}")
 
 expected = "-s only applies to wave install, wave link, wave reinstall, wave relink, " \
            "wave selfupdate, wave uninstall, wave unlink, wave upgrade"
 if flags.describe("-s") != expected:
-    add(f"describe(-s) 变了: {flags.describe('-s')!r}")
+    add(f"describe(-s) changed: {flags.describe('-s')!r}")
 if flags.describe("-S") != expected.replace("-s only", "-S only", 1):
-    add(f"describe(-S) 没跟着 -s 走: {flags.describe('-S')!r}")
+    add(f"describe(-S) does not follow -s: {flags.describe('-S')!r}")
 
-# silent.strip 看到 -x=https://… 不能当成 -s，也不能改动 URL
+# silent.strip must not treat -x=https://... as -s, nor alter the URL
 strip_words = ["wave", "install", "jq", "-x=https://proxy.example:8443"]
 kept_words, was_silent, _show = silent.strip(strip_words)
 if was_silent or kept_words != strip_words:
-    add(f"silent.strip 误伤了 -x=URL: {kept_words!r} silent={was_silent}")
+    add(f"silent.strip damaged -x=URL: {kept_words!r} silent={was_silent}")
 
-# 进了 GLOBAL 就等于宣称「任何命令都接受」，那正是这条提示要否定的
+# Being in GLOBAL means "every command accepts it", which is what this hint denies
 for flag in ("-s", "--silent", "-S", "--show-error"):
     if flag in flags.GLOBAL:
-        add(f"{flag} 又回到 GLOBAL 里了 —— 那等于任何命令都接受它")
+        add(f"{flag} is back in GLOBAL -- that means every command accepts it")
     if flag not in flags.ALL:
-        add(f"{flag} 不在 flags.ALL（会被当成不存在的旗标）")
+        add(f"{flag} is not in flags.ALL (would be treated as a nonexistent flag)")
 
-# 只读命令一条都不能带 -s
+# No read-only command may take -s
 for read_only in ("list", "search", "info", "latest", "mirror", "linkquery"):
     if read_only in owners:
-        add(f"{read_only} 不该出现在 -s 的命令清单里（它存在的目的就是打印）")
+        add(f"{read_only} should not be in the -s command list (its purpose is to print)")
 
-# 10) -y / --yes 必须真的被安装命令认下来。
-#     帮助里写着 `-y, --yes`，而 cli/common.parse() 只把它读成 assume_yes、
-#     不从命令行里摘掉它 —— 白名单一旦漏了，图形界面（每次安装都带 --yes）
-#     连第一次安装都过不去，报的还是「illegal option」。
+# 10) -y / --yes must really be accepted by the install commands.
+#     Help says `-y, --yes`, while cli/common.parse() only reads it as assume_yes and does
+#     not strip it from the command line -- if the whitelist misses it, the GUI (which
+#     passes --yes on every install) cannot even get through the first install, and the
+#     error is "illegal option".
 import pkginstaller
 
 for spelling in ("-y", "--yes"):
     try:
         pkginstaller.parse_flags(f"wave install jq {spelling}", "install")
     except SystemExit:
-        add(f"install 不认 {spelling}，但 --help 里写着它可以用")
+        add(f"install does not accept {spelling}, but --help says it works")
     try:
         pkginstaller.parse_flags(f"wave upgrade jq {spelling}", "upgrade")
     except SystemExit:
-        add(f"upgrade 不认 {spelling}，但 --help 里写着它可以用")
+        add(f"upgrade does not accept {spelling}, but --help says it works")
 
-# 顺手确认白名单不是靠「什么都放行」蒙对的
+# Also confirm the whitelist is not right by "accepting everything"
 try:
     pkginstaller.parse_flags("wave install jq -s", "install")
-    add("install 开始接受 -s 了 —— 白名单放得太宽")
+    add("install now accepts -s -- the whitelist is too loose")
 except SystemExit:
     pass
 
-# 11) 长旗标的**唯一前缀**要被拦下并给出完整写法。
-#     `--pro` 看着像 `--proxy` 的缩写，但它就是个未知旗标；一句「未知旗标」会让
-#     人以为自己拼错了，实际是少写了几个字母。这条路径只能靠 parse_flags 走，
-#     所以直接断言它的返回值（退出码是 1，文案走 stderr）。
+# 11) A unique-prefix long flag must be rejected with the full spelling shown.
+#     `--pro` looks like an abbreviation of `--proxy`, but it is just an unknown flag; a
+#     plain "unknown flag" makes the user think they misspelled it, when they actually
+#     dropped a few letters. This path can only be reached through parse_flags, so assert
+#     its return value directly (exit code is 1, text goes to stderr).
 import contextlib
 import io
 
 
 def prefix_verdict(token):
-    """跑一次 parse_flags，返回它 stderr 的全文。"""
+    """Run parse_flags once and return the full text of stderr."""
     buffer = io.StringIO()
     try:
         with contextlib.redirect_stderr(buffer), contextlib.redirect_stdout(buffer):
             pkginstaller.parse_flags(f"wave install jq {token}", "install")
     except SystemExit as exit_request:
         if exit_request.code != 1:
-            add(f"{token}: 退出码应当是 1，实际 {exit_request.code}")
+            add(f"{token}: exit code should be 1, got {exit_request.code}")
     else:
-        add(f"{token}: 应当被拦下，实际接受了")
+        add(f"{token}: should be rejected, but was accepted")
     return buffer.getvalue()
 
 
-text = re.sub(r"\x1b\[[0-9;]*m", "", prefix_verdict("--pro"))  # 颜色码会把整句切断
+ANSI = re.compile(chr(27) + r"\[[0-9;]*m")
+text = ANSI.sub("", prefix_verdict("--pro"))  # color codes would cut the sentence apart
 for needle in ("short prefix matching may cause ambiguity, please output the complete option",
                "You probably meant:",
                "--proxy"):
     if needle.lower() not in text.lower():
-        add(f"--pro 的报错里少了 {needle!r}")
+        add(f"--pro error is missing {needle!r}")
 if "^" not in text:
-    add("--pro 的报错里没有 ^ 指针，用户看不出错在哪一段")
+    add("--pro error has no ^ pointer, so the user cannot see which part is wrong")
 
-# 完整写法当然要能用；`--ver` 本身是合法旗标，不能被自己的前缀判定误伤
+# Full spellings must of course work; `--ver` itself is a valid flag and must not be
+# caught by its own prefix check
 for spelling in ("--proxy=http://127.0.0.1:8080", "--ver=1.0",
                  "-x http://127.0.0.1:8080", "-x=http://127.0.0.1:8080"):
     try:
         pkginstaller.parse_flags(f"wave install jq {spelling}", "install")
     except SystemExit:
-        add(f"{spelling} 是完整写法，不该被拒")
+        add(f"{spelling} is a full spelling and should not be rejected")
 
-# 短旗标不缩写：-p 不该被提示成 --proxy 的前缀
-short = re.sub(r"\x1b\[[0-9;]*m", "", prefix_verdict("-p"))
+# Short flags are not abbreviated: -p must not be hinted as a prefix of --proxy
+short = ANSI.sub("", prefix_verdict("-p"))
 if "You probably meant" in short:
-    add("-p 被当成 --proxy 的前缀了；短旗标不参与前缀匹配")
+    add("-p was treated as a prefix of --proxy; short flags do not participate in prefix matching")
 
 if problems:
     for p in problems:
         print(f"FAIL {p}")
 else:
-    print(f"OK 检查通过（flags.ALL 共 {len(flags.ALL)} 个旗标）")
+    print(f"OK check passed (flags.ALL has {len(flags.ALL)} flags)")
 
-# 没有这一行，上面所有的 FAIL 都只是打印：shell 拿到 rc=0，
-# 「flags.py 与白名单一致」这条断言永远不会红 —— 等于没测。
+# Without this line, every FAIL above is just printed: the shell would get rc=0 and the
+# "flags.py matches the whitelist" assertion would never go red -- as good as untested.
 sys.exit(1 if problems else 0)
 PY
-rc=$?
 
 if [[ "$rc" -eq 0 ]]; then
-    pass "flags.py 的清单与拆解规则都符合约定"
+    pass "flags.py registry and decomposition rules match the contract"
 else
-    fail "flags.py 与白名单走散了，见上面每一项"
+    fail "flags.py and the whitelists drifted apart, see each item above"
 fi
 
-# 行为检查：命令名写错时，坏旗标必须被报出来；好旗标不能被误报
-# wave.py 拒绝在 git 检出里运行，所以先复制一份不带 .git 的运行树
-RUN_DIR=$(mktemp -d)
-trap 'rm -rf "$RUN_DIR"' EXIT
-# 安装根写死成 /opt/macwave；wave.py 也从这棵树里加载模块。
-WAVE_PY="$(sandbox_prefix "$RUN_DIR/root")/lib/wave.py"
-copy_components "$(sandbox_prefix "$RUN_DIR/root")/"
-# 状态文件在就不会在 check_environment 阶段退出。
-mkdir -p "$(sandbox_prefix "$RUN_DIR/root")/var"
-printf "MACWAVE_VERSION='4.99.0'\n" > "$(sandbox_prefix "$RUN_DIR/root")/var/config.sh"
+section "Misnamed command and misplaced flags"
 
-# 必须在 RUN_DIR 里执行：configerror 的「git 检出」检测跑的是 `git rev-parse`，
-# 而它看的是**当前工作目录**，不是脚本所在目录。在仓库里跑就会被误判成 git clone。
-WAVE_OUT=$(cd "$RUN_DIR" && MACWAVE_TEST="$RUN_DIR/root" \
-    python3 "$(sandbox_prefix "$RUN_DIR/root")/lib/wave.py" updat jq --unkown-flag 2>&1 || true)
+# Behaviour check: with a misnamed command, a bad flag must be reported; good flags must
+# not be misreported. wave.py refuses to run inside a git checkout, so copy a run tree
+# without .git first.
+set +x
+RUN_DIR=$(mktemp -d)
+set -x
+trap 'rm -rf "$RUN_DIR"' EXIT
+# The install root is fixed at /opt/macwave; wave.py loads modules from this tree too.
+set +x
+RUN_ROOT="$RUN_DIR/root"
+RUN_BASE="$(sandbox_prefix "$RUN_ROOT")"
+set -x
+WAVE_PY="$RUN_BASE/lib/wave.py"
+copy_components "$RUN_BASE/"
+# Having a state file prevents an early exit during check_environment.
+mkdir -p "$RUN_BASE/var"
+printf "MACWAVE_VERSION='4.99.0'\n" > "$RUN_BASE/var/config.sh"
+
+# Must run inside RUN_DIR: configerror's "git checkout" detection runs `git rev-parse` and
+# looks at the **current working directory**, not the script's directory. Running in the
+# repo would be misjudged as a git clone.
+set +x
+WAVE_OUT=$(cd "$RUN_DIR" && MACWAVE_TEST="$RUN_ROOT" \
+    python3 "$WAVE_PY" updat jq --unkown-flag 2>&1) || true
+set -x
 if [[ "$WAVE_OUT" == *"Unknown flag: --unkown-flag"* ]]; then
-    pass "未知命令 + 坏旗标 → 两条都报"
+    pass "unknown command + bad flag -> both reported"
 else
-    fail "未知命令时没有报出坏旗标（输出前 120 字：${WAVE_OUT:0:120}）"
+    fail "bad flag not reported for an unknown command (first 120 chars: ${WAVE_OUT:0:120})"
 fi
 if [[ "$WAVE_OUT" == *"Did you mean"* ]]; then
-    pass "仍然给出命令名建议"
+    pass "still gives a command name suggestion"
 else
-    fail "命令名建议消失了"
+    fail "command name suggestion disappeared"
 fi
 
-# 旗标用对了拼写、但用错了命令时，别说成 unknown —— 那会把人送去查拼写。
-# 静默模式下只有一行，这一行必须是「只适用于哪条命令」。
-MISPLACED=$(cd "$RUN_DIR" && MACWAVE_TEST="$RUN_DIR/root" \
-    python3 "$(sandbox_prefix "$RUN_DIR/root")/lib/wave.py" install jq -X -sS 2>&1 || true)
+# When a flag is spelled right but used on the wrong command, do not call it unknown --
+# that sends people to check the spelling. In silent mode there is a single line, and that
+# line must say which command it applies to.
+set +x
+MISPLACED=$(cd "$RUN_DIR" && MACWAVE_TEST="$RUN_ROOT" \
+    python3 "$WAVE_PY" install jq -X -sS 2>&1) || true
+set -x
 if [[ "$MISPLACED" == *"-X only applies to wave upgrade"* ]]; then
-    pass "静默 + 错用命令的旗标 → 指向正确的命令"
+    pass "silent + misplaced flag -> points at the right command"
 else
-    fail "静默下 -X 的提示没说清该用哪条命令（输出：${MISPLACED:0:120}）"
+    fail "silent -X hint did not say which command to use (output: ${MISPLACED:0:120})"
 fi
 if [[ "$MISPLACED" != *"unknown flag"* ]]; then
-    pass "不把 -X 说成未知旗标"
+    pass "does not call -X an unknown flag"
 else
-    fail "-X 被误报成 unknown flag，用户会去查拼写"
+    fail "-X was misreported as unknown flag, sending users to check the spelling"
 fi
 
-# 真拼错的仍要报 unknown，两者不能混为一谈
-TYPO=$(cd "$RUN_DIR" && MACWAVE_TEST="$RUN_DIR/root" \
-    python3 "$WAVE_PY" install jq -q -sS 2>&1 || true)
+# A real typo still reports unknown; the two must not be conflated
+set +x
+TYPO=$(cd "$RUN_DIR" && MACWAVE_TEST="$RUN_ROOT" \
+    python3 "$WAVE_PY" install jq -q -sS 2>&1) || true
+set -x
 if [[ "$TYPO" == *"unknown flag: -q"* ]]; then
-    pass "真拼错的旗标仍报 unknown"
+    pass "a real typo still reports unknown"
 else
-    fail "拼错的旗标没有报 unknown（输出：${TYPO:0:120}）"
+    fail "typo did not report unknown (output: ${TYPO:0:120})"
 fi
 
-# curl 的 -s / -S / -sS：单 -s 什么都不打（退出码是唯一信号），加 -S 才留错误
-MUTED=$(cd "$RUN_DIR" && MACWAVE_TEST="$RUN_DIR/root" \
-    python3 "$WAVE_PY" install jq -q -s 2>&1 || true)
+# curl's -s / -S / -sS: a single -s prints nothing (exit code is the only signal); adding
+# -S keeps errors
+set +x
+MUTED=$(cd "$RUN_DIR" && MACWAVE_TEST="$RUN_ROOT" \
+    python3 "$WAVE_PY" install jq -q -s 2>&1) || true
+set -x
 if [[ -z "$MUTED" ]]; then
-    pass "单给 -s：一个字节都不输出"
+    pass "-s alone: not a single byte of output"
 else
-    fail "单给 -s 仍有输出：${MUTED:0:120}"
+    fail "-s alone still has output: ${MUTED:0:120}"
 fi
 MUTED_RC=0
-(cd "$RUN_DIR" && MACWAVE_TEST="$RUN_DIR/root" python3 "$WAVE_PY" install jq -q -s >/dev/null 2>&1) || MUTED_RC=$?
+(cd "$RUN_DIR" && MACWAVE_TEST="$RUN_ROOT" python3 "$WAVE_PY" install jq -q -s >/dev/null 2>&1) || MUTED_RC=$?
 if [[ "$MUTED_RC" -ne 0 ]]; then
-    pass "单给 -s：失败仍靠退出码表达"
+    pass "-s alone: failure is still expressed through the exit code"
 else
-    fail "单给 -s 失败时退出码应为非零"
+    fail "-s alone failure should have a nonzero exit code"
 fi
 if [[ "$TYPO" != *"Fetching version info"* ]]; then
-    pass "-sS 只留错误，不带进度噪音"
+    pass "-sS keeps errors only, no progress noise"
 else
-    fail "-sS 混进了进度噪音"
+    fail "-sS mixed in progress noise"
 fi
 
-# -sS 的输出是给脚本读的，一律不带 🌊；而普通模式必须保留（那是给人看的）
-NOSUCH=$(cd "$RUN_DIR" && MACWAVE_TEST="$RUN_DIR/root" \
-    python3 "$WAVE_PY" uninstall no_such_pkg -sS 2>&1 || true)
-if [[ -n "$NOSUCH" && "$NOSUCH" != *"🌊"* ]]; then
-    pass "-sS 输出不含 🌊"
+# -sS output is for scripts and never carries the wave mark; plain mode must keep it
+# (that one is for humans)
+set +x
+NOSUCH=$(cd "$RUN_DIR" && MACWAVE_TEST="$RUN_ROOT" \
+    python3 "$WAVE_PY" uninstall no_such_pkg -sS 2>&1) || true
+set -x
+if [[ -n "$NOSUCH" && "$NOSUCH" != *"$WAVE_MARK"* ]]; then
+    pass "-sS output has no wave mark"
 else
-    fail "-sS 输出仍带 🌊（实际：${NOSUCH:0:120}）"
+    fail "-sS output still has the wave mark (actual: ${NOSUCH:0:120})"
 fi
 if [[ "$NOSUCH" == *"Error:"* ]]; then
-    pass "-sS 去掉了 🌊 但保留错误文字"
+    pass "-sS dropped the wave mark but kept the error text"
 else
-    fail "-sS 把错误文字也弄丢了（实际：${NOSUCH:0:120}）"
+    fail "-sS lost the error text too (actual: ${NOSUCH:0:120})"
 fi
-PLAIN=$(cd "$RUN_DIR" && MACWAVE_TEST="$RUN_DIR/root" \
-    python3 "$WAVE_PY" uninstall no_such_pkg 2>&1 || true)
-if [[ "$PLAIN" == *"🌊"* ]]; then
-    pass "非静默仍保留 🌊"
+set +x
+PLAIN=$(cd "$RUN_DIR" && MACWAVE_TEST="$RUN_ROOT" \
+    python3 "$WAVE_PY" uninstall no_such_pkg 2>&1) || true
+set -x
+if [[ "$PLAIN" == *"$WAVE_MARK"* ]]; then
+    pass "non-silent still keeps the wave mark"
 else
-    fail "非静默的 🌊 被误删（实际：${PLAIN:0:120}）"
+    fail "non-silent wave mark was wrongly removed (actual: ${PLAIN:0:120})"
 fi
 
-echo
-echo "=========================================="
-echo -e "🌊 Passed: $PASSED"
-echo -e "🌊 Failed: $FAILED"
-echo "=========================================="
-[[ "$FAILED" -eq 0 ]] || exit 1
-echo -e "${GREEN}🌊 All flag tests passed${RESET}"
+section "Summary"
+log "Passed: $PASSED"
+log "Failed: $FAILED"
+if [[ "$FAILED" -ne 0 ]]; then
+    exit 1
+fi
+log "All flag tests passed"

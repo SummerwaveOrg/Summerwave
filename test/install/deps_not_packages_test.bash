@@ -1,47 +1,59 @@
 #!/bin/bash
 
 # deps_not_packages_test.bash
-# 「依赖不是软件包」这件事，在三条批量路径上都必须成立。
+# "A dependency is not a package" must hold on all three bulk paths.
 #
-# 0.1.0 起包与依赖布局同构（Shore/<名>/<版本>/），区别只剩收据 Note 里的
-# `requested`。不过滤的后果不是「多干点活」，而是：
+# Since 0.1.0 packages and dependencies share the same layout
+# (Shore/<name>/<version>/), and the only difference is the `requested` flag in
+# the receipt Note. Without filtering, the consequence is not "a bit more work"
+# but:
 #
-#   wave upgrade --all  会把 gettext / libcxx / zlib 当成软件包去升级，而它们
-#                       不在包索引里 —— 一串「no package named 'icu'」
+#   wave upgrade --all  treats gettext / libcxx / zlib as packages to upgrade,
+#                       and they are not in the package index -- a string of
+#                       "no package named 'icu'"
 #   wave reinstall gettext
-#                       pkginstaller 在「读包元数据」报 the expected field is
-#                       missing（依赖的 _@common 只有 dep_name，没有 bin_name）
+#                       pkginstaller reports the expected field is missing while
+#                       "reading package metadata" (a dependency's _@common only
+#                       has dep_name, no bin_name)
 #
-# 这个测试直接跑 Python 侧的真函数（不联网、不装东西），钉住三条：
-#   1. installed_bin_names() 默认只有用户装的，加参能看到全部
-#   2. 没有 Note 的老目录仍算「用户装的」（不能凭空消失）
-#   3. reinstaller._is_dependency 认得 Note 的 requested
+# This test runs the real Python-side functions directly (no network, no
+# installs) and pins down three things:
+#   1. installed_bin_names() returns only user-installed packages by default,
+#      and everything with the parameter;
+#   2. old directories without a Note still count as "user-installed" (they must
+#      not silently disappear);
+#   3. reinstaller._is_dependency reads the requested flag from the Note.
+
+set -eEuo pipefail
+set -x
 
 unset MACWAVE_LANG LC_ALL LC_MESSAGES
 export LANG=en_US.UTF-8
 
-set -u
-
-RED_BOLD='\033[1;31m'
-GREEN='\033[32m'
-RESET='\033[0m'
+TEST_DIR="/tmp/sw_deps_not_packages_test"
+RESULTS="$TEST_DIR/results/deps_not_packages_test.log"
+rm -rf "$TEST_DIR"
+mkdir -p "$TEST_DIR/results"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
+PYTHON=${PYTHON:-python3}
 
 PASSED=0
 FAILED=0
-pass() { echo -e "  ${GREEN}✅ $1${RESET}"; PASSED=$((PASSED + 1)); }
-fail() { echo -e "  ${RED_BOLD}❌ $1${RESET}"; FAILED=$((FAILED + 1)); }
+log() { echo -e "$1" | tee -a "$RESULTS"; }
+section() { log "===CONTENT==="; log "$1"; }
+pass() { log "PASS: $1"; PASSED=$((PASSED + 1)); }
+fail() { log "FAIL: $1"; FAILED=$((FAILED + 1)); }
 
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 
-echo "========== 0. 搭一个假的安装树 =========="
-# MACWAVE_TEST 把整个 / 搬到测试根下，PAYLOAD 于是落在
-# <根>/opt/macwave/Shore（macOS）或 <根>/home/linuxwave/.linuxwave/Shore（Linux）。
-# 这里不猜平台，直接问 configpaths 要真实路径。
-SHORE=$(cd "$REPO_DIR" && MACWAVE_TEST="$WORK/root" python3 - <<'PY'
+section "Build a fake install tree"
+# MACWAVE_TEST maps the whole / under the test root, so PAYLOAD lands at
+# <root>/opt/macwave/Shore (macOS) or <root>/home/linuxwave/.linuxwave/Shore
+# (Linux). Do not guess the platform here; ask configpaths for the real path.
+SHORE=$(cd "$REPO_DIR" && MACWAVE_TEST="$WORK/root" "$PYTHON" - <<'PY'
 import pathlib, sys
 repo = pathlib.Path.cwd()
 for part in ("scripts", "config", "lib", "net", "pkg", "surfboard", "cli"):
@@ -49,14 +61,14 @@ for part in ("scripts", "config", "lib", "net", "pkg", "surfboard", "cli"):
 import configpaths
 print(configpaths.payload_root())
 PY
-)
+) || SHORE=""
 if [[ -z "$SHORE" ]]; then
-    fail "拿不到 payload_root()"
+    fail "could not get payload_root()"
     exit 1
 fi
-echo "  Shore = $SHORE"
+log "  Shore = $SHORE"
 
-mk() {   # mk <名字> <版本> <requested|none>
+mk() {   # mk <name> <version> <requested|none>
     local name="$1" version="$2" requested="$3"
     mkdir -p "$SHORE/$name/$version"
     if [[ "$requested" != "none" ]]; then
@@ -69,10 +81,10 @@ mk jq        1.8.2  true
 mk fzf       0.75.0 true
 mk gettext   0.21.0 false
 mk libcxx    17.0.6 false
-mk legacy    0.1.0  none      # 老安装：没有 Note
+mk legacy    0.1.0  none      # old install: no Note
 
 run() {
-    ( cd "$REPO_DIR" && MACWAVE_TEST="$WORK/root" python3 - <<'PY'
+    ( cd "$REPO_DIR" && MACWAVE_TEST="$WORK/root" "$PYTHON" - <<'PY'
 import pathlib, sys
 repo = pathlib.Path.cwd()
 for part in ("scripts", "config", "lib", "net", "pkg", "surfboard", "cli"):
@@ -88,53 +100,55 @@ PY
     )
 }
 
-OUT=$(run 2>&1)
-RC=$?
+RC=0
+OUT=$(run 2>&1) || RC=$?
 if [[ "$RC" -ne 0 ]]; then
-    fail "Python 侧调用失败：$(printf '%s' "$OUT" | tail -2)"
-    echo "$OUT"
+    fail "Python-side call failed: $(printf '%s' "$OUT" | tail -2)"
+    log "$OUT"
     exit 1
 fi
 
-echo "========== 1. 批量路径只看用户装过的 =========="
+section "Bulk paths only look at user-installed packages"
 REQ=$(printf '%s\n' "$OUT" | sed -n 's/^requested=//p')
 if [[ "$REQ" == "fzf,jq,legacy" ]]; then
-    pass "installed_bin_names() 跳过依赖，保留没有 Note 的老目录（${REQ}）"
+    pass "installed_bin_names() skips dependencies and keeps old dirs without a Note (${REQ})"
 else
-    fail "默认集合不对：期望 fzf,jq,legacy，实际 $REQ"
+    fail "default set is wrong: expected fzf,jq,legacy, got $REQ"
 fi
 
 ALL=$(printf '%s\n' "$OUT" | sed -n 's/^all=//p')
 if [[ "$ALL" == "fzf,gettext,jq,legacy,libcxx" ]]; then
-    pass "only_requested=False 仍能看到全部（${ALL}）"
+    pass "only_requested=False still sees everything (${ALL})"
 else
-    fail "全量集合不对：实际 $ALL"
+    fail "full set is wrong: got $ALL"
 fi
 
-echo "========== 2. reinstall 分得清依赖与软件包 =========="
+section "reinstall tells dependencies and packages apart"
 if printf '%s\n' "$OUT" | grep -qx "dep:gettext=yes"; then
-    pass "gettext 被认成依赖（走 depsinstaller，不去要 bin_name）"
+    pass "gettext is recognized as a dependency (goes to depsinstaller, never asks for bin_name)"
 else
-    fail "gettext 没被认成依赖"
+    fail "gettext was not recognized as a dependency"
 fi
 
 if printf '%s\n' "$OUT" | grep -qx "dep:jq=no"; then
-    pass "jq 被认成软件包"
+    pass "jq is recognized as a package"
 else
-    fail "jq 被误判成依赖"
+    fail "jq was misclassified as a dependency"
 fi
 
 if printf '%s\n' "$OUT" | grep -qx "dep:legacy=no"; then
-    pass "没有 Note 的老目录按软件包处理"
+    pass "an old dir without a Note is treated as a package"
 else
-    fail "没有 Note 的老目录被误判成依赖"
+    fail "an old dir without a Note was misclassified as a dependency"
 fi
 
-echo
-echo "=========================================="
-echo -e "🌊 Passed: $PASSED"
-echo -e "🌊 Failed: $FAILED"
-echo "=========================================="
+log "===CONTENT==="
+log "Passed: $PASSED"
+log "Failed: $FAILED"
 
-[[ "$FAILED" -eq 0 ]] || exit 1
-echo -e "${GREEN}🌊 All dependency/package separation checks passed${RESET}"
+if [[ "$FAILED" -eq 0 ]]; then
+    log "All dependency/package separation checks passed"
+    exit 0
+else
+    exit 1
+fi

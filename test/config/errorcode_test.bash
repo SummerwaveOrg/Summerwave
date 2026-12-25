@@ -1,42 +1,53 @@
 #!/bin/bash
 
 # errorcode_test.bash
-# 失败分类码（lib/errorcode.py）的离线回归。
+# Offline regression for failure classification codes (lib/errorcode.py).
 #
-# 为什么值得一条：图形界面靠这些码分支（「网络问题，重试」vs「索引里没这个名字，
-# 用户拼错了」vs「他自己在提示里拒绝了」）。码错了不会报错，只会让界面给出
-# 一条毫不相干的建议 —— 那比没有码更难查。
+# Why this is worth a test: the GUI branches on these codes ("network problem,
+# retry" vs "no such name in the index, the user mistyped it" vs "they said no
+# at the prompt"). A wrong code does not raise an error, it just makes the UI
+# give completely unrelated advice -- harder to debug than no code at all.
 #
-# 钉三件事：
-#   1. 形状：`--json-progress` 的 error 事件一定带 code（不是只带人话）；
-#   2. 分类：网络 / 索引里没有 / 命令行写错 / 用户拒绝，四种各自给出正确的码；
-#   3. 词表：码不重复、每个都有说明 —— 加码时忘了写说明就会红。
+# Pins three things:
+#   1. shape: the error event of `--json-progress` always carries a code
+#      (not only human text);
+#   2. classification: network / not in index / wrong command line / user
+#      declined each get the right code;
+#   3. vocabulary: codes are unique and each has a description -- adding a code
+#      without a description fails.
 
-# 语言：英文断言，钉住 locale
+set -eEuo pipefail
+set -x
+
+# Language: English assertions, pinned locale
 unset MACWAVE_LANG LC_ALL LC_MESSAGES
 export LANG=en_US.UTF-8
 export MACWAVE_ALLOW_UNSIGNED=1
 
-set -u
+TEST_DIR="/tmp/sw_errorcode_test"
+RESULTS="$TEST_DIR/results/errorcode_test.log"
+rm -rf "$TEST_DIR"
+mkdir -p "$TEST_DIR/results"
 
-RED_BOLD='\033[1;31m'
-GREEN='\033[32m'
-RESET='\033[0m'
+log() { echo -e "$1" | tee -a "$RESULTS"; }
+section() { log "===CONTENT==="; log "$1"; }
+
+PASSED=0
+FAILED=0
+pass() { log "PASS: $1"; PASSED=$((PASSED + 1)); }
+fail() { log "FAIL: $1"; FAILED=$((FAILED + 1)); }
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
 source "$REPO_DIR/scripts/components.sh"
 PYTHON="${MACWAVE_PYTHON:-python3}"
 
-PASSED=0
-FAILED=0
-pass() { echo -e "  ${GREEN}✅ $1${RESET}"; PASSED=$((PASSED + 1)); }
-fail() { echo -e "  ${RED_BOLD}❌ $1${RESET}"; FAILED=$((FAILED + 1)); }
-
 WORK="$(cd "$(mktemp -d)" && pwd -P)"
 HTTP_PID=""
 cleanup() {
-    [[ -n "$HTTP_PID" ]] && kill "$HTTP_PID" 2>/dev/null
+    if [[ -n "$HTTP_PID" ]]; then
+        kill "$HTTP_PID" 2>/dev/null || true
+    fi
     rm -rf "$WORK"
 }
 trap cleanup EXIT
@@ -47,9 +58,9 @@ mkdir -p "$BASE/var"
 copy_components "$BASE/"
 printf "MACWAVE_VERSION='9.9.9'\n" > "$BASE/var/config.sh"
 
-# 一个只有包名清单、没有任何版本的赝品索引：
-#   · 名字在里面、但没有版本 → 走「索引里没版本清单」
-#   · 名字不在里面           → 走「索引里没这个包」，也就是 E_NOT_FOUND
+# A fake index with only a package name list and no versions at all:
+#   - name present but no versions -> "no version list in the index"
+#   - name absent                  -> "no such package in the index", E_NOT_FOUND
 INDEX="$WORK/index"
 mkdir -p "$INDEX"
 printf 'jq\n' > "$INDEX/versions"
@@ -66,7 +77,7 @@ for _ in $(seq 1 40); do
     sleep 0.1
 done
 
-# 一个确定没人监听的端口，用来制造「网络连不上」
+# A port nothing listens on, to produce "network unreachable"
 DEAD_PORT=$("$PYTHON" - <<'PY'
 import socket
 s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1]); s.close()
@@ -81,7 +92,7 @@ wave() {
         "$PYTHON" "$BASE/lib/wave.py" "${@:2}" </dev/null
 }
 
-# code_of <日志> —— 取最后一条 error 事件里的 code
+# code_of <log> -- take the code from the last error event
 code_of() {
     "$PYTHON" - "$1" <<'PY'
 import json, sys
@@ -103,49 +114,49 @@ PY
 check_code() {
     local label="$1" expected="$2" log="$3"
     local got
-    got="$(code_of "$log")"
+    got="$(code_of "$log")" || got=""
     if [[ "$got" == "$expected" ]]; then
-        pass "$label → $expected"
+        pass "$label -> $expected"
     else
-        fail "${label}（期望 ${expected}，实际「${got}」）"
+        fail "${label} (expected ${expected}, got '${got}')"
         tail -3 "$log" | sed 's/^/      /'
     fi
 }
 
-echo "========== 1. 索引里没有这个包 =========="
+section "Package not in the index"
 
 LOG="$WORK/not-found.ndjson"
-wave "http://127.0.0.1:$PORT" install no_such_package_xyz --json-progress >"$LOG" 2>"$WORK/err1"
-check_code "包名不存在" "E_NOT_FOUND" "$LOG"
+wave "http://127.0.0.1:$PORT" install no_such_package_xyz --json-progress >"$LOG" 2>"$WORK/err1" || true
+check_code "package name does not exist" "E_NOT_FOUND" "$LOG"
 
-echo "========== 2. 网络连不上 =========="
+section "Network unreachable"
 
 LOG="$WORK/network.ndjson"
-wave "http://127.0.0.1:$DEAD_PORT" install jq --json-progress --max-time=3s >"$LOG" 2>"$WORK/err2"
-check_code "镜像端口没人监听" "E_NETWORK" "$LOG"
+wave "http://127.0.0.1:$DEAD_PORT" install jq --json-progress --max-time=3s >"$LOG" 2>"$WORK/err2" || true
+check_code "no one listening on the mirror port" "E_NETWORK" "$LOG"
 
-echo "========== 3. 命令行写错 =========="
+section "Wrong command line"
 
 LOG="$WORK/usage.ndjson"
-wave "http://127.0.0.1:$PORT" install jq --bogus-flag --json-progress >"$LOG" 2>"$WORK/err3"
-check_code "未知旗标" "E_USAGE" "$LOG"
+wave "http://127.0.0.1:$PORT" install jq --bogus-flag --json-progress >"$LOG" 2>"$WORK/err3" || true
+check_code "unknown flag" "E_USAGE" "$LOG"
 
 LOG="$WORK/usage2.ndjson"
-wave "http://127.0.0.1:$PORT" catalog extra --json >"$LOG" 2>"$WORK/err4"
-# catalog 的 --json 不吃 --json-progress，靠 progressjson 收不到事件；
-# 这里改用 install 的另一种写法错误：@ 后面空着
+wave "http://127.0.0.1:$PORT" catalog extra --json >"$LOG" 2>"$WORK/err4" || true
+# catalog's --json does not accept --json-progress, so progressjson gets no
+# events; use another install syntax error instead: nothing after the @
 LOG="$WORK/usage3.ndjson"
-wave "http://127.0.0.1:$PORT" install 'jq@' --json-progress >"$LOG" 2>"$WORK/err5"
-check_code "@ 后面忘了写版本号" "E_USAGE" "$LOG"
+wave "http://127.0.0.1:$PORT" install 'jq@' --json-progress >"$LOG" 2>"$WORK/err5" || true
+check_code "version missing after @" "E_USAGE" "$LOG"
 
-echo "========== 4. 用户在询问里拒绝 =========="
+section "User declines the prompt"
 
 LOG="$WORK/declined.ndjson"
-# --skip-ssl 在 --json-progress 下问不到人：没有 -y 就是拒绝
-wave "http://127.0.0.1:$PORT" install jq --skip-ssl --json-progress >"$LOG" 2>"$WORK/err6"
-check_code "--skip-ssl 无人可问" "E_DECLINED" "$LOG"
+# --skip-ssl cannot ask anyone under --json-progress: without -y it is declined
+wave "http://127.0.0.1:$PORT" install jq --skip-ssl --json-progress >"$LOG" 2>"$WORK/err6" || true
+check_code "--skip-ssl with nobody to ask" "E_DECLINED" "$LOG"
 
-echo "========== 5. 词表自洽 =========="
+section "Vocabulary is self-consistent"
 
 RESULT=$("$PYTHON" - "$BASE" <<'PY'
 import sys
@@ -161,30 +172,37 @@ codes = {name: getattr(errorcode, name) for name in dir(errorcode)
 values = list(codes.values())
 problems = []
 if len(values) != len(set(values)):
-    problems.append("码有重复：%s" % sorted(values))
+    problems.append("duplicate codes: %s" % sorted(values))
 for name, value in codes.items():
     if not errorcode.DESCRIPTIONS.get(value):
-        problems.append(f"{name}（{value}）没有说明")
+        problems.append(f"{name} ({value}) has no description")
     if not value.startswith("E_"):
-        problems.append(f"{name} 的码 {value} 不以 E_ 开头")
+        problems.append(f"{name} code {value} does not start with E_")
 print("; ".join(problems) if problems else "ok")
 PY
-)
-[[ "$RESULT" == "ok" ]] && pass "码不重复、都有说明、都以 E_ 开头" || fail "$RESULT"
+) || RESULT=""
+if [[ "$RESULT" == "ok" ]]; then
+    pass "codes are unique, all documented, all start with E_"
+else
+    fail "$RESULT"
+fi
 
-echo "========== 6. 人话输出不受影响 =========="
+section "Human output is unaffected"
 
-out=$(wave "http://127.0.0.1:$PORT" install no_such_package_xyz 2>&1)
+set +x
+RC=0
+out=$(wave "http://127.0.0.1:$PORT" install no_such_package_xyz 2>&1) || RC=$?
+set -x
 case "$out" in
-    *"no package named"*) pass "不带 --json-progress 时仍是人话" ;;
-    *) fail "人话输出变了：${out:0:120}" ;;
+    *"no package named"*) pass "without --json-progress it is still human text" ;;
+    *) fail "human output changed: ${out:0:120}" ;;
 esac
 
-echo
-echo "=========================================="
-echo -e "🌊 Passed: $PASSED"
-echo -e "🌊 Failed: $FAILED"
-echo "=========================================="
-
-[[ "$FAILED" -eq 0 ]] || exit 1
-echo -e "${GREEN}🌊 All error code tests passed${RESET}"
+log "===CONTENT==="
+log "Passed: $PASSED"
+log "Failed: $FAILED"
+if [[ "$FAILED" -eq 0 ]]; then
+    log "All error code tests passed"
+    exit 0
+fi
+exit 1

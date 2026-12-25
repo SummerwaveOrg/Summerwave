@@ -1,46 +1,49 @@
 #!/bin/bash
 
 # info_format_test.bash
-# `wave info` 四种输出格式的回归：
-#   --json / --yaml / --toml 三者同构、可被真正的解析器读回；
-#   --raw 是索引里 @common 的原文，不是格式化后的结果；
-#   互斥与未知旗标要报错，默认输出不受影响。
+# Regression for the four output formats of `wave info`:
+#   --json / --yaml / --toml are isomorphic and readable by real parsers;
+#   --raw is the literal @common text from the index, not a reformatted result;
+#   mutual exclusion and unknown flags must error, default output must be unaffected.
 #
-# 全程离线：假索引起在 localhost，假安装目录用临时 HOME。
+# Fully offline: a fake index runs on localhost and a temporary HOME is the fake install dir.
 
-# 语言：wave 会按 locale / 系统首选语言自动切中文，英文断言因此会随开发者的
-# 系统语言漂（中文 Mac 上整片红）。这里钉成英文；专测语言的 uilang_test.bash
-# 自己显式给值。
+# Language: wave switches to Chinese based on locale / system preferred language, so
+# English assertions drift with the developer's system language (everything goes red on
+# a Chinese Mac). Pin it to English here; uilang_test.bash explicitly sets its own value.
 unset MACWAVE_LANG LC_ALL LC_MESSAGES
 export LANG=en_US.UTF-8
 
-set -u
-
-RED_BOLD='\033[1;31m'
-GREEN='\033[32m'
-RESET='\033[0m'
+set -eEuo pipefail
+set -x
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
 source "$REPO_DIR/scripts/components.sh"
 WAVE_SRC="$REPO_DIR/lib/wave.py"
 
+TEST_DIR="/tmp/sw_info_format"
+RESULTS="$TEST_DIR/results/info_format.log"
+rm -rf "$TEST_DIR"; mkdir -p "$TEST_DIR/results"
+log() { echo -e "$1" | tee -a "$RESULTS"; }
+section() { log "===CONTENT==="; log "$1"; }
+
 if [[ ! -f "$WAVE_SRC" ]]; then
-    echo -e "${RED_BOLD}🌊 Error: wave.py not found at $WAVE_SRC${RESET}"
+    log "Error: wave.py not found at $WAVE_SRC"
     exit 1
 fi
 
 FAILED=0
 PASSED=0
 
-pass() { echo -e "${GREEN}🌊 PASS: $1${RESET}"; PASSED=$((PASSED + 1)); }
-fail() { echo -e "${RED_BOLD}🌊 FAIL: $1${RESET}"; FAILED=$((FAILED + 1)); }
+pass() { log "PASS: $1"; PASSED=$((PASSED + 1)); }
+fail() { log "FAIL: $1"; FAILED=$((FAILED + 1)); }
 
 ok() {
     if [[ "$2" == *"$3"* ]]; then
         pass "$1"
     else
-        fail "$1 — 输出里没有「$3」"
+        fail "$1 -- output does not contain \"$3\""
         printf '%s\n' "$2" | sed 's/^/      /'
     fi
 }
@@ -49,16 +52,29 @@ not_ok() {
     if [[ "$2" != *"$3"* ]]; then
         pass "$1"
     else
-        fail "$1 — 输出里不该出现「$3」"
+        fail "$1 -- output should not contain \"$3\""
     fi
 }
 
-# -------------------- 沙箱 --------------------
+# Run a python snippet over a payload and return its stdout/stderr.
+json_expr() {
+    local payload="$1" expr="$2" result
+    set +x
+    result=$(printf '%s' "$payload" | python3 -c "$expr" 2>&1) || true
+    set -x
+    printf '%s' "$result"
+}
 
+# -------------------- sandbox --------------------
+
+set +x
 WORK=$(mktemp -d)
+set -x
 HTTP_PID=""
 cleanup() {
-    [[ -n "$HTTP_PID" ]] && kill "$HTTP_PID" 2>/dev/null
+    if [[ -n "$HTTP_PID" ]]; then
+        kill "$HTTP_PID" 2>/dev/null || true
+    fi
     rm -rf "$WORK"
 }
 trap cleanup EXIT
@@ -66,20 +82,24 @@ trap cleanup EXIT
 HOME_DIR="$WORK/home"
 TEST_ROOT="$WORK/root"
 
-# 安装根写死成 /opt/macwave，MACWAVE_TEST 把它映射进测试根。
+# The install root is fixed at /opt/macwave; MACWAVE_TEST maps it into the test root.
 export MACWAVE_TEST="$TEST_ROOT"
+set +x
 BASE="$(sandbox_prefix "$TEST_ROOT")"
+set -x
 mkdir -p "$HOME_DIR" "$BASE/var"
 copy_components "$BASE/"
 printf "MACWAVE_VERSION='4.1.0'\n" > "$BASE/var/config.sh"
 
+set +x
 BOTTLE_TAG="$(host_bottle_tag)"
+set -x
 
 mkdir -p "$BASE/Shore/jq/1.7.1" "$BASE/bin"
 : > "$BASE/Shore/jq/1.7.1/jq"
 ln -s "../Shore/jq/1.7.1/jq" "$BASE/bin/jq"
 
-# -------------------- 假索引 --------------------
+# -------------------- fake index --------------------
 
 MIRROR="$WORK/mirror"
 INDEX="$MIRROR"
@@ -88,8 +108,9 @@ printf 'jq\nbare\n' > "$INDEX/versions"
 printf '_jq@1.8.2.%s\n_jq@1.7.1.%s\n_jq@common\n' "$BOTTLE_TAG" "$BOTTLE_TAG" > "$INDEX/jq/versions"
 printf '_bare@1.0.%s\n' "$BOTTLE_TAG" > "$INDEX/bare/versions"
 
-# 原文写成客户端读得懂的形状，同时故意留一个客户端不解析的字段，
-# 用来证明 --raw 是原文而不是「把它认识的字段重新打一遍」
+# Write the raw text in a shape the client understands, plus a field the client does not
+# parse on purpose, to prove --raw is the literal text and not "the recognized fields
+# reprinted".
 cat > "$INDEX/jq/_jq@common" <<'EOF'
 sha256: "a89ed5a26d1098102144326ca845b025246b46445b85e6ff83495a3c97198ffb"
 file: "jq-macos-arm64"
@@ -102,8 +123,9 @@ bin_name: "jq"
 note: "only-visible-in-raw"
 EOF
 
-# 版本记录：url / file / sha256 / min_os / deps 写在版本记录，而不是 @common。
-# 这份记录故意用与 @common 不同的 url，用来钉住「版本记录优先」。
+# Version record: url / file / sha256 / min_os / deps live in the version record, not
+# @common. This record deliberately uses a different url from @common to pin "the version
+# record wins".
 cat > "$INDEX/jq/_jq@1.8.2.$BOTTLE_TAG" <<EOF
 sha256: "deadbeef"
 file: "jq@1.8.2.$BOTTLE_TAG.tar.bz2"
@@ -113,21 +135,26 @@ deps: "oniguruma@6.9.9"
       "liblzma@5.8.3"
 EOF
 
+set +x
 PORT=$(python3 - <<'PY'
 import socket
 s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1]); s.close()
 PY
 )
+set -x
 ( cd "$MIRROR" && exec python3 -m http.server "$PORT" --bind 127.0.0.1 >/dev/null 2>&1 ) &
 HTTP_PID=$!
 
-for _ in $(seq 1 40); do
-    curl -sf -o /dev/null "http://127.0.0.1:$PORT/versions" && break
+for _ in {1..40}; do
+    if curl -sf -o /dev/null "http://127.0.0.1:$PORT/versions"; then break; fi
     sleep 0.1
 done
 
-# 追加而不是覆盖：本地想额外给个装了解析器的目录（例如验证 --yaml 能被 PyYAML 读回）
+# Append rather than overwrite: locally one may want to add a directory that has the
+# parsers (e.g. to verify --yaml can be read back by PyYAML)
+set +x
 USER_SITE=$(python3 -c 'import site; print(site.getusersitepackages())')
+set -x
 if [[ -d "$USER_SITE" ]]; then
     export PYTHONPATH="${PYTHONPATH:+$PYTHONPATH:}$USER_SITE"
 fi
@@ -140,150 +167,183 @@ wave() {
         python3 "$BASE/lib/wave.py" "$@"
 }
 
-echo "========== 1. 默认输出不变 =========="
+section "Default output is unchanged"
 
-out=$(wave info jq)
-ok "默认仍是人读的标签行"   "$out" "🌊 Name:               jq"
-ok "默认带作者"             "$out" "Author:"
-ok "默认带已装版本"         "$out" "Installed versions: 1.7.1"
-not_ok "默认不带 JSON 花括号" "$out" '{'
+set +x
+out=$(wave info jq) || true
+set -x
+ok "default is still the human-readable labeled line" "$out" "Name:               jq"
+ok "default includes author"             "$out" "Author:"
+ok "default includes installed version"  "$out" "Installed versions: 1.7.1"
+not_ok "default has no JSON braces"      "$out" '{'
 
-echo
-echo "========== 2. --json =========="
+section "--json"
 
-out=$(wave info jq --json)
-ok "可被 json 解析" "$(printf '%s' "$out" | python3 -c 'import json,sys; print("ok" if json.load(sys.stdin)["name"]=="jq" else "bad")' 2>&1)" "ok"
-ok "包含 latest"    "$out" '"latest": "1.8.2"'
-ok "包含 installed" "$out" '"installed"'
-ok "包含 license"   "$out" '"license": "MIT"'
-ok "包含 bin_name"  "$out" '"bin_name": "jq"'
-ok "包含 deps"      "$out" '"deps"'
-ok "deps 来自版本记录" "$out" 'oniguruma@6.9.9'
-ok "版本记录的 url 优先" "$out" '"url": "https://example.invalid/jq-1.8.2"'
+set +x
+out=$(wave info jq --json) || true
+set -x
+ok "parses as JSON" "$(json_expr "$out" 'import json,sys; print("ok" if json.load(sys.stdin)["name"]=="jq" else "bad")')" "ok"
+ok "includes latest"    "$out" '"latest": "1.8.2"'
+ok "includes installed" "$out" '"installed"'
+ok "includes license"   "$out" '"license": "MIT"'
+ok "includes bin_name"  "$out" '"bin_name": "jq"'
+ok "includes deps"      "$out" '"deps"'
+ok "deps come from the version record" "$out" 'oniguruma@6.9.9'
+ok "version record url wins" "$out" '"url": "https://example.invalid/jq-1.8.2"'
 
-echo
-echo "========== 3. --toml =========="
+section "--toml"
 
-out=$(wave info jq --toml)
-ok "可被 tomllib 解析" "$(printf '%s' "$out" | python3 -c '
+set +x
+out=$(wave info jq --toml) || true
+set -x
+ok "parses with tomllib" "$(json_expr "$out" '
 import sys, tomllib
 d = tomllib.loads(sys.stdin.read())
 print("ok" if d["name"] == "jq" and d["latest"] == "1.8.2" else "bad")
-' 2>&1)" "ok"
-ok "数组是 TOML 数组" "$out" 'available = ["1.8.2", "1.7.1"]'
+')" "ok"
+ok "arrays are TOML arrays" "$out" 'available = ["1.8.2", "1.7.1"]'
 
-echo
-echo "========== 4. --yaml =========="
+section "--yaml"
 
-out=$(wave info jq --yaml)
-ok "标量带引号"   "$out" 'name: "jq"'
-ok "列表用 - 展开" "$out" '  - "1.8.2"'
+set +x
+out=$(wave info jq --yaml) || true
+set -x
+ok "scalars are quoted"   "$out" 'name: "jq"'
+ok "lists use - items"    "$out" '  - "1.8.2"'
 
-# 装了 PyYAML 才做真实解析（CI 不装，跳过不算失败）
+# Only parse for real when PyYAML is installed (CI does not install it; skipping is not a failure)
 if python3 -c 'import yaml' 2>/dev/null; then
-    ok "可被 PyYAML 解析" "$(printf '%s' "$out" | python3 -c '
+    ok "parses with PyYAML" "$(json_expr "$out" '
 import sys, yaml
 d = yaml.safe_load(sys.stdin)
 print("ok" if d["name"] == "jq" and d["latest"] == "1.8.2" else "bad")
-' 2>&1)" "ok"
+')" "ok"
 else
-    echo "🌊 SKIP: 本机没有 PyYAML，跳过 YAML 反向解析"
+    log "SKIP: PyYAML is not installed, skipping YAML round-trip parse"
 fi
 
-echo
-echo "========== 5. --raw 是原文 =========="
+section "--raw is the literal text"
 
-out=$(wave info jq --raw)
-ok "带 sha256 行"              "$out" 'sha256: "a89ed5a2'
-ok "带 url 行"                 "$out" 'url: "https://github.com/jqlang/jq'
-ok "带客户端不解析的字段"      "$out" 'note: "only-visible-in-raw"'
-not_ok "不是格式化后的标签行"  "$out" "🌊 Name:"
-not_ok "不是 JSON"             "$out" '{'
+set +x
+out=$(wave info jq --raw) || true
+set -x
+ok "has sha256 line"              "$out" 'sha256: "a89ed5a2'
+ok "has url line"                 "$out" 'url: "https://github.com/jqlang/jq'
+ok "has field the client does not parse" "$out" 'note: "only-visible-in-raw"'
+not_ok "is not the formatted label line" "$out" "Name:"
+not_ok "is not JSON"             "$out" '{'
 
-echo
-echo "========== 6. 参数校验 =========="
+section "Argument validation"
 
-out=$(wave info jq --json --yaml 2>&1)
-ok "两种格式互斥时报错"  "$out" "mutually exclusive"
-wave info jq --json --yaml >/dev/null 2>&1
-if [[ $? -eq 1 ]]; then pass "互斥时退出码 1"; else fail "互斥时退出码应当为 1"; fi
+set +x
+out=$(wave info jq --json --yaml 2>&1) || true
+set -x
+ok "errors when two formats are combined" "$out" "mutually exclusive"
+RC=0
+wave info jq --json --yaml >/dev/null 2>&1 || RC=$?
+if [[ $RC -eq 1 ]]; then pass "exit code 1 on mutual exclusion"; else fail "exit code should be 1 on mutual exclusion"; fi
 
-out=$(wave info jq --bogus 2>&1)
-ok "未知旗标报错"        "$out" "unknown option --bogus"
-ok "并列出可用格式"      "$out" "--json, --yaml, --toml or --raw"
+set +x
+out=$(wave info jq --bogus 2>&1) || true
+set -x
+ok "unknown flag errors"          "$out" "unknown option --bogus"
+ok "and lists the available formats" "$out" "--json, --yaml, --toml or --raw"
 
-out=$(wave info --json 2>&1)
-ok "缺包名时报错"        "$out" "Missing package name"
+set +x
+out=$(wave info --json 2>&1) || true
+set -x
+ok "errors when package name is missing" "$out" "Missing package name"
 
-echo
-echo "========== 7. 没有 @common 记录时 =========="
+section "When there is no @common record"
 
-out=$(wave info bare --raw 2>&1)
-ok "--raw 明说没有记录"  "$out" "has no @common record"
-wave info bare --raw >/dev/null 2>&1
-if [[ $? -eq 1 ]]; then pass "缺记录时退出码 1"; else fail "缺记录时退出码应当为 1"; fi
+set +x
+out=$(wave info bare --raw 2>&1) || true
+set -x
+ok "--raw says there is no record" "$out" "has no @common record"
+RC=0
+wave info bare --raw >/dev/null 2>&1 || RC=$?
+if [[ $RC -eq 1 ]]; then pass "exit code 1 when the record is missing"; else fail "exit code should be 1 when the record is missing"; fi
 
-out=$(wave info bare --json 2>&1)
-ok "--json 仍给出结构"   "$out" '"name": "bare"'
-ok "--json 未知字段为 null" "$out" '"author": null'
-ok "--json 仍列出可装版本" "$out" '"1.0"'
+set +x
+out=$(wave info bare --json 2>&1) || true
+set -x
+ok "--json still gives a structure" "$out" '"name": "bare"'
+ok "--json sets unknown fields to null" "$out" '"author": null'
+ok "--json still lists available versions" "$out" '"1.0"'
 
-echo
-echo "========== 7b. 不存在的包 =========="
+section "Nonexistent package"
 
-out=$(wave info nosuchpkg 2>&1)
-ok "不存在的包明说不在索引里" "$out" "nosuchpkg is not in the index"
-not_ok "不再只打 Installed versions: None" "$out" "Installed versions: None"
-ok "提示怎么搜"               "$out" "wave search"
-wave info nosuchpkg >/dev/null 2>&1
-if [[ $? -eq 1 ]]; then pass "不存在的包退出码 1"; else fail "不存在的包退出码应当为 1"; fi
+set +x
+out=$(wave info nosuchpkg 2>&1) || true
+set -x
+ok "nonexistent package says it is not in the index" "$out" "nosuchpkg is not in the index"
+not_ok "no longer just prints Installed versions: None" "$out" "Installed versions: None"
+ok "hints how to search" "$out" "wave search"
+RC=0
+wave info nosuchpkg >/dev/null 2>&1 || RC=$?
+if [[ $RC -eq 1 ]]; then pass "exit code 1 for a nonexistent package"; else fail "exit code should be 1 for a nonexistent package"; fi
 
-out=$(wave info jqq 2>&1)
-ok "拼错时给出最接近的名字" "$out" 'did you mean `jq`?'
-ok "并给出可执行的命令"     "$out" "try: wave info jq"
+set +x
+out=$(wave info jqq 2>&1) || true
+set -x
+ok "a typo suggests the closest name" "$out" 'did you mean `jq`?'
+ok "and gives a runnable command"     "$out" "try: wave info jq"
 
-out=$(wave info nosuchpkg --json 2>&1)
-ok "--json 对不存在的包仍是结构" "$out" '"name": "nosuchpkg"'
+set +x
+out=$(wave info nosuchpkg --json 2>&1) || true
+set -x
+ok "--json still gives a structure for a nonexistent package" "$out" '"name": "nosuchpkg"'
 
-echo
-echo "========== 8. 帮助 =========="
+section "Help"
 
-out=$(wave info --help)
-ok "用法里列出四种格式" "$out" "wave info <package> [--json|--yaml|--toml|--raw]"
-ok "解释了 --raw 是什么" "$out" "as stored"
+set +x
+out=$(wave info --help) || true
+set -x
+ok "usage lists the four formats" "$out" "wave info <package> [--json|--yaml|--toml|--raw]"
+ok "explains what --raw is" "$out" "as stored"
 
-echo
-echo "========== 9. search --all / --json =========="
+section "search --all / --json"
 
-out=$(wave search jq)
-ok "按关键词命中"          "$out" "🌊 - jq"
-not_ok "关键词不命中 bare" "$out" "🌊 - bare"
+set +x
+out=$(wave search jq) || true
+set -x
+ok "keyword matches"           "$out" "- jq"
+not_ok "keyword does not match bare" "$out" "- bare"
 
-out=$(wave search --all)
-ok "--all 不需要关键词"    "$out" "🌊 - jq"
-ok "--all 也列出 bare"     "$out" "🌊 - bare"
+set +x
+out=$(wave search --all) || true
+set -x
+ok "--all needs no keyword"    "$out" "- jq"
+ok "--all also lists bare"     "$out" "- bare"
 
-out=$(wave search --all --json)
-ok "JSON 可解析且 all=true" "$(printf '%s' "$out" | python3 -c '
+set +x
+out=$(wave search --all --json) || true
+set -x
+ok "JSON parses and all=true" "$(json_expr "$out" '
 import json, sys
 d = json.load(sys.stdin)
 print("ok" if d["all"] is True and "jq" in d["packages"] and "bare" in d["packages"] else "bad")
-' 2>&1)" "ok"
+')" "ok"
 
-out=$(wave search jq --json)
-ok "query 字段原样回显"    "$out" '"query": "jq"'
+set +x
+out=$(wave search jq --json) || true
+set -x
+ok "query field is echoed as is" "$out" '"query": "jq"'
 
-out=$(wave search --json 2>&1)
-ok "缺关键词时报错"        "$out" "Missing search query"
+set +x
+out=$(wave search --json 2>&1) || true
+set -x
+ok "errors when keyword is missing" "$out" "Missing search query"
 
-out=$(wave search --help)
-ok "帮助里写了 --all"      "$out" "--all"
+set +x
+out=$(wave search --help) || true
+set -x
+ok "help mentions --all"       "$out" "--all"
 
-echo
-echo "=========================================="
-echo -e "🌊 Passed: $PASSED"
-echo -e "🌊 Failed: $FAILED"
-echo "=========================================="
-
-[[ "$FAILED" -eq 0 ]] || exit 1
-echo -e "${GREEN}🌊 All info format tests passed${RESET}"
+section "Summary"
+log "Passed: $PASSED"
+log "Failed: $FAILED"
+if [[ "$FAILED" -ne 0 ]]; then
+    exit 1
+fi
+log "All info format tests passed"

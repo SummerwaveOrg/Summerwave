@@ -13,9 +13,9 @@
 # 为什么不是 LinuxWave 那样的 unshare：macOS 没有用户命名空间，也没有可用来
 # bind mount 的挂载点。这里用的是 macOS 特有的等价手段（sandbox-exec）。
 #
-# 覆盖：安装目录选项 → 配置落位 → PATH 写入 → 参数校验 →
-#       安装中途失败的指引 → 卸载确认语义（无终端 / y / n / --force）→
-#       卸载器自删 → 软链接回归。
+# 覆盖：安装目录选项 -> 配置落位 -> PATH 写入 -> 参数校验 ->
+#       安装中途失败的指引 -> 卸载确认语义（无终端 / y / n / --force）->
+#       卸载器自删 -> 软链接回归。
 #
 # 与 LinuxWave 版本的**范围差异**（因为沙箱是「拒绝写沙箱外」而非影子副本）：
 #   · 用户级安装（选项 1、家目录内的自定义目录）端到端跑通；
@@ -30,6 +30,9 @@
 # 语言：install.sh 会按 locale / 系统首选语言自动切中文，断言因此会随开发者的
 # 系统语言漂（中文 Mac 上所有英文断言一起红）。这里钉成英文 + 清掉外层的覆盖，
 # 专测语言的那几段自己显式给 LANG。
+set -eEuo pipefail
+set -x
+
 unset MACWAVE_LANG LC_ALL LC_MESSAGES
 export LANG=en_US.UTF-8
 
@@ -47,34 +50,23 @@ unset _alias_var
 # （不通过就不装）。真实验签由 signature_test.bash 单独覆盖，这里放开。
 export MACWAVE_ALLOW_UNSIGNED=1
 
-set -u
-
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
 
-RED_BOLD='\033[1;31m'
-GREEN='\033[32m'
-YELLOW='\033[33m'
-RESET='\033[0m'
+TEST_DIR="/tmp/sw_sandbox_test"
+RESULTS="$TEST_DIR/results/sandbox_test.log"
+rm -rf "$TEST_DIR"
+mkdir -p "$TEST_DIR/results"
 
 PASSED=0
 FAILED=0
 SKIPPED=0
 
-pass() {
-    echo -e "${GREEN}🌊 PASS: $1${RESET}"
-    PASSED=$((PASSED + 1))
-}
-
-fail() {
-    echo -e "${RED_BOLD}🌊 FAIL: $1${RESET}"
-    FAILED=$((FAILED + 1))
-}
-
-skip() {
-    echo -e "${YELLOW}🌊 SKIP: $1${RESET}"
-    SKIPPED=$((SKIPPED + 1))
-}
+log() { echo -e "$1" | tee -a "$RESULTS"; }
+section() { log "===CONTENT==="; log "$1"; }
+pass() { log "PASS: $1"; PASSED=$((PASSED + 1)); }
+fail() { log "FAIL: $1"; FAILED=$((FAILED + 1)); }
+skip() { log "SKIP: $1"; SKIPPED=$((SKIPPED + 1)); }
 
 # check <描述> <实际> <期望>
 check() {
@@ -147,7 +139,7 @@ run_without_tty() {
 reset_state() {
     rm -rf "$TREE"
     rm -rf "$FAKE_HOME/.zshrc" "$FAKE_HOME/.bashrc" "$FAKE_HOME/.profile"
-    rm -f "$OUT"
+    rm -f "$OUT" || true
 }
 
 state_version() {
@@ -159,226 +151,232 @@ state_build() {
 }
 
 scenario_install() {
-    echo ""
-    echo "========== 1. 端到端安装（写死的 /opt/macwave） =========="
+    section "End-to-end install (fixed /opt/macwave)"
 
     reset_state
-    install_run --ci
-    check "--ci 安装成功" "$?" "0"
-    check "安装树就位" "$([[ -d "$TREE" ]] && echo yes || echo no)" "yes"
-    check "六个组件目录齐全" \
+    RC=0
+    install_run --ci || RC=$?
+    check "--ci install succeeds" "$RC" "0"
+    check "install tree is in place" "$([[ -d "$TREE" ]] && echo yes || echo no)" "yes"
+    check "all six component directories are present" \
         "$(for d in cli config lib net pkg surfboard; do
              [[ -d "$TREE/$d" ]] || exit 1
            done; echo yes)" "yes"
-    check "状态文件在树内 var/config.sh" \
+    check "state file is inside the tree at var/config.sh" \
         "$([[ -f "$TREE/var/config.sh" ]] && echo yes || echo no)" "yes"
-    check "状态里的版本就是脚本自带的那个 tag" "$(state_version)" "$SANDBOX_VERSION"
-    check "状态里带构建号（从 tag 的时间部分派生）" "$(state_build)" "2026-01-01T0000Z"
+    check "the version in state is the script's own tag" "$(state_version)" "$SANDBOX_VERSION"
+    check "state carries the build number (derived from the tag time part)" "$(state_build)" "2026-01-01T0000Z"
     # 只看安装树：赝品镜像里有整个仓库的副本，直接 find 整棵树会数到那边的文件
-    check "安装树里没有 config.json（不再靠配置文件）" \
+    check "no config.json in the install tree (no longer relies on a config file)" \
         "$(find "$TREE" -name config.json 2>/dev/null | wc -l | tr -d ' ')" "0"
-    check "入口可执行" \
+    check "the entry point is executable" \
         "$([[ -x "$TREE/lib/wave" ]] && echo yes || echo no)" "yes"
     # 安装器**不写 rc 文件**（只打印该敲的那条命令）
-    contains "给出了 PATH 指令" "$OUT" "wave shellenv"
-    check "没有改 rc 文件" \
+    contains "prints the PATH instruction" "$OUT" "wave shellenv"
+    check "no rc file was modified" \
         "$([[ -e "$FAKE_HOME/.zshrc" ]] && echo yes || echo no)" "no"
 }
 
 scenario_selfupdate_mode() {
-    echo ""
-    echo "========== 1.1 selfupdate 升级模式 =========="
+    section "selfupdate upgrade mode"
 
     reset_state
-    install_run --ci
-    check "升级测试前置安装成功" "$?" "0"
+    RC=0
+    install_run --ci || RC=$?
+    check "prerequisite install for the upgrade test succeeds" "$RC" "0"
 
     # MACWAVE_SELFUPDATE=1 与旧版 selfupdate 只传 MACWAVE_UPDATE_VERSION 都必须
     # 进入升级模式：只报更新结果，不再打印首次安装的 PATH 指引。
     local label
     for label in explicit legacy; do
         if [[ "$label" == "explicit" ]]; then
+            RC=0
             OUT=$(MACWAVE_SELFUPDATE=1 /bin/bash -c "$(cat "$OFFLINE_INSTALLER")" \
-                  < /dev/null 2>&1)
-            RC=$?
+                  < /dev/null 2>&1) || RC=$?
         else
+            RC=0
             OUT=$(MACWAVE_UPDATE_VERSION="$SANDBOX_VERSION" \
-                  /bin/bash -c "$(cat "$OFFLINE_INSTALLER")" < /dev/null 2>&1)
-            RC=$?
+                  /bin/bash -c "$(cat "$OFFLINE_INSTALLER")" < /dev/null 2>&1) || RC=$?
         fi
-        check "升级模式（${label}）成功" "$RC" "0"
+        check "upgrade mode (${label}) succeeds" "$RC" "0"
         if [[ "$OUT" == *"Updated Summerwave"* ]] \
            && [[ "$OUT" != *"wave shellenv"* ]] \
            && [[ "$OUT" != *"add wave to your PATH"* ]]; then
-            pass "升级模式（${label}）不打印首次安装的 PATH 指引"
+            pass "upgrade mode (${label}) omits the first-install PATH instruction"
         else
-            fail "升级模式（${label}）仍打印了 PATH 指引"
+            fail "upgrade mode (${label}) still printed the PATH instruction"
         fi
     done
 }
 
 scenario_cli_errors() {
-    echo ""
-    echo "========== 2. 参数校验 =========="
+    section "Argument validation"
 
     # --dir-option 已经删除：位置写死，任何形式都必须被当成未知参数拒掉。
     local form
     for form in --dir-option=1 --dir-option=2 "--dir-option=3=/tmp/x" --dir-option=/tmp/x; do
         reset_state
-        install_run --ci "$form"
-        check "$form 应报错（旗标已删除）" "$?" "1"
-        contains "  $form 报错点名该参数" "$OUT" "unknown option"
+        RC=0
+        install_run --ci "$form" || RC=$?
+        check "$form errors (flag removed)" "$RC" "1"
+        contains "  $form error names the option" "$OUT" "unknown option"
     done
 
     reset_state
-    install_run --bogus-flag
-    check "未知参数应报错" "$?" "1"
+    RC=0
+    install_run --bogus-flag || RC=$?
+    check "an unknown option errors" "$RC" "1"
 
     reset_state
-    install_run --help
-    check "--help 退出码为 0" "$?" "0"
-    contains "--help 里写明安装位置按平台写死" "$OUT" "fixed per platform"
-    contains "--help 里给出 macOS 的安装位置" "$OUT" "/opt/macwave on macOS"
-    contains "--help 里给出 Linux 的安装位置" "$OUT" "/home/linuxwave/.linuxwave on Linux"
+    RC=0
+    install_run --help || RC=$?
+    check "--help exits 0" "$RC" "0"
+    contains "--help states the install location is fixed per platform" "$OUT" "fixed per platform"
+    contains "--help gives the macOS install location" "$OUT" "/opt/macwave on macOS"
+    contains "--help gives the Linux install location" "$OUT" "/home/linuxwave/.linuxwave on Linux"
 }
 
 scenario_mid_failure() {
-    echo ""
-    echo "========== 4. 安装中途失败：给出指引且不误删 =========="
+    section "Mid-install failure: give guidance and do not delete anything"
 
     local victim="$MIRROR_BASE/cli/help.py" rc
     mv "$victim" "$victim.off"
     reset_state
-    install_run --ci
-    rc=$?
-    check "中途失败时退出码非 0" "$([[ "$rc" -ne 0 ]] && echo yes || echo no)" "yes"
-    contains "失败时说明安装未完成" "$OUT" "Installation did not finish"
-    contains "失败时给出实际路径" "$OUT" "$TREE"
-    contains "失败时说明没有删除任何东西" "$OUT" "Nothing was removed"
-    contains "失败时给出重试指引" "$OUT" "run the installer again"
+    RC=0
+    install_run --ci || RC=$?
+    rc=$RC
+    check "mid-install failure exits non-zero" "$([[ "$rc" -ne 0 ]] && echo yes || echo no)" "yes"
+    contains "failure says installation did not finish" "$OUT" "Installation did not finish"
+    contains "failure gives the actual path" "$OUT" "$TREE"
+    contains "failure says nothing was removed" "$OUT" "Nothing was removed"
+    contains "failure gives a retry instruction" "$OUT" "run the installer again"
     # 升级安装时删掉安装树会把用户原有的可用安装一起毁掉
-    check "失败时不自动删状态目录" \
+    check "failure does not auto-delete the state directory" \
         "$([[ -d "$TREE" ]] && echo yes || echo no)" "yes"
     mv "$victim.off" "$victim"
 
     reset_state
-    install_run --ci
-    check "修好后重跑可自愈" "$?" "0"
-    check "自愈后六个组件目录齐全" \
+    RC=0
+    install_run --ci || RC=$?
+    check "re-running after the fix self-heals" "$RC" "0"
+    check "all six component directories are present after self-heal" \
         "$(for d in cli config lib net pkg surfboard; do
              [[ -d "$TREE/$d" ]] || exit 1
            done; echo yes)" "yes"
-    check "自愈后 lib/wave 可执行" \
+    check "lib/wave is executable after self-heal" \
         "$([[ -x "$TREE/lib/wave" ]] && echo yes || echo no)" "yes"
-    check "正常安装不误报失败指引" "$(count_in "$OUT" "did not finish")" "0"
+    check "a normal install does not falsely print failure guidance" "$(count_in "$OUT" "did not finish")" "0"
 }
 
 scenario_uninstall_confirm() {
-    echo ""
-    echo "========== 5. 卸载确认语义 =========="
+    section "Uninstall confirmation semantics"
 
     # 5.1 无终端：必须拒绝，不能把 EOF 当成同意
     reset_state
-    install_run --ci
-    run_without_tty "$SANDBOX_DIR/source-uninstall.sh" > "$OUT" 2>&1
-    check "无终端时退出码非 0" "$([[ "$?" -ne 0 ]] && echo yes || echo no)" "yes"
-    check "无终端时什么都不删" \
+    install_run --ci || true
+    RC=0
+    run_without_tty "$SANDBOX_DIR/source-uninstall.sh" > "$OUT" 2>&1 || RC=$?
+    check "no terminal exits non-zero" "$([[ "$RC" -ne 0 ]] && echo yes || echo no)" "yes"
+    check "no terminal deletes nothing" \
         "$([[ -e "$TREE" ]] && echo yes || echo no)" "yes"
-    contains "无终端时提示改用 --force" "$OUT" "--force"
+    contains "no terminal suggests using --force" "$OUT" "--force"
 
-    # 5.2 回答 n → 取消
-    install_run --ci
+    # 5.2 回答 n -> 取消
+    install_run --ci || true
     uninstall_copy_fresh
-    run_on_pty n "$SCRATCH/uninstall.sh" > "$OUT" 2>&1
-    check "答 n 时取消卸载" \
+    run_on_pty n "$SCRATCH/uninstall.sh" > "$OUT" 2>&1 || true
+    check "answering n cancels the uninstall" \
         "$([[ -e "$TREE" ]] && echo yes || echo no)" "yes"
-    contains "答 n 时输出已取消" "$OUT" "Uninstall cancelled"
+    contains "answering n prints cancelled" "$OUT" "Uninstall cancelled"
 
-    # 5.3 回答 y → 删除
-    install_run --ci
+    # 5.3 回答 y -> 删除
+    install_run --ci || true
     uninstall_copy_fresh
-    run_on_pty y "$SCRATCH/uninstall.sh" > "$OUT" 2>&1
-    check "答 y 时卸载完成" \
+    run_on_pty y "$SCRATCH/uninstall.sh" > "$OUT" 2>&1 || true
+    check "answering y completes the uninstall" \
         "$([[ -e "$TREE" ]] && echo no || echo yes)" "yes"
 
     # 5.4 --force：无需终端
     reset_state
-    install_run --ci
-    uninstall_run --force
-    check "--force 无人值守卸载成功" "$?" "0"
-    check "--force 后安装树已删" \
+    install_run --ci || true
+    RC=0
+    uninstall_run --force || RC=$?
+    check "--force unattended uninstall succeeds" "$RC" "0"
+    check "--force removed the install tree" \
         "$([[ -e "$TREE" ]] && echo yes || echo no)" "no"
-    check "--force 后 rc 里的 PATH 已清" "$(count_in "$FAKE_HOME/.zshrc" "macwave")" "0"
+    check "--force cleared the PATH entry from rc" "$(count_in "$FAKE_HOME/.zshrc" "macwave")" "0"
 
     # 5.5 --remove-user 只为与 LinuxWave 的参数兼容，不该出错
     reset_state
-    install_run --ci
-    uninstall_run --force --remove-user
-    check "--force --remove-user 仍成功" "$?" "0"
+    install_run --ci || true
+    RC=0
+    uninstall_run --force --remove-user || RC=$?
+    check "--force --remove-user still succeeds" "$RC" "0"
 }
 
 scenario_self_delete() {
-    echo ""
-    echo "========== 6. 卸载器自删（\$0 的取值） =========="
+    section "Uninstaller self-delete (the value of \$0)"
 
     reset_state
-    install_run --ci
-    check "安装成功（自删场景前置）" "$?" "0"
+    RC=0
+    install_run --ci || RC=$?
+    check "install succeeds (prerequisite for self-delete)" "$RC" "0"
     uninstall_copy_fresh
-    /bin/bash "$SCRATCH/uninstall.sh" --force > "$OUT" 2>&1
-    check "以文件方式运行时自删" "$([[ -e "$SCRATCH/uninstall.sh" ]] && echo yes || echo no)" "no"
+    /bin/bash "$SCRATCH/uninstall.sh" --force > "$OUT" 2>&1 || true
+    check "self-deletes when run as a file" "$([[ -e "$SCRATCH/uninstall.sh" ]] && echo yes || echo no)" "no"
 
     # 用文档推荐的 /bin/bash -c 运行时 $0 是解释器自身；曾经这里会把 /bin/bash 删掉
     reset_state
-    install_run --ci
-    uninstall_run --force
-    check "以 /bin/bash -c 运行卸载成功" "$?" "0"
-    check "以 /bin/bash -c 运行不误删解释器" "$([[ -x /bin/bash ]] && echo yes || echo no)" "yes"
+    install_run --ci || true
+    RC=0
+    uninstall_run --force || RC=$?
+    check "running via /bin/bash -c uninstalls successfully" "$RC" "0"
+    check "running via /bin/bash -c does not delete the interpreter" "$([[ -x /bin/bash ]] && echo yes || echo no)" "yes"
 
     # $0 是 `--` 时（带参数的推荐写法）也不该自删或报错
     reset_state
-    install_run --ci
-    /bin/bash -c "$(cat "$SANDBOX_DIR/source-uninstall.sh")" -- --force > "$OUT" 2>&1
-    check "带参数的推荐写法卸载成功" "$?" "0"
-    check "带参数的推荐写法不误删解释器" "$([[ -x /bin/bash ]] && echo yes || echo no)" "yes"
+    install_run --ci || true
+    RC=0
+    /bin/bash -c "$(cat "$SANDBOX_DIR/source-uninstall.sh")" -- --force > "$OUT" 2>&1 || RC=$?
+    check "the recommended form with arguments uninstalls successfully" "$RC" "0"
+    check "the recommended form with arguments does not delete the interpreter" "$([[ -x /bin/bash ]] && echo yes || echo no)" "yes"
 }
 
 scenario_confinement() {
-    echo ""
-    echo "========== 7. 沙箱自检（这一组失败说明隔离没生效） =========="
+    section "Sandbox self-check (a failure here means isolation is not in effect)"
 
     if /bin/bash -c "mkdir -p /opt/macwave_confinement_probe" 2>/dev/null; then
         rm -rf /opt/macwave_confinement_probe 2>/dev/null || true
-        fail "沙箱外(/opt)可写——隔离没有生效，其余断言都不可信"
+        fail "outside the sandbox (/opt) is writable -- isolation is not in effect, all other assertions are untrustworthy"
     else
-        pass "沙箱外(/opt)不可写，隔离生效"
+        pass "outside the sandbox (/opt) is not writable, isolation is in effect"
     fi
 
     if /bin/bash -c "touch '$SANDBOX_DIR/probe.txt'" 2>/dev/null; then
-        pass "沙箱内可写"
+        pass "inside the sandbox is writable"
     else
-        fail "沙箱内不可写——隔离过严，安装器根本跑不起来"
+        fail "inside the sandbox is not writable -- isolation is too strict, the installer cannot run at all"
     fi
 }
 
 scenario_link_regression() {
-    echo ""
-    echo "========== 8. 软链接回归（复用 link_test.bash） =========="
+    section "Symlink regression (reuses link_test.bash)"
 
     reset_state
-    install_run --ci
-    check "安装成功（软链接回归前置）" "$?" "0"
+    RC=0
+    install_run --ci || RC=$?
+    check "install succeeds (prerequisite for symlink regression)" "$RC" "0"
 
     if [[ ! -f "$MIRROR_BASE/test/install/link_test.bash" ]]; then
-        skip "link_test.bash 不在镜像里"
+        skip "link_test.bash is not in the mirror"
         return
     fi
     (
         cd "$MIRROR_BASE" || exit 1
         HOME="$FAKE_HOME" bash test/install/link_test.bash
-    ) > "$OUT" 2>&1
-    check "link_test.bash 全部通过" "$(count_in "$OUT" "FAIL")" "0"
-    check "link_test.bash 有跑过断言" \
+    ) > "$OUT" 2>&1 || true
+    check "link_test.bash passes all checks" "$(count_in "$OUT" "FAIL")" "0"
+    check "link_test.bash ran some assertions" \
         "$([[ "$(count_in "$OUT" "PASS")" -gt 0 ]] && echo yes || echo no)" "yes"
 }
 
@@ -393,14 +391,14 @@ run_scenarios() {
     scenario_confinement
     scenario_link_regression
 
-    echo ""
-    echo "=========================================="
-    echo "🌊 Passed: $PASSED"
-    echo "🌊 Failed: $FAILED"
-    echo "🌊 Skipped: $SKIPPED"
-    echo "=========================================="
+    log "===CONTENT==="
+    log "Passed: $PASSED"
+    log "Failed: $FAILED"
+    log "Skipped: $SKIPPED"
 
-    [[ "$FAILED" -gt 0 ]] && exit 1
+    if [[ "$FAILED" -gt 0 ]]; then
+        exit 1
+    fi
     exit 0
 }
 
@@ -424,14 +422,14 @@ fi
 # ==========================================================
 
 if [[ "$(uname -s)" != "Darwin" ]]; then
-    echo -e "${RED_BOLD}🌊 Error: this harness relies on macOS sandbox-exec.${RESET}"
-    echo "🌊 A Linux sandbox (unshare-based) is not implemented yet; this harness is macOS-only."
+    echo "Error: this harness relies on macOS sandbox-exec."
+    echo "A Linux sandbox (unshare-based) is not implemented yet; this harness is macOS-only."
     exit 1
 fi
 
 for tool in sandbox-exec curl python3; do
     if ! command -v "$tool" > /dev/null 2>&1; then
-        echo -e "${RED_BOLD}🌊 Error: '$tool' is required.${RESET}"
+        echo "Error: '$tool' is required."
         exit 1
     fi
 done
@@ -440,9 +438,9 @@ done
 # 会指向别的目录——不先确认身份，就会把一个无关（甚至巨大）的目录整个打包进来。
 for marker in lib/install.sh lib/uninstall.sh lib/wave.py test/install/link_test.bash; do
     if [[ ! -f "$REPO_DIR/$marker" ]]; then
-        echo -e "${RED_BOLD}🌊 Error: $REPO_DIR does not look like the MacWave repository.${RESET}"
-        echo "🌊 Missing: $marker"
-        echo "🌊 Run it from the repository: bash test/install/sandbox_test.bash"
+        echo "Error: $REPO_DIR does not look like the MacWave repository."
+        echo "Missing: $marker"
+        echo "Run it from the repository: bash test/install/sandbox_test.bash"
         exit 1
     fi
 done
@@ -451,9 +449,9 @@ done
 # 免得后面收到一堆「中途失败」的假失败。
 for mod in requests packaging urllib3 rich; do
     if ! python3 -c "import $mod" 2>/dev/null; then
-        echo -e "${RED_BOLD}🌊 Error: python3 is missing '$mod'.${RESET}"
-        echo "🌊 The installer would try to pip install it, which the sandbox forbids."
-        echo "🌊 Install it first: pip3 install $mod"
+        echo "Error: python3 is missing '$mod'."
+        echo "The installer would try to pip install it, which the sandbox forbids."
+        echo "Install it first: pip3 install $mod"
         exit 1
     fi
 done
@@ -468,8 +466,8 @@ cleanup() {
 # INT/TERM 也接上：中断留下的沙箱目录不小（镜像 + 安装树），别攒着
 trap cleanup EXIT INT TERM
 
-echo "🌊 Sandbox: $SANDBOX_DIR"
-echo "🌊 Nothing outside this directory will be written."
+echo "Sandbox: $SANDBOX_DIR"
+echo "Nothing outside this directory will be written."
 echo ""
 
 # ---------- 1. 离线镜像 ----------
@@ -479,7 +477,7 @@ echo ""
 # 「下载到的字节」和「清单里的哈希」对不上，测试会失败在一个假问题上。
 mkdir -p "$SANDBOX_DIR/mirror/core/$SANDBOX_VERSION"
 git -C "$REPO_DIR" archive HEAD | tar -C "$SANDBOX_DIR/mirror/core/$SANDBOX_VERSION" -xf - \
-    || { echo -e "${RED_BOLD}🌊 Error: cannot export the tree for the sandbox mirror.${RESET}"; exit 1; }
+    || { echo "Error: cannot export the tree for the sandbox mirror."; exit 1; }
 
 # 安装器由生成器产出（清单内嵌在它头部）—— 手写清单必然漏文件，而漏掉的文件在装完
 # 之后表现为某条命令 ModuleNotFoundError。
@@ -487,7 +485,7 @@ if ! python3 "$REPO_DIR/scripts/build_installer.py" \
         --version "$SANDBOX_VERSION" --ref HEAD \
         --template "$REPO_DIR/lib/install.sh" \
         --out "$SANDBOX_DIR/install-generated.sh" > /dev/null; then
-    echo -e "${RED_BOLD}🌊 Error: cannot build the offline installer.${RESET}"
+    echo "Error: cannot build the offline installer."
     exit 1
 fi
 cp "$REPO_DIR/lib/uninstall.sh" "$SANDBOX_DIR/source-uninstall.sh"
@@ -515,7 +513,7 @@ sed -e "s|^BASE_URL=.*|BASE_URL=\"file://$SANDBOX_DIR/mirror/core/$SANDBOX_VERSI
 if [[ "$(diff <(sed -e 's|^BASE_URL=.*|X|' -e 's|^PYTHON_DOMAIN_URL=.*|Z|' "$SANDBOX_DIR/install-generated.sh") \
                <(sed -e 's|^BASE_URL=.*|X|' -e 's|^PYTHON_DOMAIN_URL=.*|Z|' "$SANDBOX_DIR/install-offline.sh") \
           | wc -l | tr -d ' ')" != "0" ]]; then
-    echo -e "${RED_BOLD}🌊 Error: the offline installer differs from the generated one beyond the URLs.${RESET}"
+    echo "Error: the offline installer differs from the generated one beyond the URLs."
     exit 1
 fi
 

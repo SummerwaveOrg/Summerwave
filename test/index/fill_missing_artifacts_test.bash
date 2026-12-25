@@ -1,29 +1,37 @@
 #!/bin/bash
 
 # fill_missing_artifacts_test.bash
-# `scripts/fill_missing_artifacts.py` 的离线回归：只有真正上传成功的产物才回填索引。
+# Offline regression for `scripts/fill_missing_artifacts.py`: only artifacts that
+# really uploaded successfully are written back to the index.
 #
-# 为什么值得钉：部分平台构建/上传失败时，旧实现会跳过整个上传步骤、却仍然把
-# 已构建的 tsv 写回索引 —— 记录指向一个还没上传的 sha256。客户端装到下载那步 404，
-# 而索引看起来完全正常。
+# Why this is pinned: when a platform build/upload fails, the old implementation
+# skipped the whole upload step but still wrote the built tsv back to the index
+# -- a record pointing at a sha256 that was never uploaded. The client gets a
+# 404 at download time while the index looks perfectly healthy.
 #
-# 全程离线：只测纯函数与 tsv 过滤，不打网络、不调 gh。
+# Fully offline: only pure functions and tsv filtering, no network, no gh.
 
-set -u
+set -eEuo pipefail
+set -x
 
-RED_BOLD='\033[1;31m'
-GREEN='\033[32m'
-RESET='\033[0m'
+unset MACWAVE_LANG LC_ALL LC_MESSAGES
+export LANG=en_US.UTF-8
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
 PYTHON="${MACWAVE_PYTHON:-python3}"
 
-FAILED=0
+TEST_DIR="/tmp/sw_fill_missing_artifacts"
+RESULTS="$TEST_DIR/results/fill_missing_artifacts.log"
+rm -rf "$TEST_DIR"; mkdir -p "$TEST_DIR/results"
+
 PASSED=0
-pass() { echo -e "${GREEN}🌊 PASS: $1${RESET}"; PASSED=$((PASSED + 1)); }
-fail() { echo -e "${RED_BOLD}🌊 FAIL: $1${RESET}"; FAILED=$((FAILED + 1)); }
-check() { if [[ "$2" == "$3" ]]; then pass "$1"; else fail "$1（期望 $3，实际 $2）"; fi; }
+FAILED=0
+log() { echo -e "$1" | tee -a "$RESULTS"; }
+section() { log "===CONTENT==="; log "$1"; }
+pass() { log "PASS: $1"; PASSED=$((PASSED + 1)); }
+fail() { log "FAIL: $1"; FAILED=$((FAILED + 1)); }
+check() { if [[ "$2" == "$3" ]]; then pass "$1"; else fail "$1 (expected $3, got $2)"; fi; }
 
 WORK="$(cd "$(mktemp -d)" && pwd -P)"
 trap 'rm -rf "$WORK"' EXIT
@@ -35,6 +43,7 @@ pkg	beta	2.0	arm64	beta@2.0.macos-arm64.tar.bz2	bbbb
 pkg	alpha	1.0	amd64	alpha@1.0.linux-amd64.tar.bz2	cccc
 EOF
 
+section "Uploaded row filter"
 RESULT="$("$PYTHON" - "$REPO_DIR/scripts" "$TSV" <<'PY'
 import sys
 from pathlib import Path
@@ -50,11 +59,10 @@ print(len(rows), skipped, ",".join(kept))
 PY
 )"
 
-check "只保留已上传的行" "$RESULT" "2 1 alpha:amd64,alpha:arm64"
+check "only uploaded rows are kept" "$RESULT" "2 1 alpha:amd64,alpha:arm64"
 
-if [[ $FAILED -eq 0 ]]; then
-    echo -e "${GREEN}🌊 fill_missing_artifacts_test: $PASSED passed${RESET}"
-    exit 0
-fi
-echo -e "${RED_BOLD}🌊 fill_missing_artifacts_test: $FAILED failed${RESET}"
-exit 1
+echo
+section "Summary"
+log "Passed: $PASSED"
+log "Failed: $FAILED"
+[[ $FAILED -eq 0 ]] || exit 1

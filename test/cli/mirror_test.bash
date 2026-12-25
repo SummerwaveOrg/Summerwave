@@ -10,26 +10,29 @@
 unset MACWAVE_LANG LC_ALL LC_MESSAGES
 export LANG=en_US.UTF-8
 
-set -u
-
-RED_BOLD='\033[1;31m'
-GREEN='\033[32m'
-RESET='\033[0m'
+set -eEuo pipefail
+set -x
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
 WAVE_BIN="$REPO_DIR/lib/wave.py"
 
+TEST_DIR="/tmp/sw_mirror"
+RESULTS="$TEST_DIR/results/mirror.log"
+rm -rf "$TEST_DIR"; mkdir -p "$TEST_DIR/results"
+log() { echo -e "$1" | tee -a "$RESULTS"; }
+section() { log "===CONTENT==="; log "$1"; }
+
 if [[ ! -f "$WAVE_BIN" ]]; then
-    echo -e "${RED_BOLD}🌊 Error: wave.py not found at $WAVE_BIN${RESET}"
+    log "Error: wave.py not found at $WAVE_BIN"
     exit 1
 fi
 
 PASSED=0
 FAILED=0
 
-pass() { echo -e "${GREEN}🌊 PASS: $1${RESET}"; PASSED=$((PASSED + 1)); }
-fail() { echo -e "${RED_BOLD}🌊 FAIL: $1${RESET}"; FAILED=$((FAILED + 1)); }
+pass() { log "PASS: $1"; PASSED=$((PASSED + 1)); }
+fail() { log "FAIL: $1"; FAILED=$((FAILED + 1)); }
 
 # 每次都在干净的环境里跑，避免开发者自己的 MACWAVE_* 干扰结果。
 # 需要带凭据时用 run_mirror_api：先把所有变量清掉，再单独设一个，
@@ -52,9 +55,13 @@ run_mirror_api() {
 # （wave.py 从 PREFIX 加载模块，仓库里的那份在沙箱里找不到兄弟目录）。
 # shellcheck source=./components.sh
 source "$REPO_DIR/scripts/components.sh"
+set +x
 MIRROR_TEST_ROOT="$(mktemp -d)"
+set -x
 trap 'rm -rf "$MIRROR_TEST_ROOT"' EXIT
+set +x
 MIRROR_TREE="$(sandbox_prefix "$MIRROR_TEST_ROOT")"
+set -x
 copy_components "$MIRROR_TREE"
 mkdir -p "$MIRROR_TREE/var"
 printf "MACWAVE_VERSION='4.99.0'\n" > "$MIRROR_TREE/var/config.sh"
@@ -63,8 +70,10 @@ WAVE_BIN="$MIRROR_TREE/lib/wave.py"
 
 MIRROR="https://alice:s3cr3t-pw@mirror.example.test/MacWave"
 
-echo "========== defaults are printed, nothing is blank =========="
-OUT="$(run_mirror 2>&1)"
+section "Defaults are printed, nothing is blank"
+set +x
+OUT="$(run_mirror 2>&1)" || true
+set -x
 if [[ "$OUT" == *"https://github.com/SummerwaveOrg/Bottle/releases/download"* ]]; then
     pass "built-in default for bottle is shown"
 else
@@ -83,8 +92,10 @@ else
     pass "no row prints an empty value"
 fi
 
-echo "========== password is masked with exactly six asterisks =========="
-OUT="$(run_mirror_api "$MIRROR/infosource" 2>&1)"
+section "Password is masked with exactly six asterisks"
+set +x
+OUT="$(run_mirror_api "$MIRROR/infosource" 2>&1)" || true
+set -x
 if [[ "$OUT" == *"alice:******@mirror.example.test"* ]]; then
     pass "password replaced by six asterisks"
 else
@@ -101,39 +112,48 @@ else
     fail "auth marker missing"
 fi
 
-echo "========== --hide-user masks the user name =========="
-OUT="$(run_mirror_api "$MIRROR/infosource" --hide-user 2>&1)"
+section "--hide-user masks the user name"
+set +x
+OUT="$(run_mirror_api "$MIRROR/infosource" --hide-user 2>&1)" || true
+set -x
 if [[ "$OUT" == *"https://******:******@mirror.example.test"* ]]; then
     pass "user name masked as well"
 else
     fail "user name not masked"
 fi
 
-echo "========== --show-password prints the real password =========="
-OUT="$(run_mirror_api "$MIRROR/infosource" --show-password 2>&1)"
+section "--show-password prints the real password"
+set +x
+OUT="$(run_mirror_api "$MIRROR/infosource" --show-password 2>&1)" || true
+set -x
 if [[ "$OUT" == *"alice:s3cr3t-pw@mirror.example.test"* ]]; then
     pass "--show-password reveals it"
 else
     fail "--show-password did not reveal it"
 fi
 
-echo "========== masking only applies to entries that need auth =========="
-OUT="$(run_mirror_api "$MIRROR/infosource" 2>&1)"
+section "Masking only applies to entries that need auth"
+set +x
+OUT="$(run_mirror_api "$MIRROR/infosource" 2>&1)" || true
+set -x
 if [[ "$OUT" == *"https://github.com/SummerwaveOrg/Bottle/releases/download"* ]]; then
     pass "an address without credentials is left alone"
 else
     fail "plain address was altered"
 fi
 
-echo "========== output formats are mutually exclusive =========="
-run_mirror --json --toml >/dev/null 2>&1
-[[ $? -eq 1 ]] && pass "--json --toml exits 1" || fail "--json --toml should exit 1"
-run_mirror --raw --yaml >/dev/null 2>&1
-[[ $? -eq 1 ]] && pass "--raw --yaml exits 1" || fail "--raw --yaml should exit 1"
-run_mirror --nope >/dev/null 2>&1
-[[ $? -eq 1 ]] && pass "unknown flag exits 1" || fail "unknown flag should exit 1"
+section "Output formats are mutually exclusive"
+RC=0
+run_mirror --json --toml >/dev/null 2>&1 || RC=$?
+if [[ $RC -eq 1 ]]; then pass "--json --toml exits 1"; else fail "--json --toml should exit 1"; fi
+RC=0
+run_mirror --raw --yaml >/dev/null 2>&1 || RC=$?
+if [[ $RC -eq 1 ]]; then pass "--raw --yaml exits 1"; else fail "--raw --yaml should exit 1"; fi
+RC=0
+run_mirror --nope >/dev/null 2>&1 || RC=$?
+if [[ $RC -eq 1 ]]; then pass "unknown flag exits 1"; else fail "unknown flag should exit 1"; fi
 
-echo "========== structured formats parse with a real parser =========="
+section "Structured formats parse with a real parser"
 if run_mirror_api "$MIRROR/infosource" --json 2>/dev/null | python3 -c '
 import json, sys
 data = json.load(sys.stdin)
@@ -163,8 +183,10 @@ assert text.count("  - name:") == 7, text.count("  - name:")
 assert "s3cr3t-pw" not in text
 ' 2>/dev/null; then pass "--yaml parses"; else fail "--yaml invalid"; fi
 
-echo "========== --raw is ready to paste and keeps the same masking =========="
-OUT="$(run_mirror_api "$MIRROR/infosource" --raw 2>/dev/null)"
+section "--raw is ready to paste and keeps the same masking"
+set +x
+OUT="$(run_mirror_api "$MIRROR/infosource" --raw 2>/dev/null)" || true
+set -x
 if [[ "$OUT" == *'export SUMMERWAVE_API_DOMAIN="https://alice:******@mirror.example.test/MacWave/infosource"'* ]]; then
     pass "--raw emits a full export line with a masked password"
 else
@@ -179,8 +201,10 @@ fi
 # （设了也没有任何代码读它），六个真实数据源都有内置默认值，所以现在构造不出
 # 「unset」这一行 —— 断言随之取消，渲染逻辑保留（将来若真有没默认值的源）。
 
-echo "========== --raw --only-set exports only the overridden sources =========="
-OUT="$(run_mirror_api "$MIRROR/infosource" --raw --only-set 2>/dev/null)"
+section "--raw --only-set exports only the overridden sources"
+set +x
+OUT="$(run_mirror_api "$MIRROR/infosource" --raw --only-set 2>/dev/null)" || true
+set -x
 if [[ "$OUT" == *'export SUMMERWAVE_API_DOMAIN='* ]]; then
     pass "--only-set keeps the source that was overridden"
 else
@@ -196,14 +220,15 @@ if [[ "$OUT" == *'s3cr3t-pw'* ]]; then
 else
     pass "--only-set stays masked"
 fi
-run_mirror_api "$MIRROR/infosource" --only-set --json >/dev/null 2>&1
-[[ $? -eq 1 ]] && pass "--only-set without --raw exits 1" || fail "--only-set should require --raw"
+RC=0
+run_mirror_api "$MIRROR/infosource" --only-set --json >/dev/null 2>&1 || RC=$?
+if [[ $RC -eq 1 ]]; then pass "--only-set without --raw exits 1"; else fail "--only-set should require --raw"; fi
 
-echo
-echo "=========================================="
-echo "🌊 Passed: $PASSED / $((PASSED + FAILED))"
+section "Summary"
+log "Passed: $PASSED"
+log "Failed: $FAILED"
 if [[ "$FAILED" -gt 0 ]]; then
-    echo "🌊 mirror tests failed: $FAILED"
+    log "mirror tests failed: $FAILED"
     exit 1
 fi
-echo "🌊 All mirror tests passed"
+log "All mirror tests passed"

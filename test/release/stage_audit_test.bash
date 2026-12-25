@@ -1,27 +1,27 @@
 #!/bin/bash
 
 # stage_audit_test.bash
-# 上传前体检（scripts/stage_audit.py）的离线回归。
+# Offline regression for the pre-upload audit (scripts/stage_audit.py).
 #
-# 为什么值得单独一条：体检的对象是**上游产物**，不是我们编的。上游把什么烘进
-# 二进制我们不知道，所以每一类脏都必须有一条断言盯着 —— 少了哪条，那一类脏就会
-# 静默通过，等到用户机上才炸（「装得上」这一步永远正常）。
+# Why a dedicated test: the audit inspects **upstream artifacts**, not our own
+# builds. We do not know what upstream baked into the binaries, so every kind of
+# dirt needs its own assertion -- miss one and that dirt passes silently until it
+# blows up on a user's machine ("install succeeds" is always healthy).
 #
-# 覆盖两类判据：
-#   ERROR（会坏）—— 悬空符号链接、bin/ 下没有执行位、conda 占位符没换干净、
-#                   Mach-O 引用构建机绝对路径
-#   WARN（脏）  —— 上游元数据 info/、.pyc、.la、.DS_Store、构建机路径字符串、空目录
-# 外加冒烟：能跑起来 / dyld 失败必须分得开。
+# Covers two kinds of rules:
+#   ERROR (breaks) -- dangling symlinks, missing exec bit under bin/, unreplaced
+#                     conda placeholders, Mach-O referencing a build-machine absolute path
+#   WARN (dirty)   -- upstream metadata info/, .pyc, .la, .DS_Store, build-machine
+#                     path strings, empty directories
+# Plus smoke: "runs" and "dyld failure" must be distinguishable.
 #
-# 需要 clang 与 otool（macOS 自带）。两者都没有时整条跳过，不算失败。
+# Needs clang and otool (bundled with macOS). If either is missing the whole test
+# is skipped, not failed.
 
-set -u
+set -eEuo pipefail
+set -x
 
-RED_BOLD='\033[1;31m'
-GREEN='\033[32m'
-YELLOW='\033[33m'
-RESET='\033[0m'
-
+unset MACWAVE_LANG LC_ALL LC_MESSAGES
 export LANG=en_US.UTF-8
 export LC_ALL=en_US.UTF-8
 
@@ -30,23 +30,37 @@ REPO_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
 PYTHON="${MACWAVE_PYTHON:-python3}"
 AUDIT="$REPO_DIR/scripts/stage_audit.py"
 
-FAILED=0
+TEST_DIR="/tmp/sw_stage_audit"
+RESULTS="$TEST_DIR/results/stage_audit.log"
+rm -rf "$TEST_DIR"; mkdir -p "$TEST_DIR/results"
+
 PASSED=0
-pass() { echo -e "${GREEN}🌊 PASS: $1${RESET}"; PASSED=$((PASSED + 1)); }
-fail() { echo -e "${RED_BOLD}🌊 FAIL: $1${RESET}"; FAILED=$((FAILED + 1)); }
-check() { if [[ "$2" == "$3" ]]; then pass "$1"; else fail "$1（期望「$3」，实际「$2」）"; fi; }
-contains() { if [[ "$2" == *"$3"* ]]; then pass "$1"; else fail "$1（输出里没有「$3」）"; fi; }
-absent() { if [[ "$2" != *"$3"* ]]; then pass "$1"; else fail "$1（输出里不该有「$3」）"; fi; }
+FAILED=0
+log() { echo -e "$1" | tee -a "$RESULTS"; }
+section() { log "===CONTENT==="; log "$1"; }
+pass() { log "PASS: $1"; PASSED=$((PASSED + 1)); }
+fail() { log "FAIL: $1"; FAILED=$((FAILED + 1)); }
+check() { if [[ "$2" == "$3" ]]; then pass "$1"; else fail "$1 (expected '$3', got '$2')"; fi; }
+
+# Decode ASCII unicode-escape text into the real string, so this file stays ASCII
+decode() {
+    "$PYTHON" -c 'import sys; sys.stdout.write(bytes(sys.argv[1], "ascii").decode("unicode_escape"))' "$1"
+}
+contains() { if [[ "$2" == *"$(decode "$3")"* ]]; then pass "$1"; else fail "$1 (output does not contain the expected text)"; fi; }
+absent() { if [[ "$2" != *"$(decode "$3")"* ]]; then pass "$1"; else fail "$1 (output must not contain the expected text)"; fi; }
 
 if ! command -v clang >/dev/null 2>&1 || ! command -v otool >/dev/null 2>&1; then
-    echo -e "${YELLOW}🌊 SKIP: 需要 clang 与 otool${RESET}"
+    log "SKIP: clang and otool are required"
+    section "Summary"
+    log "Passed: 0"
+    log "Failed: 0"
     exit 0
 fi
 
 WORK="$(cd "$(mktemp -d)" && pwd -P)"
 trap 'rm -rf "$WORK"' EXIT
 
-# 造一棵最小但完整的 stage：Shore/<名>/<版本>/bin/<名>
+# Build a minimal but complete stage: Shore/<name>/<version>/bin/<name>
 new_stage() {
     local stage="$1"
     mkdir -p "$stage/Shore/foo/1.0/bin"
@@ -54,63 +68,64 @@ new_stage() {
     chmod +x "$stage/Shore/foo/1.0/bin/foo"
 }
 
-run_audit() {  # run_audit <stage-or-archive>; 结果写进 OUT / RC
+run_audit() {  # run_audit <stage-or-archive>; results in OUT / RC
+    local rc=0
     if [[ -d "$1" ]]; then
-        OUT="$("$PYTHON" "$AUDIT" --stage "$1" 2>&1)"
+        OUT="$("$PYTHON" "$AUDIT" --stage "$1" 2>&1)" || rc=$?
     else
-        OUT="$("$PYTHON" "$AUDIT" --archive "$1" 2>&1)"
+        OUT="$("$PYTHON" "$AUDIT" --archive "$1" 2>&1)" || rc=$?
     fi
-    RC=$?
+    RC=$rc
 }
 
-echo "========== 1. 干净的树 =========="
+section "Clean tree"
 S="$WORK/clean"; new_stage "$S"
 run_audit "$S"
-check "干净树退出码为 0" "$RC" "0"
-contains "干净树报告 clean" "$OUT" "clean"
-absent "干净树没有 ERROR" "$OUT" "ERROR"
+check "clean tree exit code 0" "$RC" "0"
+contains "clean tree reports clean" "$OUT" "clean"
+absent "clean tree has no ERROR" "$OUT" "ERROR"
 
 echo ""
-echo "========== 2. ERROR：悬空符号链接 =========="
+section "ERROR: dangling symlink"
 S="$WORK/dangling"; new_stage "$S"
 ln -s ../../../nowhere "$S/Shore/foo/1.0/bin/gone"
 run_audit "$S"
-check "悬空链接退出码非 0" "$RC" "1"
-contains "抓到悬空链接" "$OUT" "悬空符号链接"
+check "dangling link exit code nonzero" "$RC" "1"
+contains "catches the dangling link" "$OUT" '\u60ac\u7a7a\u7b26\u53f7\u94fe\u63a5'
 
 echo ""
-echo "========== 3. ERROR：bin/ 下没有执行位 =========="
+section "ERROR: missing exec bit under bin/"
 S="$WORK/noexec"; new_stage "$S"
 printf '#!/bin/sh\n' > "$S/Shore/foo/1.0/bin/nox"
 chmod -x "$S/Shore/foo/1.0/bin/nox"
 run_audit "$S"
-check "缺执行位退出码非 0" "$RC" "1"
-contains "抓到缺执行位" "$OUT" "bin/ 下没有执行位"
+check "missing exec bit exit code nonzero" "$RC" "1"
+contains "catches the missing exec bit" "$OUT" 'bin/ \u4e0b\u6ca1\u6709\u6267\u884c\u4f4d'
 
 echo ""
-echo "========== 4. ERROR：conda 占位符没替换 =========="
+section "ERROR: unreplaced conda placeholder"
 S="$WORK/placeholder"; new_stage "$S"
 mkdir -p "$S/Shore/foo/1.0/lib/pkgconfig"
 printf 'prefix=_h_env_placehold_xxxxxxxxxxxxxxxxxxxx\n' \
     > "$S/Shore/foo/1.0/lib/pkgconfig/foo.pc"
 run_audit "$S"
-check "占位符残留退出码非 0" "$RC" "1"
-contains "抓到占位符" "$OUT" "conda 占位符没替换"
+check "placeholder residue exit code nonzero" "$RC" "1"
+contains "catches the placeholder" "$OUT" 'conda \u5360\u4f4d\u7b26\u6ca1\u66ff\u6362'
 
 echo ""
-echo "========== 5. ERROR：Mach-O 引用构建机绝对路径 =========="
+section "ERROR: Mach-O references a build-machine absolute path"
 S="$WORK/machoref"; new_stage "$S"
 mkdir -p "$S/Shore/foo/1.0/lib"
-clang -dynamiclib -o "$S/Shore/foo/1.0/lib/libbad.dylib" -x c - <<'EOF' 2>/dev/null
+clang -dynamiclib -o "$S/Shore/foo/1.0/lib/libbad.dylib" -x c - <<'EOF' 2>/dev/null || true
 int probe(void) { return 1; }
 EOF
-install_name_tool -id /opt/anaconda3/lib/libbad.dylib "$S/Shore/foo/1.0/lib/libbad.dylib" 2>/dev/null
+install_name_tool -id /opt/anaconda3/lib/libbad.dylib "$S/Shore/foo/1.0/lib/libbad.dylib" 2>/dev/null || true
 run_audit "$S"
-check "绝对路径引用退出码非 0" "$RC" "1"
-contains "抓到 Mach-O 构建机路径" "$OUT" "Mach-O 引用构建机绝对路径"
+check "absolute path reference exit code nonzero" "$RC" "1"
+contains "catches the Mach-O build-machine path" "$OUT" 'Mach-O \u5f15\u7528\u6784\u5efa\u673a\u7edd\u5bf9\u8def\u5f84'
 
 echo ""
-echo "========== 6. WARN：上游元数据与缓存（不拦，只报） =========="
+section "WARN: upstream metadata and caches (warn only, does not block)"
 S="$WORK/junk"; new_stage "$S"
 mkdir -p "$S/Shore/foo/1.0/info" "$S/Shore/foo/1.0/lib/__pycache__"
 printf '{}' > "$S/Shore/foo/1.0/info/index.json"
@@ -118,85 +133,87 @@ printf 'x' > "$S/Shore/foo/1.0/lib/x.la"
 printf 'x' > "$S/Shore/foo/1.0/lib/__pycache__/a.cpython-314.pyc"
 printf 'x' > "$S/Shore/foo/1.0/.DS_Store"
 run_audit "$S"
-check "只有 WARN 时退出码为 0" "$RC" "0"
-contains "报 info/" "$OUT" "conda 元数据 info/"
-contains "报 .la" "$OUT" "libtool .la"
-contains "报 .DS_Store" "$OUT" "Finder 垃圾"
-contains "报字节码缓存" "$OUT" "字节码缓存"
-absent "__pycache__ 里不再逐个报 pyc" "$OUT" "a.cpython-314.pyc"
+check "WARN-only exit code 0" "$RC" "0"
+contains "reports info/" "$OUT" 'conda \u5143\u6570\u636e info/'
+contains "reports .la" "$OUT" "libtool .la"
+contains "reports .DS_Store" "$OUT" 'Finder \u5783\u573e'
+contains "reports bytecode cache" "$OUT" '\u5b57\u8282\u7801\u7f13\u5b58'
+absent "__pycache__ does not report each pyc individually" "$OUT" "a.cpython-314.pyc"
 
 echo ""
-echo "========== 7. WARN：空目录与构建机路径字符串 =========="
+section "WARN: empty directories and build-machine path strings"
 S="$WORK/paths"; new_stage "$S"
 mkdir -p "$S/Shore/foo/1.0/emptydir" "$S/Shore/foo/1.0/lib/pkgconfig"
 printf 'prefix=/opt/anaconda3/conda-bld/foo_1/work\n' \
     > "$S/Shore/foo/1.0/lib/pkgconfig/foo.pc"
 run_audit "$S"
-check "构建机路径只是 WARN（退出码 0）" "$RC" "0"
-contains "报空目录" "$OUT" "空目录"
-contains "报构建机路径" "$OUT" "构建机路径"
+check "build-machine path is only WARN (exit code 0)" "$RC" "0"
+contains "reports empty directory" "$OUT" '\u7a7a\u76ee\u5f55'
+contains "reports build-machine path" "$OUT" '\u6784\u5efa\u673a\u8def\u5f84'
 
 echo ""
-echo "========== 8. 归档模式与目录模式结论一致 =========="
+section "Archive mode and directory mode agree"
 S="$WORK/arc"; new_stage "$S"
 mkdir -p "$S/Shore/foo/1.0/info"
 printf '{}' > "$S/Shore/foo/1.0/info/index.json"
 ln -s ../../../nowhere "$S/Shore/foo/1.0/bin/gone"
-( cd "$S" && tar -cjf "$WORK/bad.tar.bz2" . ) 2>/dev/null
+( cd "$S" && tar -cjf "$WORK/bad.tar.bz2" . ) 2>/dev/null || true
 run_audit "$WORK/bad.tar.bz2"
-check "归档里的悬空链接也能抓到" "$RC" "1"
-contains "归档报告悬空链接" "$OUT" "悬空符号链接"
-contains "归档报告 info/" "$OUT" "conda 元数据 info/"
+check "catches the dangling link in an archive too" "$RC" "1"
+contains "archive reports the dangling link" "$OUT" '\u60ac\u7a7a\u7b26\u53f7\u94fe\u63a5'
+contains "archive reports info/" "$OUT" 'conda \u5143\u6570\u636e info/'
 
 echo ""
-echo "========== 8a. ERROR：产物里还留着 _RELOCATED 标记 =========="
-# 用户现场：trollrestore 装完跑起来报 `@loader_path: command not found` ——
-# 装上去的是这行 13 字节的文本。repack() 必须排除它，排除不掉就得在检查这一步红。
+section "ERROR: _RELOCATED marker still in the artifact"
+# Real incident: trollrestore installed and then ran `@loader_path: command not found` --
+# what got installed was this 13-byte text line. repack() must exclude it; if it
+# cannot, the audit must go red at this step.
 S="$WORK/marker"; new_stage "$S"
 printf '@loader_path\n' > "$S/_RELOCATED"
-( cd "$S" && tar -cjf "$WORK/marker.tar.bz2" . ) 2>/dev/null
+( cd "$S" && tar -cjf "$WORK/marker.tar.bz2" . ) 2>/dev/null || true
 run_audit "$WORK/marker.tar.bz2"
-check "归档里的 _RELOCATED 退出码非 0" "$RC" "1"
-contains "抓到重打包标记" "$OUT" "重打包标记"
+check "_RELOCATED in an archive exit code nonzero" "$RC" "1"
+contains "catches the repack marker" "$OUT" '\u91cd\u6253\u5305\u6807\u8bb0'
 run_audit "$S"
-check "同一个标记在暂存树里不算缺陷（它是中间物）" "$RC" "0"
+check "the same marker in a staging tree is not a defect (it is an intermediate)" "$RC" "0"
 
 echo ""
-echo "========== 8b. 链式符号链接不算悬空（conda 的 libzstd 就是三层） =========="
+section "Chained symlinks are not dangling (conda libzstd has three layers)"
 S="$WORK/chain"; new_stage "$S"
 mkdir -p "$S/Shore/foo/1.0/lib"
 printf 'x' > "$S/Shore/foo/1.0/lib/libfoo.1.5.7.dylib"
 ln -s libfoo.1.5.7.dylib "$S/Shore/foo/1.0/lib/libfoo.1.dylib"
 ln -s libfoo.1.dylib "$S/Shore/foo/1.0/lib/libfoo.dylib"
 run_audit "$S"
-check "链式链接不被误判悬空（退出码 0）" "$RC" "0"
-absent "没有悬空符号链接报错" "$OUT" "悬空符号链接"
+check "chained links are not misjudged dangling (exit code 0)" "$RC" "0"
+absent "no dangling symlink error" "$OUT" '\u60ac\u7a7a\u7b26\u53f7\u94fe\u63a5'
 ln -s libloop.dylib "$S/Shore/foo/1.0/lib/libloop.dylib"
 run_audit "$S"
-check "自指成环仍被抓" "$RC" "1"
-contains "报成环" "$OUT" "符号链接成环"
+check "a self-referential loop is still caught" "$RC" "1"
+contains "reports the loop" "$OUT" '\u7b26\u53f7\u94fe\u63a5\u6210\u73af'
 
 echo ""
-echo "========== 8c. 穿过目录符号链接的路径不算悬空（icu 79.1 就是 lib/icu/current） =========="
+section "Paths through directory symlinks are not dangling (icu 79.1 has lib/icu/current)"
 S="$WORK/dirsym"; new_stage "$S"
 mkdir -p "$S/Shore/icu/79.1/lib/icu/79.1"
 printf 'x' > "$S/Shore/icu/79.1/lib/icu/79.1/pkgdata.inc"
 ln -s 79.1 "$S/Shore/icu/79.1/lib/icu/current"
 ln -s current/pkgdata.inc "$S/Shore/icu/79.1/lib/icu/pkgdata.inc"
 run_audit "$S"
-check "目录符号链接不误判悬空（退出码 0）" "$RC" "0"
-absent "没有悬空符号链接报错" "$OUT" "悬空符号链接"
+check "directory symlinks are not misjudged dangling (exit code 0)" "$RC" "0"
+absent "no dangling symlink error" "$OUT" '\u60ac\u7a7a\u7b26\u53f7\u94fe\u63a5'
 
 echo ""
-echo "========== 9. 冒烟：分类逻辑（ok / dyld-error / timeout） =========="
+section "Smoke: classification logic (ok / dyld-error / timeout)"
 S="$WORK/smoke"; new_stage "$S"
-clang -o "$S/Shore/foo/1.0/bin/real" -x c - <<'EOF' 2>/dev/null
+clang -o "$S/Shore/foo/1.0/bin/real" -x c - <<'EOF' 2>/dev/null || true
 #include <stdio.h>
 int main(void) { printf("real 1.0\n"); return 0; }
 EOF
-# 真的 dyld 失败在这里没法稳定复现：引用不存在的 dylib 会让 amfid 评估挂住
-# （沙箱里等系统服务），表现是超时而不是报错。所以这一条测的是**分类器**：
-# 输出里带 dyld 标记就必须判成 dyld-error，而不是 ok。
+# A real dyld failure cannot be reproduced reliably here: referencing a missing
+# dylib hangs amfid evaluation (waiting on a system service in the sandbox),
+# showing up as a timeout instead of an error. So this tests the **classifier**:
+# output containing a dyld marker must be classified dyld-error, not ok.
 printf '#!/bin/sh\necho "dyld: Library not loaded: /opt/anaconda3/lib/libnope.dylib" >&2\nexit 134\n' \
     > "$S/Shore/foo/1.0/bin/broken"
 chmod +x "$S/Shore/foo/1.0/bin/broken"
@@ -209,13 +226,14 @@ import stage_audit
 print(json.dumps(stage_audit.smoke(sys.argv[1], timeout=1), ensure_ascii=False))
 PYEOF
 )"
-contains "冒烟抓到 dyld 失败" "$OUT" '"status": "dyld-error"'
-contains "冒烟放过能跑的" "$OUT" '"status": "ok"'
-contains "冒烟把挂住的判成 timeout" "$OUT" '"status": "timeout"'
+contains "smoke catches the dyld failure" "$OUT" '"status": "dyld-error"'
+contains "smoke passes the runnable one" "$OUT" '"status": "ok"'
+contains "smoke classifies the hung one as timeout" "$OUT" '"status": "timeout"'
 
-# 帮助文本里出现 "Uni**code signature** byte sequence" 时不许被当成签名失败：
-# 短标记 `code signature` 命中了这段正常文本，ICU 的 genbrk 因此被判成 dyld-error，
-# cmake 整包打不出来（2026-12-03）。
+# Help text containing "Uni**code signature** byte sequence" must not be treated as
+# a signature failure: the short marker `code signature` matched this normal text,
+# so ICU's genbrk became dyld-error and the whole cmake package failed
+# (2026-12-03).
 printf '#!/bin/sh\necho "If the rule file does not have a Unicode signature byte sequence"\nexit 1\n' \
     > "$S/Shore/foo/1.0/bin/helpful"
 chmod +x "$S/Shore/foo/1.0/bin/helpful"
@@ -227,24 +245,25 @@ rows = {r["path"]: r["status"] for r in stage_audit.smoke(sys.argv[1], timeout=1
 print(json.dumps(rows, ensure_ascii=False))
 PYEOF
 )"
-contains "帮助文本里的 Unicode signature 不算签名失败" \
+contains "Unicode signature in help text is not a signature failure" \
     "$OUT2" '"Shore/foo/1.0/bin/helpful": "ok"'
 
-echo "========== 10. 单文件产物（没有 bin/）也要冒烟 =========="
+section "Single-file artifacts (no bin/) are smoke tested too"
 S="$WORK/single"; mkdir -p "$S/Shore/bar/2.0"
-clang -o "$S/Shore/bar/2.0/bar" -x c - <<'EOF' 2>/dev/null
+clang -o "$S/Shore/bar/2.0/bar" -x c - <<'EOF' 2>/dev/null || true
 #include <stdio.h>
 int main(void) { printf("bar 2.0\n"); return 0; }
 EOF
 OUT="$(cd "$S" && "$PYTHON" "$AUDIT" --stage "$S" --smoke --json 2>&1)"
-contains "版本目录根上的可执行文件也被跑到" "$OUT" 'Shore/bar/2.0/bar'
-contains "单文件产物冒烟通过" "$OUT" '"status": "ok"'
+contains "executables at the version directory root are run too" "$OUT" 'Shore/bar/2.0/bar'
+contains "single-file artifact smoke passes" "$OUT" '"status": "ok"'
 
 echo ""
-echo "========== 11. 冒烟跳过 shebang 指向构建机的脚本（c_rehash 情形） =========="
+section "Smoke skips scripts whose shebang points at the build machine (c_rehash case)"
 S="$WORK/script"; new_stage "$S"
-# conda 的 perl 脚本 shebang 指向构建机 croot 的 perl —— 那个解释器在用户机上不存在，
-# 不该当成「产物起不来」熔断整次重打。
+# conda's perl script shebang points at perl in the build machine croot -- that
+# interpreter does not exist on the user's machine and must not trip "artifact
+# cannot start" and abort the whole repack
 printf '#!%s\n' "$WORK/no-such-perl/bin/perl" > "$S/Shore/foo/1.0/bin/c_rehash"
 chmod +x "$S/Shore/foo/1.0/bin/c_rehash"
 printf '#!/bin/sh\necho good 1.0\n' > "$S/Shore/foo/1.0/bin/good"
@@ -256,16 +275,17 @@ import stage_audit
 print(json.dumps(stage_audit.smoke(sys.argv[1], timeout=1), ensure_ascii=False))
 PYEOF
 )"
-contains "构建机解释器的脚本被跳过" "$OUT" '"status": "skipped-script"'
-absent "跳过的脚本没有伪装成 exec-failed" "$OUT" '"status": "exec-failed"'
-contains "解释器存在的脚本照常冒烟" "$OUT" '"status": "ok"'
+contains "scripts with a build-machine interpreter are skipped" "$OUT" '"status": "skipped-script"'
+absent "skipped scripts are not disguised as exec-failed" "$OUT" '"status": "exec-failed"'
+contains "scripts whose interpreter exists are smoke tested as usual" "$OUT" '"status": "ok"'
 
 echo ""
-echo "========== 12. 通用（fat）二进制：架构标题行不是依赖 =========="
-# otool -L 对 fat 二进制会为每一段打一行「<完整路径> (architecture <arch>):」，
-# 依赖行则以 tab 缩进。以前只丢掉第一行，于是第二段的标题被当成一条
-# 「指向构建机绝对路径的依赖」—— ninja / ccache / fastfetch 这类 universal
-# 产物全部被闸门拒掉，而它们一条绝对引用都没有。
+section "Universal (fat) binaries: architecture header lines are not dependencies"
+# otool -L prints a "<full path> (architecture <arch>):" header line for each slice
+# of a fat binary; dependency lines are tab-indented. The old code only dropped the
+# first line, so the second slice's header was treated as a dependency pointing at
+# a build-machine absolute path -- universal artifacts like ninja / ccache /
+# fastfetch were all rejected by the gate despite having no absolute references.
 OUT="$("$PYTHON" - "$REPO_DIR/scripts" <<'PYEOF'
 import sys
 sys.path.insert(0, sys.argv[1])
@@ -286,12 +306,13 @@ bad = (
 print("bad flagged:", any(stage_audit._is_build_path_ref(r) for r in stage_audit._macho_dependencies(bad)))
 PYEOF
 )"
-contains "fat 二进制只取 tab 缩进的依赖行" "$OUT" '/usr/lib/libc++.1.dylib|/usr/lib/libSystem.B.dylib'
-contains "fat 二进制不被误判成引用构建机" "$OUT" 'flagged: False'
-contains "真·构建机绝对路径仍然被拦" "$OUT" 'bad flagged: True'
+contains "fat binaries only read tab-indented dependency lines" "$OUT" '/usr/lib/libc++.1.dylib|/usr/lib/libSystem.B.dylib'
+contains "fat binaries are not misjudged as build-machine references" "$OUT" 'flagged: False'
+contains "a real build-machine absolute path is still blocked" "$OUT" 'bad flagged: True'
 
 echo ""
-echo "========== 13. Apple 自带第三方库的判定 =========="
+section "Classification of Apple-bundled third-party libraries"
+RC=0
 OUT="$("$PYTHON" - "$REPO_DIR/scripts" <<'PYEOF'
 import sys
 sys.path.insert(0, sys.argv[1])
@@ -313,18 +334,14 @@ assert not stage_audit.is_system_abi_ref("/usr/lib/libz.1.dylib")
 assert not stage_audit.system_library_replacement("/usr/lib/libSystem.B.dylib")
 print("policy: ok")
 PYEOF
-)"
-contains "libz 判成 SeaLane zlib" "$OUT" '/usr/lib/libz.1.dylib -> zlib'
-contains "libiconv 判成 SeaLane libiconv" "$OUT" '/usr/lib/libiconv.2.dylib -> libiconv'
-contains "libcurl 判成 SeaLane libcurl" "$OUT" '/usr/lib/libcurl.4.dylib -> libcurl'
-contains "系统 ABI 不误判" "$OUT" 'policy: ok'
+)" || RC=$?
+contains "libz maps to SeaLane zlib" "$OUT" '/usr/lib/libz.1.dylib -> zlib'
+contains "libiconv maps to SeaLane libiconv" "$OUT" '/usr/lib/libiconv.2.dylib -> libiconv'
+contains "libcurl maps to SeaLane libcurl" "$OUT" '/usr/lib/libcurl.4.dylib -> libcurl'
+contains "system ABI is not misjudged" "$OUT" 'policy: ok'
 
 echo ""
-echo "=========================================="
-echo -e "${GREEN}Passed: $PASSED${RESET}"
-if [[ "$FAILED" -gt 0 ]]; then
-    echo -e "${RED_BOLD}Failed: $FAILED${RESET}"
-    exit 1
-fi
-echo "Failed: 0"
-exit 0
+section "Summary"
+log "Passed: $PASSED"
+log "Failed: $FAILED"
+[[ $FAILED -eq 0 ]] || exit 1

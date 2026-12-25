@@ -1,34 +1,36 @@
 #!/bin/bash
 
 # lock_test.bash
-# 安装树的互斥锁（lib/lock.py）：同一时刻只允许一个会改动安装树的 wave。
+# Mutual exclusion lock for the install tree (lib/lock.py): only one wave that
+# mutates the install tree is allowed at a time.
 #
-# 为什么需要它：同时跑两个 wave 会撞在 Shore/<名>/<版本>/ 的 rm -rf+mv、bin/、
-# .depped_* 引用计数（读-改-写）与 downloads/tmp 的同名 .partial 上。症状都是
-# "另一个命令装出来的东西不对"，而报错指向的却是别的地方。锁一旦退化成"永远能拿到"，
-# 这条防线就没有了，而且不会有别的测试发现。
+# Why this is needed: two concurrent waves collide on rm -rf+mv of
+# Shore/<name>/<version>/, on bin/, on the .depped_* refcount (read-modify-write)
+# and on the same-named .partial in downloads/tmp. The symptom is always "what
+# the other command installed is wrong", while the error points somewhere else.
+# Once the lock degrades to "always acquirable", that line of defense is gone
+# and no other test would notice.
 #
-# 全程离线：探针命令是 `wave install`，它在下载之前就先拿锁（网络必然失败，
-# 但不影响「有没有拿到锁」这件事）。
+# Fully offline: the probe command is `wave install`, which takes the lock
+# before downloading (the network will surely fail, but that does not affect
+# whether the lock was acquired).
 
-# 语言：wave 会按 locale / 系统首选语言自动切中文，英文断言因此会随开发者的
-# 系统语言漂（中文 Mac 上整片红）。这里钉成英文；专测语言的 uilang_test.bash
-# 自己显式给值。
+set -eEuo pipefail
+set -x
+
 unset MACWAVE_LANG LC_ALL LC_MESSAGES
 export LANG=en_US.UTF-8
 
-set -u
-set +e
-
-RED_BOLD='\033[1;31m'
-GREEN='\033[32m'
-RESET='\033[0m'
+TEST_DIR="/tmp/sw_lock_test"
+RESULTS="$TEST_DIR/results/lock_test.log"
+rm -rf "$TEST_DIR"
+mkdir -p "$TEST_DIR/results"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
 PYTHON=${PYTHON:-python3}
 
-# shellcheck source=./testlib.sh
+# shellcheck source=../scripts/testlib.sh
 source "$REPO_DIR/scripts/testlib.sh"
 
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/lock_test.XXXXXX")
@@ -38,8 +40,10 @@ trap 'rm -rf "$WORK"' EXIT
 PASSED=0
 FAILED=0
 
-pass() { echo -e "${GREEN}🌊 PASS: $1${RESET}"; PASSED=$((PASSED + 1)); }
-fail() { echo -e "${RED_BOLD}🌊 FAIL: $1${RESET}"; FAILED=$((FAILED + 1)); }
+log() { echo -e "$1" | tee -a "$RESULTS"; }
+section() { log "===CONTENT==="; log "$1"; }
+pass() { log "PASS: $1"; PASSED=$((PASSED + 1)); }
+fail() { log "FAIL: $1"; FAILED=$((FAILED + 1)); }
 
 SANDBOX="$WORK/sandbox"
 BASE="$(test_prefix "$SANDBOX")"
@@ -52,33 +56,35 @@ done
 LOCK_FILE="$BASE/var/lock/wave.lock"
 
 wave() {
-    OUT=$(MACWAVE_TEST="$SANDBOX" "$PYTHON" "$REPO_DIR/lib/wave.py" "$@" < /dev/null 2>&1)
-    RC=$?
+    RC=0
+    OUT=$(MACWAVE_TEST="$SANDBOX" "$PYTHON" "$REPO_DIR/lib/wave.py" "$@" < /dev/null 2>&1) || RC=$?
 }
 
-# 探针：`wave install` 在发第一个网络请求之前就拿锁，所以离线也能测锁的行为。
-# 它最终会因为连不上索引而失败 —— 这里关心的只是「锁拿没拿到」。
+# Probe: `wave install` takes the lock before sending its first network request,
+# so the lock behavior is testable offline. It eventually fails because the
+# index is unreachable -- all that matters here is whether the lock was taken.
 lock_free() {
     [[ "$OUT" != *"another wave is running"* ]]
 }
 
-echo "========== 1. 没有别的 wave 时照常工作，退出后不留锁 =========="
+section "With no other wave it works as usual and leaves no lock behind"
 
 wave install lock_probe@1.0
-lock_free && pass "没有竞争时可以拿到锁" \
-    || fail "正常路径失败（rc=${RC}）：$(printf '%.200s' "$OUT")"
-[[ -f "$LOCK_FILE" ]] && pass "锁文件已创建（${LOCK_FILE}）" \
-    || fail "锁文件没有创建"
+lock_free && pass "the lock can be acquired when there is no contention" \
+    || fail "the normal path failed (rc=${RC}): $(printf '%.200s' "$OUT")"
+[[ -f "$LOCK_FILE" ]] && pass "the lock file was created (${LOCK_FILE})" \
+    || fail "the lock file was not created"
 
-# 锁文件留着没问题（下一次会覆盖内容），但**内容里的 pid 必须是"没人持锁也能看到"
-# 的那种状态**；真正的判据是下一次还能拿到锁。
+# Leaving the lock file is fine (the next run overwrites its content), but the
+# pid inside must be in a "no one holds it, yet visible" state; the real
+# criterion is that the next run can still acquire the lock.
 wave install lock_probe@1.0
-lock_free && pass "上一次退出后锁已释放（可以再次获取）" \
-    || fail "锁没有释放（rc=${RC}）：$(printf '%.200s' "$OUT")"
+lock_free && pass "the lock is released after the previous run exits (can be re-acquired)" \
+    || fail "the lock was not released (rc=${RC}): $(printf '%.200s' "$OUT")"
 
-echo "========== 2. 别人持有锁时立即失败，并说明是谁 =========="
+section "When someone else holds the lock it fails immediately and says who"
 
-# 起一个持有者：拿到锁、写进自己的 pid 与动作、然后睡住
+# Start a holder: acquire the lock, write its own pid and action, then sleep
 MACWAVE_TEST="$SANDBOX" "$PYTHON" - "$REPO_DIR" "$BASE" <<'PY' &
 import os, sys, time
 repo, base = sys.argv[1], sys.argv[2]
@@ -91,7 +97,8 @@ with tree_lock("install jq"):
 PY
 HOLDER=$!
 
-# 等它真的拿到锁（最多 10 秒），否则后面的断言只是在测"没锁"
+# Wait until it actually holds the lock (up to 10 seconds); otherwise the
+# assertions below only test "no lock"
 for _ in $(seq 1 100); do
     if [ -f "$LOCK_FILE" ] && grep -q "install jq" "$LOCK_FILE" 2> /dev/null; then
         break
@@ -99,22 +106,22 @@ for _ in $(seq 1 100); do
     sleep 0.1
 done
 grep -q "install jq" "$LOCK_FILE" 2> /dev/null \
-    && pass "持有者已拿到锁并写下自己的动作" \
-    || fail "持有者没能拿到锁（$(cat "$LOCK_FILE" 2> /dev/null)）"
+    && pass "the holder acquired the lock and wrote its action" \
+    || fail "the holder could not acquire the lock ($(cat "$LOCK_FILE" 2> /dev/null))"
 
 wave install lock_probe@1.0
-[[ "$RC" -ne 0 ]] && pass "竞争时命令失败" || fail "竞争时仍然成功（rc=${RC}）"
+[[ "$RC" -ne 0 ]] && pass "the command fails under contention" || fail "it still succeeded under contention (rc=${RC})"
 [[ "$OUT" == *"another wave is running"* ]] \
-    && pass "报错说清了是「另一个 wave」" || fail "报错没有说明原因：$(printf '%.200s' "$OUT")"
+    && pass "the error says it is 'another wave'" || fail "the error does not say why: $(printf '%.200s' "$OUT")"
 [[ "$OUT" == *"install jq"* ]] \
-    && pass "报错里带上了持有者正在做的事" || fail "报错没有持有者信息：$(printf '%.200s' "$OUT")"
+    && pass "the error includes what the holder is doing" || fail "the error lacks holder info: $(printf '%.200s' "$OUT")"
 [[ "$OUT" == *"do not delete"* ]] \
-    && pass "提示不要手删锁文件" || fail "缺少「别删锁文件」的提示"
+    && pass "it warns not to delete the lock file by hand" || fail "missing the 'do not delete the lock file' hint"
 
-kill "$HOLDER" 2> /dev/null
-wait "$HOLDER" 2> /dev/null
+kill "$HOLDER" 2> /dev/null || true
+wait "$HOLDER" 2> /dev/null || true
 
-echo "========== 3. 持有者被 kill -9 之后锁自动释放 =========="
+section "After the holder is killed with kill -9 the lock is released automatically"
 
 MACWAVE_TEST="$SANDBOX" "$PYTHON" - "$REPO_DIR" <<'PY' &
 import sys, time
@@ -128,19 +135,22 @@ with tree_lock("uninstall yq"):
 PY
 HOLDER=$!
 for _ in $(seq 1 100); do
-    grep -q "uninstall yq" "$LOCK_FILE" 2> /dev/null && break
+    if grep -q "uninstall yq" "$LOCK_FILE" 2> /dev/null; then
+        break
+    fi
     sleep 0.1
 done
-kill -9 "$HOLDER" 2> /dev/null
-wait "$HOLDER" 2> /dev/null
+kill -9 "$HOLDER" 2> /dev/null || true
+wait "$HOLDER" 2> /dev/null || true
 sleep 0.3
 wave install lock_probe@1.0
-lock_free && pass "持有者被 kill -9 后锁可立即重新获取（flock 由内核释放）" \
-    || fail "kill -9 之后仍然拿不到锁（rc=${RC}）：$(printf '%.200s' "$OUT")"
+lock_free && pass "after kill -9 the lock can be re-acquired immediately (flock released by the kernel)" \
+    || fail "the lock is still unavailable after kill -9 (rc=${RC}): $(printf '%.200s' "$OUT")"
 
-echo "========== 4. 同一进程内可重入（不自己锁死） =========="
+section "The same process can re-enter (does not deadlock itself)"
 
-Out=$(MACWAVE_TEST="$SANDBOX" "$PYTHON" - "$REPO_DIR" <<'PY' 2>&1
+RC=0
+OUT=$(MACWAVE_TEST="$SANDBOX" "$PYTHON" - "$REPO_DIR" <<'PY' 2>&1
 import sys
 repo = sys.argv[1]
 sys.path[:0] = [repo + "/lib", repo + "/config", repo + "/cli", repo + "/net",
@@ -152,30 +162,32 @@ with tree_lock("outer"):
             print("NESTED-OK")
 print("RELEASED")
 PY
-)
-RC=$?
-[[ "$RC" -eq 0 && "$Out" == *"NESTED-OK"* && "$Out" == *"RELEASED"* ]] \
-    && pass "嵌套获取同一把锁不会死锁" || fail "嵌套获取失败（rc=${RC}）：$(printf '%.200s' "$Out")"
+) || RC=$?
+[[ "$RC" -eq 0 && "$OUT" == *"NESTED-OK"* && "$OUT" == *"RELEASED"* ]] \
+    && pass "nested acquisition of the same lock does not deadlock" || fail "nested acquisition failed (rc=${RC}): $(printf '%.200s' "$OUT")"
 
-echo "========== 5. 该上锁的命令都上了 =========="
+section "Every command that should take the lock does"
 
-# prefix 不再改树（路径写死、不能搬），transferrer 已删除 —— 两者都不该再上锁。
+# prefix no longer modifies the tree (path is fixed and cannot be moved), and
+# transferrer was removed -- neither should take the lock anymore.
 for spec in "pkg/pkginstaller.py:install" "pkg/uninstaller.py:uninstall" \
             "pkg/upgrader.py:upgrade" "lib/selfupdate.py:selfupdate"; do
     file="${spec%%:*}"
     label="${spec##*:}"
     if grep -q "tree_lock" "$REPO_DIR/$file"; then
-        pass "$label 会获取安装锁"
+        pass "$label acquires the install lock"
     else
-        fail "$file 没有获取安装锁（改树的命令必须互斥）"
+        fail "$file does not acquire the install lock (tree-mutating commands must be mutually exclusive)"
     fi
 done
 
-echo
-echo "=========================================="
-echo -e "🌊 Passed: $PASSED"
-echo -e "🌊 Failed: $FAILED"
-echo "=========================================="
+log "===CONTENT==="
+log "Passed: $PASSED"
+log "Failed: $FAILED"
 
-[[ "$FAILED" -eq 0 ]] || exit 1
-echo -e "${GREEN}🌊 All lock tests passed${RESET}"
+if [[ "$FAILED" -eq 0 ]]; then
+    log "All lock tests passed"
+    exit 0
+else
+    exit 1
+fi

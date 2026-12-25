@@ -5,9 +5,9 @@
 #
 # 钉住四件事：
 #   1. 列优先（先上下、再左右），行数 = ceil(n/2) —— 与 `brew list` / `ls` 一致；
-#   2. 每行只有一个 🌊，且第二列的起始位置在各行一致；
+#   2. 每行只有一个 wave mark，且第二列的起始位置在各行一致；
 #   3. 行尾不留空格（整行复制不该带尾巴）；
-#   4. `--raw` 一行一个、不带 🌊、不分列、空列表零输出。
+#   4. `--raw` 一行一个、不带 wave mark、不分列、空列表零输出。
 #
 # 全程离线：只往 MACWAVE_TEST 的 bin/ 里放空目录，不下载、不碰真实安装。
 
@@ -17,29 +17,38 @@
 unset MACWAVE_LANG LC_ALL LC_MESSAGES
 export LANG=en_US.UTF-8
 
-set -u
-
-RED_BOLD='\033[1;31m'
-GREEN='\033[32m'
-RESET='\033[0m'
+set -eEuo pipefail
+set -x
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
 PYTHON=${PYTHON:-python3}
 
+TEST_DIR="/tmp/sw_list_format"
+RESULTS="$TEST_DIR/results/list_format.log"
+rm -rf "$TEST_DIR"; mkdir -p "$TEST_DIR/results"
+log() { echo -e "$1" | tee -a "$RESULTS"; }
+section() { log "===CONTENT==="; log "$1"; }
+
 PASSED=0
 FAILED=0
-pass() { echo -e "  ${GREEN}✅ $1${RESET}"; PASSED=$((PASSED + 1)); }
-fail() { echo -e "  ${RED_BOLD}❌ $1${RESET}"; FAILED=$((FAILED + 1)); }
+pass() { log "PASS: $1"; PASSED=$((PASSED + 1)); }
+fail() { log "FAIL: $1"; FAILED=$((FAILED + 1)); }
+
+WAVE_MARK=$'\360\237\214\212'
 
 # shellcheck source=./components.sh
 source "$REPO_DIR/scripts/components.sh"
 
+set +x
 WORK=$(mktemp -d)
+set -x
 trap 'rm -rf "$WORK"' EXIT
 
 ROOT="$WORK/root"
+set +x
 BASE="$(sandbox_prefix "$ROOT")"
+set -x
 mkdir -p "$BASE/var"
 copy_components "$BASE/" >/dev/null
 # 状态文件必须先在：缺了它 configpaths 会判定「未安装」，而源码目录是 git 检出，
@@ -67,34 +76,39 @@ install_fixture() {
     done
 }
 
-echo "========== 1. 16 个包 → 8 行，每行一个 🌊 =========="
+section "16 packages -> 8 rows, one wave mark per row"
 install_fixture "${PKGS[@]}"
-OUT=$(list_wave)
+set +x
+OUT=$(list_wave) || true
+set -x
 LINES=$(printf '%s\n' "$OUT" | wc -l | tr -d ' ')
 if [ "$LINES" -eq 8 ]; then
-    pass "16 个包排成 8 行"
+    pass "16 packages laid out in 8 rows"
 else
-    fail "16 个包应该是 8 行，实际 $LINES 行"
+    fail "16 packages should be 8 rows, actually $LINES"
 fi
 
-# 数 🌊 用 python 而不是 awk：Debian 的 mawk 在 C locale 下按字节处理多字节
+# 数 wave mark 用 python 而不是 awk：Debian 的 mawk 在 C locale 下按字节处理多字节
 # 字符，统计口径与 macOS 的 awk 不一定一致，而这条断言不该取决于跑在哪。
+set +x
 BAD=$(LIST_OUT="$OUT" "$PYTHON" - <<'PYCOUNT'
 import os
 bad = []
 for number, line in enumerate(os.environ["LIST_OUT"].splitlines(), 1):
     if line.count("\U0001f30a") != 1:
-        bad.append(f"{number}: {line.count(chr(0x1F30A))} 个")
+        bad.append(f"{number}: {line.count(chr(0x1F30A))} marks")
 print("; ".join(bad))
 PYCOUNT
-)
+) || true
+set -x
 if [ -z "$BAD" ]; then
-    pass "每行恰好一个 🌊"
+    pass "every row has exactly one wave mark"
 else
-    fail "有的行不是恰好一个 🌊：$BAD"
+    fail "some row does not have exactly one wave mark: $BAD"
 fi
 
 # 列优先 + 对齐 + 行尾无空格，一次交给 python 判
+set +x
 PROBLEMS=$(LIST_OUT="$OUT" "$PYTHON" - "${PKGS[@]}" <<'PYCHECK'
 import os, re, sys
 lines = [line for line in os.environ["LIST_OUT"].splitlines() if line]
@@ -102,7 +116,7 @@ expected = sorted(sys.argv[1:])
 problems = []
 
 if any(line != line.rstrip() for line in lines):
-    problems.append("有行尾空格")
+    problems.append("a line has trailing spaces")
 
 # 第二列从第一段连续空格之后开始
 cells, starts = [], []
@@ -116,146 +130,164 @@ for line in lines:
         cells.append(body)
 
 if starts and len(set(starts)) != 1:
-    problems.append(f"第二列起始位置不一致：{sorted(set(starts))}")
+    problems.append(f"second column start positions differ: {sorted(set(starts))}")
 
 if sorted(cells) != expected:
-    problems.append("输出里的名字与装的不一致")
+    problems.append("names in output do not match the installed ones")
 
 # 列优先：左列正好是排序后的前一半
 rows = len(lines)
 got_left = [line[len("\U0001f30a "):].split("  ")[0] for line in lines]
 if got_left != expected[:rows]:
-    problems.append(f"不是列优先：左列 {got_left}，应为 {expected[:rows]}")
+    problems.append(f"not column-major: left column {got_left}, expected {expected[:rows]}")
 
 print("; ".join(problems))
 PYCHECK
-)
+) || true
+set -x
 if [ -z "$PROBLEMS" ]; then
-    pass "列优先、对齐、无行尾空格、内容完整"
+    pass "column-major, aligned, no trailing spaces, complete content"
 else
     fail "$PROBLEMS"
 fi
 
-echo
-echo "========== 2. 奇数个（15）→ 最后一行只有左列 =========="
+section "Odd count (15) -> last row has only the left column"
 install_fixture "${PKGS[@]:0:15}"
-OUT=$(list_wave)
+set +x
+OUT=$(list_wave) || true
+set -x
 LINES=$(printf '%s\n' "$OUT" | wc -l | tr -d ' ')
 if [ "$LINES" -eq 8 ]; then
-    pass "15 个包也是 8 行"
+    pass "15 packages also take 8 rows"
 else
-    fail "15 个包应该是 8 行，实际 $LINES 行"
+    fail "15 packages should be 8 rows, actually $LINES"
 fi
 LAST=$(printf '%s\n' "$OUT" | tail -1)
-if printf '%s' "$LAST" | grep -qE '🌊 [^ ]+$'; then
-    pass "最后一行只有一个名字"
+if printf '%s' "$LAST" | grep -qE "$WAVE_MARK [^ ]+$"; then
+    pass "the last row has only one name"
 else
-    fail "最后一行不是单列：$LAST"
+    fail "the last row is not single-column: $LAST"
 fi
 
-echo
-echo "========== 3. 少到只有一两个，也不多出空列 =========="
+section "Only one or two packages does not add empty columns"
 install_fixture "jq@1.8.2"
-OUT=$(list_wave)
-if [ "$OUT" = "🌊 jq@1.8.2" ]; then
-    pass "单个包就是一行一个名字"
+set +x
+OUT=$(list_wave) || true
+set -x
+if [ "$OUT" = "$WAVE_MARK jq@1.8.2" ]; then
+    pass "one package is one row with one name"
 else
-    fail "单个包的输出不对：$OUT"
+    fail "single package output is wrong: $OUT"
 fi
 
 install_fixture "jq@1.8.2" "yq@4.45.1"
-OUT=$(list_wave)
+set +x
+OUT=$(list_wave) || true
+set -x
 LINES=$(printf '%s\n' "$OUT" | wc -l | tr -d ' ')
 if [ "$LINES" -eq 1 ] && printf '%s' "$OUT" | grep -q 'jq@1.8.2.*yq@4.45.1'; then
-    pass "两个包并成一行"
+    pass "two packages fit on one row"
 else
-    fail "两个包的输出不对：$OUT"
+    fail "two package output is wrong: $OUT"
 fi
 
-echo
-echo "========== 4. 一个包都没装 =========="
+section "No packages installed"
 install_fixture
-OUT=$(list_wave)
+set +x
+OUT=$(list_wave) || true
+set -x
 case "$OUT" in
-    *"No packages installed yet."*) pass "空列表给出固定提示" ;;
-    *) fail "空列表的提示变了：$OUT" ;;
+    *"No packages installed yet."*) pass "empty list gives a fixed hint" ;;
+    *) fail "empty list hint changed: $OUT" ;;
 esac
 case "$OUT" in
-    *"🌊"*) pass "提示带 🌊" ;;
-    *) fail "提示没有 🌊" ;;
+    *"$WAVE_MARK"*) pass "the hint carries the wave mark" ;;
+    *) fail "the hint has no wave mark" ;;
 esac
 
-echo
-echo "========== 5. --raw：一行一个、不带 🌊、不分列 =========="
+section "--raw: one per line, no wave mark, no columns"
 install_fixture "${PKGS[@]}"
-OUT=$(list_wave --raw)
+set +x
+OUT=$(list_wave --raw) || true
+set -x
 LINES=$(printf '%s\n' "$OUT" | wc -l | tr -d ' ')
 if [ "$LINES" -eq 16 ]; then
-    pass "16 个包 = 16 行"
+    pass "16 packages = 16 rows"
 else
-    fail "--raw 应该是 16 行，实际 $LINES 行"
+    fail "--raw should be 16 rows, actually $LINES"
 fi
 case "$OUT" in
-    *"🌊"*) fail "--raw 输出里还有 🌊" ;;
-    *) pass "--raw 里没有 🌊" ;;
+    *"$WAVE_MARK"*) fail "--raw output still has the wave mark" ;;
+    *) pass "--raw has no wave mark" ;;
 esac
 if printf '%s' "$OUT" | grep -q '  '; then
-    fail "--raw 里还有补宽的空格"
+    fail "--raw still has padding spaces"
 else
-    pass "--raw 里没有补宽空格"
+    pass "--raw has no padding spaces"
 fi
-if [ "$OUT" = "$(printf '%s\n' "${PKGS[@]}" | sort)" ]; then
-    pass "--raw 是排好序的名字，一行一个"
+SORTED=$(printf '%s\n' "${PKGS[@]}" | sort)
+if [ "$OUT" = "$SORTED" ]; then
+    pass "--raw is sorted names, one per line"
 else
-    fail "--raw 的内容与排序不对"
+    fail "--raw content or order is wrong"
 fi
-if [ "$OUT" = "$(list_wave --raw | sed 's/^🌊 //')" ]; then
-    pass "--raw 就是去掉 🌊 后的名字流"
+set +x
+WITHOUT_MARK=$(list_wave --raw | sed "s/^$WAVE_MARK //") || true
+set -x
+if [ "$OUT" = "$WITHOUT_MARK" ]; then
+    pass "--raw is the name stream after removing the wave mark"
 else
-    fail "--raw 与默认输出的名字不一致"
+    fail "--raw does not match the names in default output"
 fi
 
-echo
-echo "========== 6. --raw 空列表：一个字节都不输出 =========="
+section "--raw empty list: not a single byte of output"
 install_fixture
-OUT=$(list_wave --raw); RC=$?
+RC=0
+set +x
+OUT=$(list_wave --raw) || RC=$?
+set -x
 if [ -z "$OUT" ]; then
-    pass "空列表 --raw 无输出"
+    pass "empty list --raw has no output"
 else
-    fail "空列表 --raw 输出了东西：$OUT"
+    fail "empty list --raw printed something: $OUT"
 fi
 if [ "$RC" -eq 0 ]; then
-    pass "空列表 --raw 退出码 0"
+    pass "empty list --raw exit code 0"
 else
-    fail "空列表 --raw 退出码是 $RC"
+    fail "empty list --raw exit code is $RC"
 fi
 
-echo
-echo "========== 7. --raw 拼错要说话 =========="
+section "--raw typo must speak up"
 install_fixture "jq@1.8.2"
-OUT=$(list_wave --raww)
+set +x
+OUT=$(list_wave --raww) || true
+set -x
 case "$OUT" in
-    *"unknown flag '--raww'"*) pass "拼错时明确报出来" ;;
-    *) fail "拼错的旗标没有提示：$OUT" ;;
+    *"unknown flag '--raww'"*) pass "a typo is reported clearly" ;;
+    *) fail "typo flag gave no hint: $OUT" ;;
 esac
 case "$OUT" in
-    *"🌊 jq@1.8.2"*) pass "拼错时照常按默认格式输出" ;;
-    *) fail "拼错时连列表都没了" ;;
+    *"$WAVE_MARK jq@1.8.2"*) pass "on typo it still prints the default format" ;;
+    *) fail "on typo even the list disappeared" ;;
 esac
 
-echo
-echo "========== 8. list 仍然不接受 -s =========="
-OUT=$(list_wave -s); RC=$?
+section "list still does not accept -s"
+RC=0
+set +x
+OUT=$(list_wave -s) || RC=$?
+set -x
 if [ "$RC" -ne 0 ]; then
-    pass "wave list -s 被拒绝"
+    pass "wave list -s is rejected"
 else
-    fail "wave list -s 竟然成功了：$OUT"
+    fail "wave list -s unexpectedly succeeded: $OUT"
 fi
 
-echo
-echo "========== 9. --json：按包聚合、版本有序 =========="
+section "--json: grouped by package, versions ordered"
 install_fixture "jq@1.7.1" "jq@1.8.2" "yq@4.45.1"
-OUT=$(list_wave --json)
+set +x
+OUT=$(list_wave --json) || true
+set -x
+set +x
 PROBLEM=$(OUT_JSON="$OUT" "$PYTHON" - <<'PY'
 import json, os
 d = json.loads(os.environ["OUT_JSON"])
@@ -263,44 +295,44 @@ names = [p["name"] for p in d["packages"]]
 versions = {p["name"]: p["installed"] for p in d["packages"]}
 problems = []
 if names != sorted(names):
-    problems.append("包名没有排序")
+    problems.append("package names are not sorted")
 if versions.get("jq") != ["1.7.1", "1.8.2"]:
-    problems.append("jq 的多版本没有聚合：%r" % (versions.get("jq"),))
+    problems.append("jq versions are not grouped: %r" % (versions.get("jq"),))
 if versions.get("yq") != ["4.45.1"]:
-    problems.append("yq 的版本不对：%r" % (versions.get("yq"),))
+    problems.append("yq versions are wrong: %r" % (versions.get("yq"),))
 print("; ".join(problems))
 PY
-)
+) || true
+set -x
 if [ -z "$PROBLEM" ]; then
-    pass "--json 可解析、按包聚合、版本有序"
+    pass "--json parses, groups by package, versions ordered"
 else
     fail "$PROBLEM"
 fi
 case "$OUT" in
-    *"🌊"*) fail "--json 输出里还有 🌊" ;;
-    *) pass "--json 里没有 🌊" ;;
+    *"$WAVE_MARK"*) fail "--json output still has the wave mark" ;;
+    *) pass "--json has no wave mark" ;;
 esac
 
 install_fixture
-OUT=$(list_wave --json)
+set +x
+OUT=$(list_wave --json) || true
+set -x
 if [ "$OUT" = '{
   "packages": []
 }' ] || printf '%s' "$OUT" | "$PYTHON" -c 'import json,sys; sys.exit(0 if json.load(sys.stdin)=={"packages":[]} else 1)'; then
-    pass "空列表 --json 是空数组"
+    pass "empty list --json is an empty array"
 else
-    fail "空列表 --json 输出不对：$OUT"
+    fail "empty list --json output is wrong: $OUT"
 fi
 
-echo
-echo "=========================================="
-echo "🌊 Passed: $PASSED"
-echo "🌊 Failed: $FAILED"
-echo "=========================================="
-
+section "Summary"
+log "Passed: $PASSED"
+log "Failed: $FAILED"
 if [ "$FAILED" -eq 0 ]; then
-    echo "🌊 All list format checks passed"
+    log "All list format checks passed"
     exit 0
 else
-    echo "🌊 list format checks failed"
+    log "list format checks failed"
     exit 1
 fi

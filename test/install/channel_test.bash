@@ -1,46 +1,55 @@
 #!/bin/bash
 
 # channel_test.bash
-# 两条流的隔离：装的是 preview 就跟着**预发布 tag** 走，正式版永远看不到预发布；
-# preview 流没有更新的构建时，正式版更新则以**全量**方式切过去。
+# Isolation of the two channels: if a preview build is installed it follows the
+# prerelease tag, and a stable client never sees prereleases; when the preview
+# channel has no newer build, a stable update switches over as a full install.
 #
-# 为什么值得一条测试：这条逻辑只在「跟 preview 流的人」身上跑，而那是少数人。坏了的表现
-# 两头都不好看 —— 要么正式版用户被 RC 卷进来（渠道串了），要么 RC 用户永远停在
-# 那一版（构建号没参与比较）。两种都只在发版之后才被发现。
+# Why this deserves a test: this logic only runs for people following the
+# preview channel, and that is a minority. When it breaks it looks bad either
+# way -- stable users get dragged into an RC (channel leakage), or RC users get
+# stuck on one version forever (build number not compared). Both are only
+# discovered after a release.
 #
-# 数据形状是 0.1.0 的：没有 Selfupdate 仓库、没有 latest.toml，候选版本就是发布
-# 列表本身。镜像模式（非 GitHub）下路径约定为
-#   <域名>/latest        正式渠道的最新发布
-#   <域名>/list/<N>      最近 N 条发布，预览渠道在这里挑预发布
+# The data shape is 0.1.0: no Selfupdate repository, no latest.toml; the
+# candidate versions are the release list itself. In mirror mode (non-GitHub)
+# the path convention is
+#   <domain>/latest       the latest stable release on the stable channel
+#   <domain>/list/<N>     the latest N releases; the preview channel picks a
+#                         prerelease from here
 #
-# 全程离线：起一个本地 http.server 当镜像，用 --dry-run 只读地跑一遍。
-# 最后一条断言要的是「正式版客户端不请求发布列表」，这条只能从服务器日志里看出来。
+# Fully offline: start a local http.server as the mirror and run once with
+# --dry-run. The last assertion wants "a stable client does not request the
+# release list"; that can only be seen from the server log.
 
-# 语言：wave 会按 locale / 系统首选语言自动切中文，英文断言因此会随开发者的
-# 系统语言漂（中文 Mac 上整片红）。这里钉成英文；专测语言的 uilang_test.bash
-# 自己显式给值。
+set -eEuo pipefail
+set -x
+
 unset MACWAVE_LANG LC_ALL LC_MESSAGES
 export LANG=en_US.UTF-8
 
-set -u
-
-RED_BOLD='\033[1;31m'
-GREEN='\033[32m'
-YELLOW='\033[33m'
-RESET='\033[0m'
+TEST_DIR="/tmp/sw_channel_test"
+RESULTS="$TEST_DIR/results/channel_test.log"
+rm -rf "$TEST_DIR"
+mkdir -p "$TEST_DIR/results"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
+# shellcheck source=../scripts/components.sh
 source "$REPO_DIR/scripts/components.sh"
 
 PASSED=0
 FAILED=0
-pass() { echo -e "  ${GREEN}✅ $1${RESET}"; PASSED=$((PASSED + 1)); }
-fail() { echo -e "  ${RED_BOLD}❌ $1${RESET}"; FAILED=$((FAILED + 1)); }
+log() { echo -e "$1" | tee -a "$RESULTS"; }
+section() { log "===CONTENT==="; log "$1"; }
+pass() { log "PASS: $1"; PASSED=$((PASSED + 1)); }
+fail() { log "FAIL: $1"; FAILED=$((FAILED + 1)); }
 
 WORK="$(mktemp -d)"
 cleanup() {
-    [[ -n "${HTTP_PID:-}" ]] && kill "$HTTP_PID" 2>/dev/null
+    if [[ -n "${HTTP_PID:-}" ]]; then
+        kill "$HTTP_PID" 2>/dev/null || true
+    fi
     rm -rf "$WORK"
 }
 trap cleanup EXIT
@@ -54,10 +63,12 @@ copy_components "$TREE"
 printf "MACWAVE_VERSION='0.1.2'\nMACWAVE_BUILD='2026-11-28T0100Z'\nMACWAVE_CHANNEL='preview'\n" \
     > "$TREE/var/config.sh"
 
-USER_SITE=$(python3 -c 'import site; print(site.getusersitepackages())' 2>/dev/null)
+USER_SITE=$(python3 -c 'import site; print(site.getusersitepackages())' 2>/dev/null) || USER_SITE=""
 PYTHONPATH="$(component_paths)"
 export PYTHONPATH
-[[ -d "$USER_SITE" ]] && export PYTHONPATH="$PYTHONPATH:$USER_SITE"
+if [[ -d "$USER_SITE" ]]; then
+    export PYTHONPATH="$PYTHONPATH:$USER_SITE"
+fi
 
 PORT=$(python3 - <<'PY'
 import socket
@@ -71,14 +82,18 @@ PY
 ( cd "$SITE" && exec python3 -m http.server "$PORT" --bind 127.0.0.1 > "$WORK/http.log" 2>&1 ) &
 HTTP_PID=$!
 for _ in $(seq 1 40); do
-    curl -sf -o /dev/null "http://127.0.0.1:$PORT/latest" && break
+    if curl -sf -o /dev/null "http://127.0.0.1:$PORT/latest"; then
+        break
+    fi
     sleep 0.1
 done
 
-# 发布数据：三个参数分别是预发布 tag（"-" 表示没有）、正式 tag、以及
-# 「正式 tag 要不要也出现在发布列表里」（默认出现，模拟真实镜像）。
-# 列表里不出现正式版，是「预发布流收尾」那一幕：预览渠道在列表里找不到更新的
-# 预发布，才回落到 /latest 去看正式版。
+# Release data: three parameters are the prerelease tag ("-" means none), the
+# stable tag, and whether the stable tag should also appear in the release list
+# (it does by default, mimicking a real mirror). Omitting the stable release
+# from the list is the "preview wind-down" scene: the preview channel finds no
+# newer prerelease in the list and only then falls back to /latest to look at
+# the stable release.
 publish() {
     python3 - "$SITE" "$1" "$2" "${3:-yes}" <<'PY'
 import json
@@ -99,7 +114,8 @@ if with_stable == "yes":
 PY
 }
 
-# 本机装的是什么（渠道要一起写：版本号是发布时刻，推不出渠道）
+# What is installed locally (the channel must be written too: the version is a
+# release moment and the channel cannot be derived from it).
 installed() {
     printf "MACWAVE_VERSION='%s'\nMACWAVE_BUILD='%s'\nMACWAVE_CHANNEL='%s'\n" "$1" "$2" "${3:-preview}" \
         > "$TREE/var/config.sh"
@@ -117,97 +133,105 @@ wave() {
 RC_NEW="v0.2.0@2026-12-01T1200Z"
 STABLE="v0.1.3@2026-11-29T1146Z"
 
-echo "========== 1. preview 客户端只看预发布 =========="
+section "A preview client only looks at prereleases"
 
 installed "0.1.2" "2026-11-28T0100Z"
 publish "$RC_NEW" "$STABLE"
-OUT=$(wave)
+OUT=$(wave) || true
 if grep -q "Channel: preview" <<< "$OUT" && grep -q "0\.2\.0" <<< "$OUT"; then
-    pass "preview 客户端跟的是发布列表里的预发布 tag"
+    pass "a preview client follows the prerelease tag in the release list"
 else
-    fail "preview 客户端没有挑到预发布：$OUT"
+    fail "a preview client did not pick the prerelease: $OUT"
 fi
 
-echo "========== 2. 版本与构建号都相同 = 已是最新 =========="
+section "Same version and build number means up to date"
 
 installed "0.2.0" "2026-12-01T1200Z"
-OUT=$(wave)
+OUT=$(wave) || true
 if grep -q "already up to date" <<< "$OUT"; then
-    pass "同一个版本、同一个构建号 → 已是最新（不会被反复重装）"
+    pass "same version and same build number means up to date (no repeated reinstall)"
 else
-    fail "同构建号时不该更新：$OUT"
+    fail "must not update on the same build number: $OUT"
 fi
 
-echo "========== 3. preview 收尾：全量切到正式版 =========="
+section "Preview wind-down: switch to stable as a full install"
 
-# 列表里只有一条**比本机旧**的预发布，正式版却更新 —— 这正是「预发布线收尾」
-# 的样子：预览流没有更新，出路是切到正式版，而且必须整棵树换掉。
+# The list only has one prerelease that is older than local, while the stable
+# release is newer -- exactly the "prerelease line winding down" shape: the
+# preview channel has no update, the way out is switching to stable, and it
+# must replace the whole tree.
 installed "0.2.0" "2026-12-01T1200Z"
 publish "v0.2.0@2026-11-30T1000Z" "v0.2.1@2026-12-02T0900Z" no
-OUT=$(wave)
+OUT=$(wave) || true
 if grep -q "Moving to it as a full install" <<< "$OUT"; then
-    pass "preview 没有更新版本、正式版更新 → 走全量切换"
+    pass "preview has no newer version and stable is newer: full switch"
 else
-    fail "preview 收尾时没有走全量切换：$OUT"
+    fail "preview wind-down did not switch as a full install: $OUT"
 fi
 
-echo "========== 4. 正式版客户端永远不看预发布 =========="
+section "A stable client never looks at prereleases"
 
 installed "0.1.3" "2026-11-29T1146Z" stable
 publish "$RC_NEW" "$STABLE"
 : > "$WORK/http.log"
-OUT=$(wave)
+OUT=$(wave) || true
 if grep -q "already up to date" <<< "$OUT"; then
-    pass "正式版客户端不受更新的 RC 影响"
+    pass "a stable client is unaffected by a newer RC"
 else
-    fail "正式版客户端被 RC 影响了：$OUT"
+    fail "a stable client was affected by an RC: $OUT"
 fi
 if grep -q "/list/" "$WORK/http.log"; then
-    fail "正式版客户端请求了发布列表（渠道隔离失效）：$(grep '/list/' "$WORK/http.log" | head -2)"
+    fail "a stable client requested the release list (channel isolation broken): $(grep '/list/' "$WORK/http.log" | head -2)"
 else
-    pass "正式版客户端一次都没有请求发布列表"
+    pass "a stable client never requested the release list"
 fi
 
-echo "========== 5. 发布列表拿不到时不炸 =========="
+section "A missing release list does not crash"
 
 installed "0.2.0" "2026-12-01T1200Z"
 publish "-" "v0.2.1@2026-12-02T0900Z"
-rm -f "$SITE/list/30"          # 列表 404，只剩 /latest
-OUT=$(wave)
+rm -f "$SITE/list/30"          # list is 404, only /latest remains
+OUT=$(wave) || true
 if grep -q "Moving to it as a full install" <<< "$OUT" && grep -q "0\.2\.1" <<< "$OUT"; then
-    pass "列表 404 时退到正式版，并仍按全量切换"
+    pass "on a list 404 it falls back to stable and still switches as a full install"
 else
-    fail "发布列表缺失时行为不对：$OUT"
+    fail "wrong behavior when the release list is missing: $OUT"
 fi
 
-echo "========== 6. 本机版本是合成形式（真实安装写进 config.sh 的样子） =========="
+section "A local version stored in synthetic form (as a real install writes config.sh)"
 
-# 真机从来不是 `MACWAVE_VERSION='0.1.2'` 这种裸版本号：install.sh / selfupdate.sh
-# 写的是 `0.1.1@2026-11-29T0500Z`，构建号另存一份。探针给的却是「版本 + 构建号」
-# 两个字段 —— 两边形状不同。2026-12-03 之前 newer_release 直接拿两边比，于是
-# epoch 99 的本机版本永远大于 epoch 0 的探针版本，`wave selfupdate` 永远说
-# 「已是最新」，落后几个版本也升不动。上面几条用例都用裸版本号，正好绕开了它。
+# A real install never writes a bare version like MACWAVE_VERSION='0.1.2':
+# install.sh / selfupdate.sh write `0.1.1@2026-11-29T0500Z`, with the build
+# number stored separately. The probe, however, returns "version + build number"
+# as two fields -- the two sides have different shapes. Before 2026-12-03,
+# newer_release compared the two sides directly, so a local version with epoch
+# 99 was always greater than a probe version with epoch 0 and `wave selfupdate`
+# always said "already up to date", unable to move even several versions
+# behind. The cases above all used bare versions and happened to bypass it.
 installed "0.1.1@2026-11-29T0500Z" "2026-11-29T0500Z"
 publish "$RC_NEW" "$STABLE"
-OUT=$(wave)
+OUT=$(wave) || true
 if grep -q "already up to date" <<< "$OUT"; then
-    fail "本机版本写成合成形式后，更新的预发布没被认出来：$OUT"
+    fail "a newer prerelease was not recognized after storing the local version in synthetic form: $OUT"
 else
-    pass "合成形式的版本号也认得出版本更新"
+    pass "a synthetic-form version is still recognized as newer"
 fi
 
 installed "0.1.3@2026-11-29T1146Z" "2026-11-29T1146Z" stable
-OUT=$(wave)
+OUT=$(wave) || true
 if grep -q "already up to date" <<< "$OUT"; then
-    pass "同一版（合成形式）仍然判「已是最新」"
+    pass "the same version (synthetic form) is still judged up to date"
 else
-    fail "同一版被当成新版了：$OUT"
+    fail "the same version was treated as newer: $OUT"
 fi
 
-echo
-echo "=========================================="
-echo -e "🌊 Passed: $PASSED"
-echo -e "🌊 Failed: $FAILED"
-echo "=========================================="
-[[ "$FAILED" -eq 0 ]] || exit 1
-echo -e "${GREEN}🌊 Channel isolation is intact${RESET}"
+log "===CONTENT==="
+log "Passed: $PASSED"
+log "Failed: $FAILED"
+
+if [[ "$FAILED" -eq 0 ]]; then
+    log "Channel isolation is intact"
+    exit 0
+else
+    exit 1
+fi

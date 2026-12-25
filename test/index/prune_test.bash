@@ -1,68 +1,78 @@
 #!/bin/bash
 
 # prune_test.bash
-# `install.sh` 的声明式收敛：清单里没有的、躺在清单管理目录里的文件必须删掉。
+# Declarative convergence for `install.sh`: files that are not in the manifest but
+# sit in a manifest-managed directory must be deleted.
 #
-# 为什么值得单独一条测试：`sync_tree` 只覆盖与新增、从不删除。升级到文件集合
-# **变小**的版本（模块改名、拆文件、换目录）时，旧文件会留在原地 —— 旧模块待在
-# lib/ 里就是「同一份代码两个副本」，sys.path 一变就跑到旧代码上。这类故障表现为
-# 「升级成功但没生效」，比装不上难查得多。
+# Why a dedicated test: `sync_tree` only overwrites and adds, never deletes. When
+# upgrading to a version whose file set shrinks (module renamed, file split,
+# directory moved), old files stay behind -- an old module left in lib/ means two
+# copies of the same code, and a sys.path change runs the old code. Such failures
+# show up as "upgrade succeeded but had no effect", much harder to diagnose than
+# a failed install.
 #
-# 同时钉住边界：只删清单管理目录里的文件，绝不碰 Shore/（已装包）、var/（状态）、
-# venv/、python/、downloads/。
+# Boundaries are pinned too: only delete files inside manifest-managed
+# directories, never touch Shore/ (installed packages), var/ (state), venv/,
+# python/, downloads/.
 #
-# 全程离线：只抽取 install.sh 里的那两个函数，不跑安装、不碰网络。
+# Fully offline: only the two functions are extracted from install.sh; no install,
+# no network.
 
-# 语言：wave 会按 locale / 系统首选语言自动切中文，英文断言因此会随开发者的
-# 系统语言漂（中文 Mac 上整片红）。这里钉成英文；专测语言的 uilang_test.bash
-# 自己显式给值。
+set -eEuo pipefail
+set -x
+
+# Pin the language: wave switches to Chinese from locale / system preference, so
+# English assertions would drift with the developer's system language (all red on
+# a Chinese Mac). The language-specific uilang_test.bash sets its own value.
 unset MACWAVE_LANG LC_ALL LC_MESSAGES
 export LANG=en_US.UTF-8
-
-set -u
-
-RED_BOLD='\033[1;31m'
-GREEN='\033[32m'
-RESET='\033[0m'
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
 INSTALL_SH="$REPO_DIR/lib/install.sh"
 
-FAILED=0
+TEST_DIR="/tmp/sw_prune"
+RESULTS="$TEST_DIR/results/prune.log"
+rm -rf "$TEST_DIR"; mkdir -p "$TEST_DIR/results"
+
 PASSED=0
-pass() { echo -e "${GREEN}🌊 PASS: $1${RESET}"; PASSED=$((PASSED + 1)); }
-fail() { echo -e "${RED_BOLD}🌊 FAIL: $1${RESET}"; FAILED=$((FAILED + 1)); }
+FAILED=0
+log() { echo -e "$1" | tee -a "$RESULTS"; }
+section() { log "===CONTENT==="; log "$1"; }
+pass() { log "PASS: $1"; PASSED=$((PASSED + 1)); }
+fail() { log "FAIL: $1"; FAILED=$((FAILED + 1)); }
 
 if [[ ! -f "$INSTALL_SH" ]]; then
-    echo -e "${RED_BOLD}🌊 Error: install.sh not found at $INSTALL_SH${RESET}"
+    log "FAIL: install.sh not found at $INSTALL_SH"
     exit 1
 fi
 
 WORK="$(cd "$(mktemp -d)" && pwd -P)"
 trap 'rm -rf "$WORK"' EXIT
 
-# 只抽出 prune_tree 与那张目录白名单；整个 install.sh 的顶层会真的开始安装。
+# Only extract prune_tree and the directory allow-list; running install.sh at top
+# level would start a real install.
 extract() {
     sed -n "/^$1() {/,/^}/p" "$INSTALL_SH"
 }
-PRUNE_BODY="$(extract prune_tree)"
-ROOTS_LINE="$(grep -m1 '^MANAGED_ROOTS=' "$INSTALL_SH")"
+PRUNE_BODY="$(extract prune_tree || true)"
+ROOTS_LINE="$(grep -m1 '^MANAGED_ROOTS=' "$INSTALL_SH" || true)"
 
 if [[ -z "$PRUNE_BODY" || -z "$ROOTS_LINE" ]]; then
-    echo -e "${RED_BOLD}🌊 Error: 没能从 install.sh 抽出 prune_tree / MANAGED_ROOTS${RESET}"
+    log "FAIL: could not extract prune_tree / MANAGED_ROOTS from install.sh"
     exit 1
 fi
 
-# 造一棵树 + 一份清单，跑 prune_tree，然后回报删掉了什么。
+# Build a tree plus a manifest, run prune_tree, then report what was deleted.
 run_prune() {
     local tree="$1" manifest="$2" dry="$3"
     DRY="$dry" PREFIX="$tree" MANIFEST_TMP="$manifest" /bin/bash -c '
         PREFIX="$PREFIX"; MANIFEST_TMP="$MANIFEST_TMP"
         mw_say() { printf "%s\n" "$1"; }
         mw_plan() { printf "%s\n" "$1"; }
-        # 逐条清单在 install.sh 里归 --verbose（mw_detail）；这里当成 --verbose 处理，
-        # 否则「dry-run 说清会删什么」这条断言会被输出分层吞掉。
+        # Per-line manifest output is --verbose (mw_detail) in install.sh; treat it
+        # as --verbose here too, otherwise the "dry run says what it would remove"
+        # assertion is swallowed by the output layering.
         mw_detail() { printf "%s\n" "$1"; }
         mw_dry_run() { [[ "$DRY" == "1" ]]; }
         install_failure_notice() { printf "FAILURE-NOTICE\n"; }
@@ -74,7 +84,9 @@ run_prune() {
 
 DRY=0
 
-# -------------------- 1. 清单外的文件被删 --------------------
+# -------------------- files outside the manifest are removed --------------------
+
+section "Files outside the manifest are removed"
 
 TREE="$WORK/t1"; mkdir -p "$TREE"/{lib,cli,net}
 printf 'keep\n'  > "$TREE/lib/keep.py"
@@ -85,22 +97,24 @@ printf 'lib/keep.py 0 %s\n' "$(printf keep | shasum -a 256 | cut -d' ' -f1)" > "
 
 OUT="$(run_prune "$TREE" "$MANIFEST" 0)"
 if [[ ! -e "$TREE/lib/stale.py" && ! -e "$TREE/cli/removed.py" ]]; then
-    pass "清单外的文件被删掉（lib/stale.py、cli/removed.py）"
+    pass "files outside the manifest are removed (lib/stale.py, cli/removed.py)"
 else
-    fail "清单外的文件还在：$(ls "$TREE/lib" "$TREE/cli" 2>/dev/null | tr '\n' ' ')"
+    fail "files outside the manifest still exist: $(ls "$TREE/lib" "$TREE/cli" 2>/dev/null | tr '\n' ' ')"
 fi
 if [[ -f "$TREE/lib/keep.py" ]]; then
-    pass "清单里的文件保留"
+    pass "files in the manifest are kept"
 else
-    fail "清单里的文件被误删"
+    fail "a file in the manifest was deleted by mistake"
 fi
 if [[ "$OUT" == *"Removed 2 file"* ]]; then
-    pass "计数正确（2 个）"
+    pass "the count is correct (2)"
 else
-    fail "计数不对：$OUT"
+    fail "wrong count: $OUT"
 fi
 
-# -------------------- 2. 绝不越界 --------------------
+# -------------------- never cross the boundary --------------------
+
+section "Never cross the boundary"
 
 TREE="$WORK/t2"
 mkdir -p "$TREE"/{lib,Shore/jq/1.0,var,venv/bin,python/3.14/bin,downloads/tmp}
@@ -114,26 +128,29 @@ MANIFEST="$WORK/m2"; : > "$MANIFEST"
 
 OUT="$(run_prune "$TREE" "$MANIFEST" 0)"
 if [[ ! -e "$TREE/lib/old.py" ]]; then
-    pass "清单管理目录里的多余文件被删"
+    pass "extra files in a manifest-managed directory are deleted"
 else
-    fail "lib/ 里的多余文件没删"
+    fail "extra files under lib/ were not deleted"
 fi
 if [[ -f "$TREE/Shore/jq/1.0/jq" ]]; then
-    pass "Shore/（已装包）不动"
+    pass "Shore/ (installed packages) is untouched"
 else
-    fail "prune 删掉了已装包 —— 这会毁掉用户的软件"
+    fail "prune deleted an installed package -- this would destroy the user's software"
 fi
 if [[ -f "$TREE/var/config.sh" && -f "$TREE/venv/bin/python3" \
       && -f "$TREE/python/3.14/bin/python3" && -f "$TREE/downloads/tmp/x.partial" ]]; then
-    pass "var/、venv/、python/、downloads/ 都不动"
+    pass "var/, venv/, python/ and downloads/ are untouched"
 else
-    fail "prune 越界删了状态或运行时目录"
+    fail "prune crossed the boundary and deleted state or runtime directories"
 fi
 
-# -------------------- 3. 改名：旧目录整个被清 --------------------
+# -------------------- rename: the old directory is removed entirely --------------------
 #
-# 这是 prune 真正要解决的场景：lib/ 改名成 core/ 之后，lib/ 已经不在新清单里，
-# 从清单推不出它，只能靠写死的白名单。
+# This is what prune actually solves: after lib/ is renamed to core/, lib/ is no
+# longer in the new manifest and cannot be derived from it; only the hard-coded
+# allow-list can remove it.
+
+section "Rename: the old directory is removed entirely"
 
 TREE="$WORK/t3"
 mkdir -p "$TREE"/{lib,core}
@@ -142,45 +159,46 @@ printf 'new\n' > "$TREE/core/help.py"
 MANIFEST="$WORK/m3"; printf 'core/help.py 0 -\n' > "$MANIFEST"
 OUT="$(run_prune "$TREE" "$MANIFEST" 0)"
 if [[ ! -e "$TREE/lib/help.py" && -f "$TREE/core/help.py" ]]; then
-    pass "改名场景：旧目录里的文件被清掉，新目录保留"
+    pass "rename case: old directory files are removed, new directory kept"
 else
-    fail "改名场景没有收敛干净"
+    fail "rename case did not converge cleanly"
 fi
 
-# -------------------- 4. --dry-run 一个字节都不删 --------------------
+# -------------------- --dry-run deletes nothing --------------------
+
+section "--dry-run deletes nothing"
 
 TREE="$WORK/t4"; mkdir -p "$TREE/lib"
 printf 'stale\n' > "$TREE/lib/stale.py"
 MANIFEST="$WORK/m4"; : > "$MANIFEST"
 OUT="$(run_prune "$TREE" "$MANIFEST" 1)"
 if [[ -f "$TREE/lib/stale.py" ]]; then
-    pass "--dry-run 不删文件"
+    pass "--dry-run does not delete files"
 else
-    fail "--dry-run 删了文件"
+    fail "--dry-run deleted a file"
 fi
 if [[ "$OUT" == *"would remove lib/stale.py"* ]]; then
-    pass "--dry-run 说清会删什么"
+    pass "--dry-run says what it would remove"
 else
-    fail "--dry-run 没有报告：$OUT"
+    fail "--dry-run reported nothing: $OUT"
 fi
 
-# -------------------- 5. 清单里带转义空格 --------------------
+# -------------------- escaped spaces in the manifest --------------------
+
+section "Escaped spaces in the manifest"
 
 TREE="$WORK/t5"; mkdir -p "$TREE/lib"
 printf 'a\n' > "$TREE/lib/a b.py"
 MANIFEST="$WORK/m5"; printf 'lib/a\\ b.py 0 -\n' > "$MANIFEST"
 OUT="$(run_prune "$TREE" "$MANIFEST" 0)"
 if [[ -f "$TREE/lib/a b.py" ]]; then
-    pass "清单里的转义空格被还原，文件不被误删"
+    pass "escaped spaces in the manifest are restored, file is not deleted"
 else
-    fail "带空格的文件被误删了"
+    fail "a file with a space was deleted by mistake"
 fi
 
 echo
-echo "=========================================="
-echo -e "🌊 Passed: $PASSED"
-echo -e "🌊 Failed: $FAILED"
-echo "=========================================="
-
+section "Summary"
+log "Passed: $PASSED"
+log "Failed: $FAILED"
 [[ "$FAILED" -eq 0 ]] || exit 1
-echo -e "${GREEN}🌊 All prune checks passed${RESET}"

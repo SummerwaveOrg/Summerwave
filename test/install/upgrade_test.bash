@@ -1,51 +1,50 @@
 #!/bin/bash
 
 # upgrade_test.bash
-# `wave upgrade` 的回归测试。全程离线：
-#   - 参数解析（--rov / --remove-old-version / 空格写法的 --max-time 不误当包名）
-#   - --ver 与 pkg@version 被拒绝
-#   - 单旧版本直接移除 / 多旧版本「全部移除」/ 多旧版本「挑选」
-#   - 非交互时不动旧版本；不带 --rov 时旧版本全部保留
+# Regression tests for `wave upgrade`. Fully offline:
+#   - argument parsing (--rov / --remove-old-version / space-separated --max-time
+#     not taken for a package name)
+#   - --ver and pkg@version are rejected
+#   - single old version removed directly / multiple old versions "remove all" /
+#     multiple old versions "pick"
+#   - old versions are left alone when non-interactive; without --rov all old
+#     versions are kept
 #
-# 网络与安装流水线都用桩替掉：真正的下载由 random_test.py 与 format_test.bash 覆盖，
-# 这里要验的是「决定删哪些版本」这件事本身 —— 它最容易错，也最贵（删错了就丢数据）。
+# Network and the install pipeline are stubbed out: real downloads are covered
+# by random_test.py and format_test.bash; here we test "which versions to delete"
+# itself -- it is the easiest thing to get wrong and the most expensive (wrong
+# deletion means data loss).
 
-# 语言：wave 会按 locale / 系统首选语言自动切中文，英文断言因此会随开发者的
-# 系统语言漂（中文 Mac 上整片红）。这里钉成英文；专测语言的 uilang_test.bash
-# 自己显式给值。
+# Pin the language so wave speaks English instead of following the developer locale.
+set -eEuo pipefail
+set -x
+
 unset MACWAVE_LANG LC_ALL LC_MESSAGES
 export LANG=en_US.UTF-8
 
-set -u
 
-RED_BOLD='\033[1;31m'
-GREEN='\033[32m'
-YELLOW='\033[33m'
-RESET='\033[0m'
+TEST_DIR="/tmp/sw_upgrade_test"
+RESULTS="$TEST_DIR/results/upgrade_test.log"
+rm -rf "$TEST_DIR"
+mkdir -p "$TEST_DIR/results"
+
+PASSED=0
+FAILED=0
+log() { echo -e "$1" | tee -a "$RESULTS"; }
+section() { log "===CONTENT==="; log "$1"; }
+pass() { log "PASS: $1"; PASSED=$((PASSED + 1)); }
+fail() { log "FAIL: $1"; FAILED=$((FAILED + 1)); }
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
 source "$REPO_DIR/scripts/components.sh"
 
 if [[ ! -f "$REPO_DIR/lib/wave.py" ]]; then
-    echo -e "${RED_BOLD}🌊 Error: wave.py not found under $REPO_DIR${RESET}"
+    log "FAIL: wave.py not found under $REPO_DIR"
     exit 1
 fi
 
-FAILED=0
-PASSED=0
-
-pass() {
-    echo -e "${GREEN}🌊 PASS: $1${RESET}"
-    PASSED=$((PASSED + 1))
-}
-
-fail() {
-    echo -e "${RED_BOLD}🌊 FAIL: $1${RESET}"
-    FAILED=$((FAILED + 1))
-}
-
-# check <描述> <实际> <期望>
+# check <description> <actual> <expected>
 check() {
     if [[ "$2" == "$3" ]]; then
         pass "$1"
@@ -54,9 +53,10 @@ check() {
     fi
 }
 
-echo "========== 参数解析（离线） =========="
+section "Argument parsing (offline)"
 
-python3 - "$REPO_DIR" << 'PYEOF'
+RC=0
+PY_OUT=$(python3 - "$REPO_DIR" << 'PYEOF'
 import os
 import sys
 from pathlib import Path
@@ -69,8 +69,8 @@ from pkginstaller import first_package_token, package_index
 
 failures = []
 
-# upgrade 专属旗标必须被剥掉，且不参与包名判断
-# 四种写法必须完全等价
+# upgrade-specific flags must be stripped and must not take part in deciding
+# package names; the four spellings must be fully equivalent.
 for command, expected in [
     ("wave upgrade jq", (["jq"], False, False)),
     ("wave upgrade jq --remove-old-version", (["jq"], True, False)),
@@ -78,25 +78,25 @@ for command, expected in [
     ("wave upgrade jq --rov", (["jq"], True, False)),
     ("wave upgrade jq -X", (["jq"], True, False)),
     ("wave upgrade -X jq", (["jq"], True, False)),
-    # 短旗标簇里也要认：-Xv 等于 -X -v，-vX 同理
+    # Short flag clusters are recognised too: -Xv equals -X -v, likewise -vX.
     ("wave upgrade jq -Xv", (["jq", "-v"], True, False)),
     ("wave upgrade jq -vX", (["jq", "-v"], True, False)),
-    # -x 带值，值不能被当成包名或被剥字母
+    # -x takes a value; the value must not become a package name or lose letters.
     ("wave upgrade jq -x http://127.0.0.1:8080",
      (["jq", "-x", "http://127.0.0.1:8080"], False, False)),
-    # -x=URL 的值不能被当成 -X/-a 剥掉
+    # The value of -x=URL must not be stripped as -X/-a.
     ("wave upgrade jq -x=https://proxy.example/auth",
      (["jq", "-x=https://proxy.example/auth"], False, False)),
     ("wave upgrade jq -Xx=https://proxy.example/auth",
      (["jq", "-x=https://proxy.example/auth"], True, False)),
     ("wave upgrade --max-time=1min jq --rov", (["--max-time=1min", "jq"], True, False)),
     ("wave upgrade --max-time 1min jq -X", (["--max-time", "1min", "jq"], True, False)),
-    # --all：包名与它互斥，所以剥掉之后不该剩下任何包名
+    # --all: mutually exclusive with a package name, so nothing should remain after stripping.
     ("wave upgrade --all", ([], False, True)),
     ("wave upgrade -a", ([], False, True)),
     ("wave upgrade -Xa", ([], True, True)),
     ("wave upgrade --all -X", ([], True, True)),
-    # 簇里的 -a 也要认，其余字母保留
+    # -a inside a cluster is recognised too; other letters stay.
     ("wave upgrade -av", (["-v"], False, True)),
     ("wave upgrade -aXv", (["-v"], True, True)),
 ]:
@@ -104,15 +104,16 @@ for command, expected in [
     if actual != expected:
         failures.append(f"split_input({command!r}) -> {actual}, expected {expected}")
 
-# 四种写法必须指向同一件事：剥掉旗标后剩下的词一模一样
+# The four spellings must mean the same thing: identical words left after stripping.
 variants = ["--remove-old-version", "--remove-old-versions", "--rov", "-X"]
 stripped = {v: upgrader.split_input(f"wave upgrade jq {v}") for v in variants}
 if len({tuple(item[0]) for item in stripped.values()}) != 1:
-    failures.append(f"四种写法剥出的词不一致: {stripped}")
+    failures.append(f"the four spellings strip to different words: {stripped}")
 if not all(item[1] for item in stripped.values()):
-    failures.append(f"有写法没能被识别成「移除旧版本」: {stripped}")
+    failures.append(f"a spelling was not recognised as 'remove old versions': {stripped}")
 
-# --max-time 的空格写法：值不能被当成包名（install 与 upgrade 共用这一条）
+# Space-separated --max-time: the value must not be taken for a package name
+# (install and upgrade share this rule).
 for words, expected in [
     (["jq"], 0),
     (["--limit-rate", "1M", "jq"], 2),
@@ -139,21 +140,22 @@ for message in failures:
     print(f"FAIL {message}")
 sys.exit(1 if failures else 0)
 PYEOF
-if [[ $? -eq 0 ]]; then
-    pass "upgrade 的旗标拆分与包名定位"
+) || RC=$?
+if [[ "$RC" -eq 0 ]]; then
+    pass "upgrade flag splitting and package-name location"
 else
-    fail "upgrade 的旗标拆分与包名定位"
+    fail "upgrade flag splitting and package-name location"
+    log "$PY_OUT"
 fi
 
-echo ""
-echo "========== 决策与清理（桩掉网络） =========="
+section "Decisions and cleanup (network stubbed)"
 
 WORK="$(mktemp -d)"
 cleanup() { rm -rf "$WORK"; }
 trap cleanup EXIT
 
 ROOT="$WORK/root"
-# 安装根写死成 /opt/macwave；MACWAVE_TEST 把它映射进这个测试根。
+# The install root is fixed at /opt/macwave; MACWAVE_TEST maps it into this test root.
 BASE="$(sandbox_prefix "$ROOT")"
 mkdir -p "$BASE/bin" "$BASE/Shore" "$BASE/var"
 printf "MACWAVE_VERSION='3.1.0'\n" > "$BASE/var/config.sh"
@@ -182,15 +184,17 @@ def fake_install(command):
     print(f"[stub install] {command}")
 
 
-# 只桩掉 I/O：版本列表、@common、架构、真正的安装
+# Only stub I/O: version list, @common, architecture, and the actual install.
 pkginstaller.fetch_max_version = lambda name, arch, timeout=30: os.environ["STUB_LATEST"]
 pkginstaller.fetch_common_fields = lambda name, arch, timeout=30: {"bin_name": [name]}
 pkginstaller.detect_arch = lambda: "arm64"
 pkginstaller.handle_install = fake_install
 upgrader.handle_install = fake_install
 
-# 批量模式靠 latest 的两件事：枚举已装包（读本地 bin/，不用桩）和名字清单（走网络）。
-# 后者桩成 None，等价于「索引名字清单取不到」，此时 bin_name 就当包名用。
+# Batch mode needs two things from latest: enumerate installed packages (reads
+# local bin/, no stub needed) and the name list (network). Stub the latter to
+# None, equivalent to "index name list unavailable", in which case bin_name is
+# used as the package name.
 import latest
 latest.fetch_names = lambda arch, timeout: None
 
@@ -200,7 +204,7 @@ except SystemExit as exit_request:
     raise SystemExit(exit_request.code or 0)
 PYEOF
 
-# run_case <描述> "<已装版本，空格分隔>" "<upgrade 参数>" "<喂给 stdin 的内容>" "<期望留下的 bin 目录名>"
+# run_case <description> "<installed versions, space-separated>" "<upgrade args>" "<stdin data>" "<expected bin directory names>"
 run_case() {
     local description="$1" installed="$2" arguments="$3" stdin_data="$4" expected="$5"
 
@@ -217,32 +221,31 @@ run_case() {
         python3 "$WORK/harness.py" $arguments 2>&1)" || true
 
     local actual
-    actual="$(cd "$BASE/Shore" && ls -1 2>/dev/null | while read -r n; do for v in "$n"/*; do [[ -d "$v" ]] && printf '%s@%s ' "$n" "${v##*/}"; done; done | sed 's/ $//')"
+    actual="$(cd "$BASE/Shore" && ls -1 2>/dev/null | while read -r n; do for v in "$n"/*; do [[ -d "$v" ]] && printf '%s@%s ' "$n" "${v##*/}"; done; done | sed 's/ $//')" || true
     check "$description" "$actual" "$expected"
 
     if [[ "$actual" != "$expected" ]]; then
-        printf '%s\n' "$output" | sed 's/^/    /'
+        log "$(printf '%s\n' "$output" | sed 's/^/    /')"
     fi
 }
 
-run_case "未安装时不清理任何东西" "" "jq --rov" "" "jq@1.7.1"
+run_case "nothing to clean when not installed" "" "jq --rov" "" "jq@1.7.1"
 for flag in --remove-old-version --remove-old-versions --rov -X; do
-    run_case "只有一个旧版本，用 $flag 移除" "1.6" "jq $flag" "" "jq@1.7.1"
+    run_case "single old version, removed with $flag" "1.6" "jq $flag" "" "jq@1.7.1"
 done
-run_case "多个旧版本答 Y：全部移除" "1.6 1.5 1.4" "jq --rov" "y
+run_case "multiple old versions, answer Y: remove all" "1.6 1.5 1.4" "jq --rov" "y
 " "jq@1.7.1"
-run_case "多个旧版本答 N 后挑第 1、3 个" "1.6 1.5 1.4" "jq --rov" "n
+run_case "multiple old versions, answer N then pick 1 and 3" "1.6 1.5 1.4" "jq --rov" "n
 1 3
 " "jq@1.5 jq@1.7.1"
-run_case "非交互（读不到输入）：一个都不删" "1.6 1.5" "jq --rov" "" "jq@1.5 jq@1.6 jq@1.7.1"
-run_case "不带 --rov：旧版本全部保留" "1.6 1.5" "jq" "" "jq@1.5 jq@1.6 jq@1.7.1"
-run_case "已是最新：不重复下载" "1.7.1" "jq" "" "jq@1.7.1"
-run_case "已是最新 + --rov：只清理旧版本" "1.7.1 1.6" "jq --rov" "" "jq@1.7.1"
+run_case "non-interactive (no input): delete none" "1.6 1.5" "jq --rov" "" "jq@1.5 jq@1.6 jq@1.7.1"
+run_case "without --rov: keep all old versions" "1.6 1.5" "jq" "" "jq@1.5 jq@1.6 jq@1.7.1"
+run_case "already latest: do not download again" "1.7.1" "jq" "" "jq@1.7.1"
+run_case "already latest + --rov: only clean old versions" "1.7.1 1.6" "jq --rov" "" "jq@1.7.1"
 
-echo ""
-echo "========== 批量升级（--all） =========="
+section "Batch upgrade (--all)"
 
-# run_all <描述> "<pkg@ver ...>" "<参数>" "<期望留下的 bin 目录>"
+# run_all <description> "<pkg@ver ...>" "<arguments>" "<expected remaining bin directories>"
 run_all() {
     local description="$1" installed="$2" arguments="$3" expected="$4"
     rm -rf "${BASE:?}/bin" "${BASE:?}/Shore"
@@ -258,35 +261,37 @@ run_all() {
         python3 "$WORK/harness.py" $arguments 2>&1)" || true
 
     local actual
-    actual="$(cd "$BASE/Shore" && ls -1 2>/dev/null | while read -r n; do for v in "$n"/*; do [[ -d "$v" ]] && printf '%s@%s ' "$n" "${v##*/}"; done; done | sed 's/ $//')"
+    actual="$(cd "$BASE/Shore" && ls -1 2>/dev/null | while read -r n; do for v in "$n"/*; do [[ -d "$v" ]] && printf '%s@%s ' "$n" "${v##*/}"; done; done | sed 's/ $//')" || true
     check "$description" "$actual" "$expected"
     if [[ "$actual" != "$expected" ]]; then
-        printf '%s\n' "$LAST_OUTPUT" | sed 's/^/    /'
+        log "$(printf '%s\n' "$LAST_OUTPUT" | sed 's/^/    /')"
     fi
 }
 
-run_all "两个包都升到最新（默认留旧版本）" "jq@1.6 curl@1.0" "--all" "curl@1.0 curl@1.7.1 jq@1.6 jq@1.7.1"
-run_all "短写法 -a 等价于 --all" "jq@1.6 curl@1.0" "-a" "curl@1.0 curl@1.7.1 jq@1.6 jq@1.7.1"
-run_all "默认保留旧版本" "jq@1.6 jq@1.5 curl@1.0" "--all" "curl@1.0 curl@1.7.1 jq@1.5 jq@1.6 jq@1.7.1"
-run_all "带 -X 时每个包都清掉旧版本（多个旧版本也不再逐个问）" "jq@1.6 jq@1.5 curl@1.0" "--all -X" "curl@1.7.1 jq@1.7.1"
-run_all "簇写 -aX 等价" "jq@1.6 curl@1.0" "-aX" "curl@1.7.1 jq@1.7.1"
-run_all "已是最新的包不动" "jq@1.7.1 curl@1.0" "--all" "curl@1.0 curl@1.7.1 jq@1.7.1"
+run_all "both packages upgrade to latest (old versions kept by default)" "jq@1.6 curl@1.0" "--all" "curl@1.0 curl@1.7.1 jq@1.6 jq@1.7.1"
+run_all "short form -a equals --all" "jq@1.6 curl@1.0" "-a" "curl@1.0 curl@1.7.1 jq@1.6 jq@1.7.1"
+run_all "old versions kept by default" "jq@1.6 jq@1.5 curl@1.0" "--all" "curl@1.0 curl@1.7.1 jq@1.5 jq@1.6 jq@1.7.1"
+run_all "with -X every package cleans old versions (no per-package prompt even with several old ones)" "jq@1.6 jq@1.5 curl@1.0" "--all -X" "curl@1.7.1 jq@1.7.1"
+run_all "clustered -aX is equivalent" "jq@1.6 curl@1.0" "-aX" "curl@1.7.1 jq@1.7.1"
+run_all "packages already at the latest are untouched" "jq@1.7.1 curl@1.0" "--all" "curl@1.0 curl@1.7.1 jq@1.7.1"
 
 if grep -q '1 upgraded, 1 already at the latest' <<< "$LAST_OUTPUT"; then
-    pass "批量结束有汇总"
+    pass "batch ends with a summary"
 else
-    fail "批量结束应有汇总（实际：$(head -1 <<< "$LAST_OUTPUT")）"
+    fail "batch should end with a summary (actual: $(head -1 <<< "$LAST_OUTPUT"))"
 fi
 
-# 包名与 --all 互斥：不能让人以为「--all 加个名字」是「只升这个」
-run_all "--all 与包名同时给：拒绝" "jq@1.6" "--all jq" "jq@1.6"
+# Package name and --all are mutually exclusive: do not let "--all plus a name"
+# look like "upgrade only this one".
+run_all "--all together with a package name: refused" "jq@1.6" "--all jq" "jq@1.6"
 if grep -q 'drop the package name' <<< "$LAST_OUTPUT"; then
-    pass "--all 与包名冲突时给出原因"
+    pass "--all vs package name conflict gives a reason"
 else
-    fail "--all 与包名冲突时应说明二者只能选一个"
+    fail "--all vs package name conflict should say only one can be chosen"
 fi
 
-# 一个包失败不能拖累其余的：curl 在索引里不存在时，jq 仍要被升级
+# One failing package must not drag the rest down: when curl is absent from the
+# index, jq must still be upgraded.
 rm -rf "${BASE:?}/bin" "${BASE:?}/Shore"; mkdir -p "$BASE/bin" "$BASE/Shore"
 mkdir -p "$BASE/Shore/jq/1.6" "$BASE/Shore/zzz/1.0"
 printf '#!/bin/sh\n' > "$BASE/Shore/jq/1.6/jq"
@@ -325,83 +330,90 @@ except SystemExit as request:
 PYEOF2
 TEST_ROOT="$ROOT" MACWAVE_COMPONENT_PATHS="$(component_paths)" \
     python3 "$WORK/fail_one.py" > "$WORK/fail_one.log" 2>&1 && FAIL_ONE_RC=0 || FAIL_ONE_RC=$?
-check "一个包失败，其余的照常升级" \
+check "one package fails, the rest upgrade normally" \
     "$(cd "$BASE/Shore" && ls -1 2>/dev/null | while read -r n; do for v in "$n"/*; do [[ -d "$v" ]] && printf '%s@%s ' "$n" "${v##*/}"; done; done | sed 's/ $//')" "jq@1.6 jq@1.7.1 zzz@1.0"
 if [[ "$FAIL_ONE_RC" -ne 0 ]]; then
-    pass "有包失败时退出码非零"
+    pass "a failing package makes the exit code non-zero"
 else
-    fail "有包失败时退出码应为非零"
+    fail "a failing package should make the exit code non-zero"
 fi
 if grep -q 'could not upgrade zzz' "$WORK/fail_one.log"; then
-    pass "收尾点名失败的包"
+    pass "the closing summary names the failed package"
 else
-    fail "收尾应点名哪个包失败"
-    sed 's/^/    /' "$WORK/fail_one.log"
+    fail "the closing summary should name which package failed"
+    log "$(sed 's/^/    /' "$WORK/fail_one.log")"
 fi
 
-echo ""
-echo "========== 拒绝与链接 =========="
+section "Rejections and links"
 
-# pkg@version 与 --ver 都必须被拒绝，而不是悄悄降级成 install
-if printf '' | STUB_LATEST=1.7.1 MACWAVE_TEST="$ROOT" \
-    python3 "$WORK/harness.py" jq@1.5 2>&1 | grep -q 'always targets the latest version'; then
-    pass "wave upgrade jq@1.5 被拒绝"
+# pkg@version and --ver must both be rejected, not silently turned into install.
+RC=0
+REJECT_OUT=$(printf '' | STUB_LATEST=1.7.1 MACWAVE_TEST="$ROOT" \
+    python3 "$WORK/harness.py" jq@1.5 2>&1) || RC=$?
+if grep -q 'always targets the latest version' <<< "$REJECT_OUT"; then
+    pass "wave upgrade jq@1.5 is rejected"
 else
-    fail "wave upgrade jq@1.5 应当被拒绝"
+    fail "wave upgrade jq@1.5 should be rejected"
 fi
 
-if printf '' | STUB_LATEST=1.7.1 MACWAVE_TEST="$ROOT" \
-    python3 "$WORK/harness.py" jq --ver 1.5 2>&1 | grep -q 'is not accepted by upgrade'; then
-    pass "wave upgrade --ver 被拒绝"
+RC=0
+REJECT_OUT=$(printf '' | STUB_LATEST=1.7.1 MACWAVE_TEST="$ROOT" \
+    python3 "$WORK/harness.py" jq --ver 1.5 2>&1) || RC=$?
+if grep -q 'is not accepted by upgrade' <<< "$REJECT_OUT"; then
+    pass "wave upgrade --ver is rejected"
 else
-    fail "wave upgrade --ver 应当被拒绝"
+    fail "wave upgrade --ver should be rejected"
 fi
 
-# --no-link 与它的旧名 --unlink 都拒绝；旧名的报错要顺带说出新名字
+# Both --no-link and its old name --unlink are rejected; the old name's error
+# should mention the new name too.
 for flag in --no-link --unlink; do
-    if printf '' | STUB_LATEST=1.7.1 MACWAVE_TEST="$ROOT" \
-        python3 "$WORK/harness.py" jq "$flag" 2>&1 | grep -q 'is not accepted by upgrade'; then
-        pass "wave upgrade $flag 被拒绝"
+    RC=0
+    REJECT_OUT=$(printf '' | STUB_LATEST=1.7.1 MACWAVE_TEST="$ROOT" \
+        python3 "$WORK/harness.py" jq "$flag" 2>&1) || RC=$?
+    if grep -q 'is not accepted by upgrade' <<< "$REJECT_OUT"; then
+        pass "wave upgrade $flag is rejected"
     else
-        fail "wave upgrade $flag 应当被拒绝"
+        fail "wave upgrade $flag should be rejected"
     fi
 done
 
-if printf '' | STUB_LATEST=1.7.1 MACWAVE_TEST="$ROOT" \
-    python3 "$WORK/harness.py" jq --unlink 2>&1 | grep -q 'now called --no-link'; then
-    pass "wave upgrade --unlink 的报错点出新名字"
+RC=0
+REJECT_OUT=$(printf '' | STUB_LATEST=1.7.1 MACWAVE_TEST="$ROOT" \
+    python3 "$WORK/harness.py" jq --unlink 2>&1) || RC=$?
+if grep -q 'now called --no-link' <<< "$REJECT_OUT"; then
+    pass "the wave upgrade --unlink error points out the new name"
 else
-    fail "wave upgrade --unlink 的报错没说 --no-link"
+    fail "the wave upgrade --unlink error does not mention --no-link"
 fi
 
-# 索引落后于本机时不能降级
+# Do not downgrade when the index is behind the machine.
 rm -rf "${BASE:?}/Shore" "${BASE:?}/bin"; mkdir -p "$BASE/Shore" "$BASE/bin"
 mkdir -p "$BASE/Shore/jq/1.9"; printf '#!/bin/sh\n' > "$BASE/Shore/jq/1.9/jq"
 printf '' | STUB_LATEST=1.7.1 MACWAVE_TEST="$ROOT" \
     python3 "$WORK/harness.py" jq --rov > "$WORK/behind.log" 2>&1 || true
-check "索引落后于本机：不降级" "$(cd "$BASE/Shore" && ls -1 2>/dev/null | while read -r n; do for v in "$n"/*; do [[ -d "$v" ]] && printf '%s@%s ' "$n" "${v##*/}"; done; done | sed 's/ $//')" "jq@1.9"
+check "index behind the machine: no downgrade" "$(cd "$BASE/Shore" && ls -1 2>/dev/null | while read -r n; do for v in "$n"/*; do [[ -d "$v" ]] && printf '%s@%s ' "$n" "${v##*/}"; done; done | sed 's/ $//')" "jq@1.9"
 if grep -q 'nothing was downloaded' "$WORK/behind.log"; then
-    pass "索引落后时提示「什么都没下载」"
+    pass "when the index is behind it says 'nothing was downloaded'"
 else
-    fail "索引落后时应说明没有下载任何东西"
-    sed 's/^/    /' "$WORK/behind.log"
+    fail "when the index is behind it should say nothing was downloaded"
+    log "$(sed 's/^/    /' "$WORK/behind.log")"
 fi
 
-# 升级后不带版本号的链接必须指向新版本
+# After an upgrade the unversioned link must point at the new version.
 rm -rf "${BASE:?}/Shore" "${BASE:?}/bin"; mkdir -p "$BASE/Shore" "$BASE/bin"
 mkdir -p "$BASE/Shore/jq/1.6"; printf '#!/bin/sh\n' > "$BASE/Shore/jq/1.6/jq"
 printf '' | STUB_LATEST=1.7.1 MACWAVE_TEST="$ROOT" \
     python3 "$WORK/harness.py" jq > /dev/null 2>&1 || true
-check "链接指向刚升级到的版本" "$(readlink "$BASE/bin/jq" 2>/dev/null)" "../Shore/jq/1.7.1/jq"
+check "the link points to the version just upgraded to" "$(readlink "$BASE/bin/jq" 2>/dev/null || true)" "../Shore/jq/1.7.1/jq"
 
-echo ""
-echo "=========================================="
-echo -e "${GREEN}🌊 Passed: $PASSED / $((PASSED + FAILED))${RESET}"
-echo "=========================================="
+log "===CONTENT==="
+log "Passed: $PASSED"
+log "Failed: $FAILED"
 
 if [[ "$FAILED" -gt 0 ]]; then
-    echo -e "${RED_BOLD}🌊 Failed: $FAILED / $((PASSED + FAILED))${RESET}"
     exit 1
 fi
 
-echo -e "${GREEN}🌊 All upgrade tests passed.${RESET}"
+log "All upgrade tests passed."
+exit 0

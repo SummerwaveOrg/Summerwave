@@ -1,37 +1,42 @@
 #!/bin/bash
 
 # update_commands_test.bash
-# 升级脚本生成的回归（离线，除第 7 段起一个本地 http 服务外不联网）
+# Regression for the update-script generator (offline; only section covering
+# local http servers uses the network)
 #
-# 钉死两件在 2026-10-30 真实出过事故的事：
+# Pins two incidents that really happened on 2026-10-30:
 #
-#   1. 清单过滤只在 files_from_git 里做过。发版时用 `--files` 传一份 find 的结果
-#      是常见做法，而 find 会把工作区里的 __pycache__ 也列进来（git 里其实没有）。
-#      4.1.1 就这么发出去的：客户端对 pkg/__pycache__ 与 surfboard/__pycache__
-#      各重试 3 次再报 404。同一条路径还绕过了 EXCLUDED，于是 lib/install.sh 与
-#      lib/uninstall.sh 被当成普通文件下载，覆盖了安装器自己写的那份。
+#   1. Manifest filtering was only done in files_from_git. Passing a `find` result
+#      via `--files` at release time is common, and find also lists the workspace's
+#      __pycache__ (not actually in git). 4.1.1 shipped like that: the client
+#      retried pkg/__pycache__ and surfboard/__pycache__ 3 times each and then
+#      reported 404. The same path also bypassed EXCLUDED, so lib/install.sh and
+#      lib/uninstall.sh were downloaded as normal files, overwriting what the
+#      installer itself wrote.
 #
-#   2. want 失败只 return 1，而 install_fresh / install_delta 是一串裸的 want
-#      调用，脚本没有 set -e，调用方也不看返回值 —— 于是「有文件没下到」被当成
-#      更新成功，客户端照旧写 var/config.sh，留下版本号前进但安装树残缺的状态。
+#   2. A failed want only did return 1, while install_fresh / install_delta were a
+#      string of bare want calls; the script had no set -e and the caller ignored
+#      the return value -- so "some file was not downloaded" counted as an update
+#      success, the client wrote var/config.sh as usual, leaving a version bump on
+#      a broken install tree.
 #
-# 还有一条安全断言：报错里的地址必须打码。用镜像时 MACWAVE_CORE_URL 里带凭据。
+# One more security assertion: URLs in error messages must be redacted. With a
+# mirror, MACWAVE_CORE_URL carries credentials.
 
-# 语言：install.sh 会按 locale / 系统首选语言自动切中文，断言因此会随开发者的
-# 系统语言漂（中文 Mac 上所有英文断言一起红）。这里钉成英文 + 清掉外层的覆盖，
-# 专测语言的那几段自己显式给 LANG。
+set -eEuo pipefail
+set -x
+
+# Pin the language: install.sh switches to Chinese from locale / system preference,
+# so assertions would drift with the developer's system language (all English
+# assertions turn red on a Chinese Mac). The language-specific sections set LANG
+# explicitly themselves.
 unset MACWAVE_LANG LC_ALL LC_MESSAGES
 export LANG=en_US.UTF-8
 
-# 这些用例用的是赝品镜像，里面没有 latest.toml.sig，而验签 4.7 起是强制的
-# （不通过就不装）。真实验签由 signature_test.bash 单独覆盖，这里放开。
+# These cases use a fake mirror without latest.toml.sig, while signature
+# verification has been mandatory since 4.7 (install fails without it). Real
+# verification is covered separately by signature_test.bash, so allow unsigned here.
 export MACWAVE_ALLOW_UNSIGNED=1
-
-set -u
-
-RED_BOLD='\033[1;31m'
-GREEN='\033[32m'
-RESET='\033[0m'
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
@@ -39,192 +44,204 @@ PYTHON=${PYTHON:-python3}
 BUILDER="$REPO_DIR/scripts/build_update_commands.py"
 TEMPLATE="$REPO_DIR/scripts/update_commands.template.sh"
 
+TEST_DIR="/tmp/sw_update_commands"
+RESULTS="$TEST_DIR/results/update_commands.log"
+rm -rf "$TEST_DIR"; mkdir -p "$TEST_DIR/results"
+
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 
 PASSED=0
 FAILED=0
+log() { echo -e "$1" | tee -a "$RESULTS"; }
+section() { log "===CONTENT==="; log "$1"; }
+pass() { log "PASS: $1"; PASSED=$((PASSED + 1)); }
+fail() { log "FAIL: $1"; FAILED=$((FAILED + 1)); }
 
-pass() { echo -e "${GREEN}🌊 PASS: $1${RESET}"; PASSED=$((PASSED + 1)); }
-fail() { echo -e "${RED_BOLD}🌊 FAIL: $1${RESET}"; FAILED=$((FAILED + 1)); }
-
-expect() {  # expect 描述 实际 期望子串
-    if [[ "$2" == *"$3"* ]]; then pass "$1"; else fail "$1（期望含「$3」，实际：$(printf '%.160s' "$2")）"; fi
+expect() {  # expect description actual expected-substring
+    if [[ "$2" == *"$3"* ]]; then pass "$1"; else fail "$1 (expected to contain '$3', got: $(printf '%.160s' "$2"))"; fi
 }
 
-expect_absent() {  # expect_absent 描述 实际 不该出现的子串
-    if [[ "$2" != *"$3"* ]]; then pass "$1"; else fail "$1（不该出现「$3」）"; fi
+expect_absent() {  # expect_absent description actual forbidden-substring
+    if [[ "$2" != *"$3"* ]]; then pass "$1"; else fail "$1 (must not contain '$3')"; fi
 }
 
-gen() {  # gen 输出文件 [额外参数...]
+gen() {  # gen output-file [extra args...]
     local out=$1; shift
-    # 协议闸门已随 0.1.0 删除（Apache-2.0 不再需要逐版本同意），生成器没有
-    # --agreement-id 了；这里只管清单、自愈与迁移。
-    # stderr 落到 GEN_ERR 指定的文件（默认 err.txt）。调用方要看报告时先改它。
+    # The protocol gate was removed with 0.1.0 (Apache-2.0 no longer needs
+    # per-version consent), so the generator no longer has --agreement-id; this
+    # only covers manifests, self-heal and migrations.
+    # stderr goes to the file named by GEN_ERR (default err.txt). Callers checking
+    # the report should change it first.
     "$PYTHON" "$BUILDER" --version 9.9.9 --branch main --out "$out" "$@" 2>"${GEN_ERR:-$WORK/err.txt}"
 }
 
-wants() {  # 打印清单里所有 want 的路径
-    grep '^    want ' "$1" 2>/dev/null | awk '{print $2}' | sort -u
+wants() {  # print all want paths in the manifest
+    grep '^    want ' "$1" 2>/dev/null | awk '{print $2}' | sort -u || true
 }
 
 # ==========================================================
-echo "========== 1. --files 传进来的脏清单必须被过滤 =========="
+section "--files dirty list must be filtered"
 # ==========================================================
 
+rc=0
 gen "$WORK/dirty.sh" --files \
     lib/wave.py cli/help.py lib/install.sh lib/uninstall.sh \
     pkg/__pycache__ pkg/linker.py \
     surfboard/__pycache__ surfboard/querier.py \
-    docs/README.md 2>/dev/null
-rc=$?
+    docs/README.md 2>/dev/null || rc=$?
 
-if [ "$rc" -eq 0 ]; then pass "--files 的脏清单仍能生成"; else fail "--files 的脏清单生成失败（退出码 ${rc}）"; fi
+if [ "$rc" -eq 0 ]; then pass "a dirty --files list still generates"; else fail "a dirty --files list failed to generate (exit ${rc})"; fi
 
 list=$(wants "$WORK/dirty.sh")
-expect_absent "__pycache__ 被过滤"        "$list" "__pycache__"
-expect_absent "lib/install.sh 被过滤"     "$list" "lib/install.sh"
-expect_absent "lib/uninstall.sh 被过滤"   "$list" "lib/uninstall.sh"
-expect_absent "docs/ 不在安装目录被过滤"   "$list" "docs/"
-expect        "正常的 .py 保留"           "$list" "cli/help.py"
-expect        "pkg 下的正常文件保留"       "$list" "pkg/linker.py"
+expect_absent "__pycache__ filtered out"        "$list" "__pycache__"
+expect_absent "lib/install.sh filtered out"     "$list" "lib/install.sh"
+expect_absent "lib/uninstall.sh filtered out"   "$list" "lib/uninstall.sh"
+expect_absent "docs/ outside install dir filtered out"   "$list" "docs/"
+expect        "normal .py kept"                 "$list" "cli/help.py"
+expect        "normal file under pkg kept"       "$list" "pkg/linker.py"
 
-# .pyc 单独一条：有些工具会直接列出文件而不是目录
-gen "$WORK/pyc.sh" --files lib/wave.py lib/__pycache__/wave.cpython-314.pyc 2>/dev/null
-expect_absent ".pyc 被过滤" "$(wants "$WORK/pyc.sh")" ".pyc"
+# .pyc separately: some tools list files instead of directories
+gen "$WORK/pyc.sh" --files lib/wave.py lib/__pycache__/wave.cpython-314.pyc 2>/dev/null || true
+expect_absent ".pyc filtered out" "$(wants "$WORK/pyc.sh")" ".pyc"
 
-# 被丢掉的东西要报出来，不能悄悄消失 —— 否则清单少了一行没人知道
-GEN_ERR="$WORK/r.txt" gen "$WORK/report.sh" --files lib/wave.py pkg/__pycache__ >/dev/null
-expect "被丢掉的条目有报告" "$(cat "$WORK/r.txt")" "Dropped"
-expect "报告里点名了那条路径" "$(cat "$WORK/r.txt")" "pkg/__pycache__"
+# Dropped entries must be reported, not silently vanish -- otherwise nobody
+# notices the manifest lost a line
+GEN_ERR="$WORK/r.txt" gen "$WORK/report.sh" --files lib/wave.py pkg/__pycache__ >/dev/null || true
+expect "dropped entries are reported" "$(cat "$WORK/r.txt")" "Dropped"
+expect "the report names that path" "$(cat "$WORK/r.txt")" "pkg/__pycache__"
 
 # ==========================================================
-echo "========== 2. 从 git 取清单时同样过滤 =========="
+section "git source is filtered the same way"
 # ==========================================================
 
-# worktree 的 .git 是文件不是目录，不能靠 -d 判断
+# A worktree's .git is a file, not a directory; cannot rely on -d
 ref=$(git -C "$REPO_DIR" rev-parse --verify -q HEAD 2>/dev/null || true)
 if [ -n "$ref" ]; then
-    gen "$WORK/fromgit.sh" --ref "$ref" 2>/dev/null
+    gen "$WORK/fromgit.sh" --ref "$ref" 2>/dev/null || true
     list=$(wants "$WORK/fromgit.sh")
-    expect_absent "git 来源也没有 __pycache__"      "$list" "__pycache__"
-    expect_absent "git 来源也没有 lib/install.sh"   "$list" "lib/install.sh"
-    expect        "git 来源取到了真实文件"          "$list" "lib/wave.py"
+    expect_absent "git source has no __pycache__ either" "$list" "__pycache__"
+    expect_absent "git source has no lib/install.sh either" "$list" "lib/install.sh"
+    expect        "git source picked up real files" "$list" "lib/wave.py"
 else
-    echo "  ·  跳过：$REPO_DIR 不是可用的 git 检出"
+    log "SKIP: $REPO_DIR is not a usable git checkout"
 fi
 
 # ==========================================================
-echo "========== 3. --delta 指向被过滤的文件要报错 =========="
+section "--delta pointing at a filtered file must error"
 # ==========================================================
 
-gen "$WORK/baddelta.sh" --files lib/wave.py cli/help.py --delta pkg/__pycache__ >/dev/null 2>&1
-if [ $? -ne 0 ]; then
-    pass "--delta 里只有被过滤的条目时拒绝生成"
+rc=0
+gen "$WORK/baddelta.sh" --files lib/wave.py cli/help.py --delta pkg/__pycache__ >/dev/null 2>&1 || rc=$?
+if [ "$rc" -ne 0 ]; then
+    pass "--delta containing only filtered entries refuses to generate"
 else
-    fail "--delta 里只有被过滤的条目时竟然生成了"
+    fail "--delta containing only filtered entries generated anyway"
 fi
 
-gen "$WORK/okdelta.sh" --files lib/wave.py cli/help.py --delta cli/help.py >/dev/null 2>&1
-if [ $? -eq 0 ]; then pass "--delta 是合法子集时正常生成"; else fail "--delta 合法却失败"; fi
+rc=0
+gen "$WORK/okdelta.sh" --files lib/wave.py cli/help.py --delta cli/help.py >/dev/null 2>&1 || rc=$?
+if [ "$rc" -eq 0 ]; then pass "--delta as a valid subset generates normally"; else fail "--delta was valid but failed"; fi
 
 # ==========================================================
-echo "========== 4. 清单为空要硬失败 =========="
+section "empty manifest must fail hard"
 # ==========================================================
 
-gen "$WORK/empty.sh" --files pkg/__pycache__ surfboard/__pycache__ >/dev/null 2>&1
-if [ $? -ne 0 ]; then
-    pass "全是脏条目时拒绝生成（而不是产出一份空清单）"
+rc=0
+gen "$WORK/empty.sh" --files pkg/__pycache__ surfboard/__pycache__ >/dev/null 2>&1 || rc=$?
+if [ "$rc" -ne 0 ]; then
+    pass "all-dirty entries refuse to generate (instead of producing an empty manifest)"
 else
-    fail "全是脏条目时竟然生成了空清单"
+    fail "all-dirty entries generated an empty manifest anyway"
 fi
 
 # ==========================================================
-echo "========== 5. 可执行位按扩展名决定 =========="
+section "exec bit decided by extension"
 # ==========================================================
 
-gen "$WORK/exec.sh" --files lib/wave.py lib/selfupdate.sh pkg/unarchive.sh >/dev/null 2>&1
-line_py=$(grep '^    want lib/wave.py' "$WORK/exec.sh")
-line_sh=$(grep '^    want lib/selfupdate.sh' "$WORK/exec.sh")
-expect ".py 不带 +x" "$line_py" "lib/wave.py 0"
-expect ".sh 带 +x"   "$line_sh" "lib/selfupdate.sh 1"
+gen "$WORK/exec.sh" --files lib/wave.py lib/selfupdate.sh pkg/unarchive.sh >/dev/null 2>&1 || true
+line_py=$(grep '^    want lib/wave.py' "$WORK/exec.sh" || true)
+line_sh=$(grep '^    want lib/selfupdate.sh' "$WORK/exec.sh" || true)
+expect ".py has no +x" "$line_py" "lib/wave.py 0"
+expect ".sh has +x"    "$line_sh" "lib/selfupdate.sh 1"
 
 # ==========================================================
-echo "========== 6. --new 的文件必须排到 delta 最前面 =========="
+section "files from --new must go to the front of delta"
 # ==========================================================
-# 新版引入的模块如果排在 delta 靠后，中途失败会留下一棵「import 一个还不存在
-# 的模块」的安装树，而 wave 自己就起不来了 —— 连 selfupdate 都救不回来。
-# 4.1.5 把 lib/tls.py 加进清单时踩到过这个位置问题。
+# If a module introduced in the new version sits late in delta, a midway failure
+# leaves an install tree that imports a module which does not exist yet, and wave
+# itself cannot start -- not even selfupdate can save it. 4.1.5 hit this ordering
+# problem when lib/tls.py was added to the manifest.
 
-delta_lines() {  # 打印 install_delta() 里 want 的顺序
-    awk '/^install_delta\(\) \{/,/^\}/' "$1" | grep '^    want ' | awk '{print $2}'
+delta_lines() {  # print the order of want lines inside install_delta()
+    awk '/^install_delta\(\) \{/,/^\}/' "$1" | grep '^    want ' | awk '{print $2}' || true
 }
 
 gen "$WORK/new.sh" --files lib/wave.py lib/alpha.py pkg/beta.py \
-    --delta lib/wave.py lib/alpha.py pkg/beta.py --new lib/alpha.py >/dev/null
+    --delta lib/wave.py lib/alpha.py pkg/beta.py --new lib/alpha.py >/dev/null || true
 first=$(delta_lines "$WORK/new.sh" | head -1)
 if [ "$first" = "lib/alpha.py" ]; then
-    pass "--new 的文件排在 delta 第一位"
+    pass "--new file is first in delta"
 else
-    fail "--new 没有排到最前（第一位是 ${first:-空}）"
+    fail "--new was not moved to the front (first is ${first:-empty})"
 fi
-expect "delta 的文件一个都没丢" "$(delta_lines "$WORK/new.sh" | wc -l | tr -d ' ')" "3"
+expect "no delta file was dropped" "$(delta_lines "$WORK/new.sh" | wc -l | tr -d ' ')" "3"
 
 gen "$WORK/new2.sh" --files lib/wave.py lib/alpha.py pkg/beta.py \
-    --delta lib/wave.py lib/alpha.py pkg/beta.py --new lib/alpha.py lib/alpha.py >/dev/null
-expect "重复的 --new 项只出现一次" \
-    "$(delta_lines "$WORK/new2.sh" | grep -c 'lib/alpha.py')" "1"
+    --delta lib/wave.py lib/alpha.py pkg/beta.py --new lib/alpha.py lib/alpha.py >/dev/null || true
+expect "duplicate --new entries appear once" \
+    "$(delta_lines "$WORK/new2.sh" | grep -c 'lib/alpha.py' || true)" "1"
 
 gen "$WORK/new3.sh" --files lib/wave.py pkg/beta.py \
-    --delta lib/wave.py pkg/beta.py --new lib/ghost.py >/dev/null
-expect_absent "--new 里不在 delta 的文件被丢掉" "$(delta_lines "$WORK/new3.sh")" "ghost"
+    --delta lib/wave.py pkg/beta.py --new lib/ghost.py >/dev/null || true
+expect_absent "--new entries outside delta are dropped" "$(delta_lines "$WORK/new3.sh")" "ghost"
 
-gen "$WORK/new4.sh" --files lib/wave.py pkg/beta.py --new lib/ghost.py >/dev/null
-expect_absent "没给 --delta 时 --new 不会凭空加文件" "$(delta_lines "$WORK/new4.sh")" "ghost"
+gen "$WORK/new4.sh" --files lib/wave.py pkg/beta.py --new lib/ghost.py >/dev/null || true
+expect_absent "without --delta, --new does not add files from nowhere" "$(delta_lines "$WORK/new4.sh")" "ghost"
 
 # ==========================================================
-echo "========== 7. 报错里的地址要打码 =========="
+section "URLs in error messages must be redacted"
 # ==========================================================
 
-# 把模板里的 redact_url 单独抽出来测，不必跑完整脚本
+# Extract redact_url from the template and test it alone, no need to run the whole script
 sed -n '/^redact_url() {/,/^}/p' "$TEMPLATE" > "$WORK/ru.sh"
 if grep -q '^redact_url() {' "$WORK/ru.sh"; then
-    pass "模板里有 redact_url"
+    pass "the template has redact_url"
 
     secret_user="alice"
     secret_pass="s3cr3tWith@At"
-    masked=$(/bin/bash -c "source '$WORK/ru.sh'; redact_url 'https://$secret_user:$secret_pass@mirror.repohub.top/MacWave/core/4.1/lib/wave.py'")
-    expect_absent "密码被隐去"       "$masked" "$secret_pass"
-    expect        "用户名打码成形"   "$masked" ":***@"
-    expect        "主机与路径保留"   "$masked" "mirror.repohub.top/MacWave/core/4.1/lib/wave.py"
+    masked=$(/bin/bash -c "source '$WORK/ru.sh'; redact_url 'https://$secret_user:$secret_pass@mirror.repohub.top/MacWave/core/4.1/lib/wave.py'" || true)
+    expect_absent "password hidden"       "$masked" "$secret_pass"
+    expect        "username masked to form" "$masked" ":***@"
+    expect        "host and path kept"    "$masked" "mirror.repohub.top/MacWave/core/4.1/lib/wave.py"
 
     plain="https://mirror.repohub.top/MacWave/core/4.1/lib/wave.py"
-    same=$(/bin/bash -c "source '$WORK/ru.sh'; redact_url '$plain'")
-    if [ "$same" = "$plain" ]; then pass "无凭据的地址原样返回"; else fail "无凭据的地址被改坏了：$same"; fi
+    same=$(/bin/bash -c "source '$WORK/ru.sh'; redact_url '$plain'" || true)
+    if [ "$same" = "$plain" ]; then pass "a URL without credentials is returned unchanged"; else fail "a URL without credentials was mangled: $same"; fi
 
-    # 路径里的 @ 是合法文件名字符（jq@1.8.2.arm64），不能被当成密码位置
+    # @ in the path is a valid filename character (jq@1.8.2.arm64), must not be taken as the password position
     withat="https://mirror.repohub.top/MacWave/bottle/jq/jq@1.8.2.arm64"
-    same=$(/bin/bash -c "source '$WORK/ru.sh'; redact_url '$withat'")
-    if [ "$same" = "$withat" ]; then pass "路径里的 @ 不被误判"; else fail "路径里的 @ 把地址改坏了：$same"; fi
+    same=$(/bin/bash -c "source '$WORK/ru.sh'; redact_url '$withat'" || true)
+    if [ "$same" = "$withat" ]; then pass "@ in the path is not misjudged"; else fail "@ in the path mangled the URL: $same"; fi
 else
-    fail "模板里找不到 redact_url"
+    fail "redact_url not found in the template"
 fi
 
 # ==========================================================
-echo "========== 8. 文件下不到必须让整次更新失败 =========="
+section "missing files must fail the whole update"
 # ==========================================================
 
 if command -v python3 >/dev/null 2>&1; then
     mkdir -p "$WORK/www/main/lib" "$WORK/www/main/pkg" "$WORK/www/main/config"
     printf 'new configerror\n' > "$WORK/www/main/config/configerror.py"
     printf 'new linker\n'      > "$WORK/www/main/pkg/linker.py"
-    # 第三个文件故意不放在服务端
-    gen "$WORK/fail.sh" --files config/configerror.py pkg/linker.py pkg/missing.py >/dev/null 2>&1
+    # The third file is deliberately absent from the server
+    gen "$WORK/fail.sh" --files config/configerror.py pkg/linker.py pkg/missing.py >/dev/null 2>&1 || true
 
     PORT=$(( 18900 + (RANDOM % 500) ))
     ( cd "$WORK/www" && exec python3 -m http.server "$PORT" --bind 127.0.0.1 ) >/dev/null 2>&1 &
     server_pid=$!
-    # 等端口起来
+    # Wait for the port to come up
     for _ in $(seq 1 40); do
         if python3 -c "import socket,sys; s=socket.socket(); s.settimeout(0.2); sys.exit(0 if s.connect_ex(('127.0.0.1',$PORT))==0 else 1)"; then
             break
@@ -233,57 +250,59 @@ if command -v python3 >/dev/null 2>&1; then
     done
 
     mkdir -p "$WORK/install/lib"
-    printf 'old wave\n' > "$WORK/install/lib/wave.py"   # 让它走 install_delta
+    printf 'old wave\n' > "$WORK/install/lib/wave.py"   # make it take install_delta
 
+    rc=0
     out=$(MACWAVE_INSTALL_DIR="$WORK/install" \
           MACWAVE_CORE_URL="http://127.0.0.1:$PORT" \
           MACWAVE_BRANCH=main \
           MACWAVE_CURRENT_VERSION=9.9.8 \
-          /bin/bash "$WORK/fail.sh" 2>&1)
-    rc=$?
+          /bin/bash "$WORK/fail.sh" 2>&1) || rc=$?
 
     if [ "$rc" -ne 0 ]; then
-        pass "有文件 404 时整次更新失败（退出码 ${rc}）"
+        pass "a 404 on any file fails the whole update (exit ${rc})"
     else
-        fail "有文件 404 却报告成功 —— 客户端会写 var/config.sh 留下残缺安装树"
+        fail "a 404 was reported as success -- the client writes var/config.sh leaving a broken tree"
     fi
-    expect "报错点名了缺的那个文件" "$out" "pkg/missing.py"
-    expect_absent "报错里没有明文密码" "$out" "no-such-secret"
+    expect "the error names the missing file" "$out" "pkg/missing.py"
+    expect_absent "the error has no plaintext password" "$out" "no-such-secret"
 
-    # 全部存在时必须成功
-    gen "$WORK/ok.sh" --files config/configerror.py pkg/linker.py >/dev/null 2>&1
+    # Must succeed when all files exist
+    gen "$WORK/ok.sh" --files config/configerror.py pkg/linker.py >/dev/null 2>&1 || true
+    rc=0
     out=$(MACWAVE_INSTALL_DIR="$WORK/install" \
           MACWAVE_CORE_URL="http://127.0.0.1:$PORT" \
           MACWAVE_BRANCH=main \
           MACWAVE_CURRENT_VERSION=9.9.8 \
-          /bin/bash "$WORK/ok.sh" 2>&1)
-    rc=$?
-    if [ "$rc" -eq 0 ]; then pass "文件齐全时正常成功"; else fail "文件齐全却失败（退出码 ${rc}）"; fi
+          /bin/bash "$WORK/ok.sh" 2>&1) || rc=$?
+    if [ "$rc" -eq 0 ]; then pass "succeeds normally when all files exist"; else fail "failed even though all files exist (exit ${rc})"; fi
 
     kill "$server_pid" 2>/dev/null || true
     wait "$server_pid" 2>/dev/null || true
 else
-    echo "  ·  跳过：没有 python3 起本地服务"
+    log "SKIP: no python3 to start a local server"
 fi
 
 # ==========================================================
-echo "========== 9. 就位与 +x 失败也必须失败 =========="
+section "placement and +x failures must fail too"
 # ==========================================================
 
-# chmod 失败（例如安装树是 root 装的、当前用户只是 sudo 拿到了写权限）
-# 以前是静默忽略 —— 用户随后看到「命令找不到」，比下载失败难懂得多。
+# chmod failure (e.g. install tree owned by root, current user only got write access via sudo)
+# used to be silently ignored -- the user then saw "command not found", much harder
+# to understand than a download failure.
 if command -v chflags >/dev/null 2>&1; then
-    # 必须放在客户端真正会去取的路径上（branch=main → /main/lib/wave.py），
-    # 否则先 404，测到的就不是 mv 失败而是下载失败了
+    # Must be at the path the client really fetches (branch=main -> /main/lib/wave.py),
+    # otherwise the first issue would be a 404, and we would test download failure,
+    # not mv failure
     mkdir -p "$WORK/www/main/lib"
     printf 'new wave\n' > "$WORK/www/main/lib/wave.py"
-    gen "$WORK/ex.sh" --files lib/wave.py >/dev/null 2>&1
+    gen "$WORK/ex.sh" --files lib/wave.py >/dev/null 2>&1 || true
     mkdir -p "$WORK/install2/lib"
     printf 'old\n' > "$WORK/install2/lib/wave.py"
-    # 目标文件不可变 → mv 覆盖会失败
-    chflags uchg "$WORK/install2/lib/wave.py" 2>/dev/null
+    # Target file immutable -> mv overwrite fails
+    chflags uchg "$WORK/install2/lib/wave.py" 2>/dev/null || true
 
-    PORT2=$(( PORT + 1 ))
+    PORT2=$(( ${PORT:-19100} + 1 ))
     ( cd "$WORK/www" && exec python3 -m http.server "$PORT2" --bind 127.0.0.1 ) >/dev/null 2>&1 &
     server2=$!
     for _ in $(seq 1 40); do
@@ -291,35 +310,38 @@ if command -v chflags >/dev/null 2>&1; then
         sleep 0.1
     done
 
+    rc=0
     out=$(MACWAVE_INSTALL_DIR="$WORK/install2" \
           MACWAVE_CORE_URL="http://127.0.0.1:$PORT2" MACWAVE_BRANCH=main \
-          MACWAVE_CURRENT_VERSION=9.9.8 bash "$WORK/ex.sh" 2>&1)
-    rc=$?
+          MACWAVE_CURRENT_VERSION=9.9.8 bash "$WORK/ex.sh" 2>&1) || rc=$?
     if [ "$rc" -ne 0 ]; then
-        pass "mv 覆盖失败时整次更新失败"
+        pass "mv overwrite failure fails the whole update"
     else
-        fail "mv 失败却报告成功"
+        fail "mv failure was reported as success"
     fi
-    expect "报错说明了是 mv 出问题" "$out" "move"
+    expect "the error says it was an mv problem" "$out" "move"
 
     chflags nouchg "$WORK/install2/lib/wave.py" 2>/dev/null || true
     kill "$server2" 2>/dev/null || true
     wait "$server2" 2>/dev/null || true
 else
-    echo "  ·  跳过：没有 chflags，无法可靠制造 mv 失败"
+    log "SKIP: no chflags, cannot reliably force mv failure"
 fi
 
 # ==========================================================
 echo
-echo "========== 10. 子目录要被递归列举 =========="
-# 加一个顶层组件（例如把传输层拆成 net/）时，清单生成器如果还用不递归的
-# `git ls-tree`，子目录只会出现它自己的名字 `lib/net` —— 那是一条「文件」，
-# 客户端会去 curl 它并拿到 404，安装直接失败。这里用一棵带子目录的临时仓库
-# 钉住递归行为。
+section "subdirectories must be listed recursively"
+# When adding a top-level component (e.g. splitting transport into net/), if the
+# manifest generator still used non-recursive `git ls-tree`, a subdirectory would
+# appear only as its own name `lib/net` -- a "file" the client curls and gets 404
+# for, making the install fail outright. A temporary repo with a subdirectory
+# pins the recursive behavior.
 NESTED_REPO="$WORK/nested-repo"
 rm -rf "$NESTED_REPO"
-# 组件目录按清单建：清单里加了新组件（net/ 就是一个），这里自动跟上。
-# 资源目录（man/、info/）同样要建 —— 它们也在安装清单里，缺了生成器会直接报错。
+# Component directories come from the list: when a new component is added (net/ is
+# one), this follows automatically. Resource directories (man/, info/) must be
+# created too -- they are in the install manifest, and the generator errors if
+# they are missing.
 for component in $(sed -e 's/#.*//' "$REPO_DIR/scripts/components.txt"); do
     mkdir -p "$NESTED_REPO/$component"
     printf '# %s\n' "$component" > "$NESTED_REPO/$component/sample.py"
@@ -332,7 +354,7 @@ mkdir -p "$NESTED_REPO/lib/nested"
 printf 'a = 1\n' > "$NESTED_REPO/lib/a.py"
 printf 'b = 2\n' > "$NESTED_REPO/lib/nested/tls.py"
 (cd "$NESTED_REPO" && git init -q . && git add -A \
-    && git -c user.email=t@example.com -c user.name=t commit -qm init) 2>/dev/null
+    && git -c user.email=t@example.com -c user.name=t commit -qm init) 2>/dev/null || true
 
 NESTED_LIST="$("$PYTHON" - "$REPO_DIR" "$NESTED_REPO" <<'PY'
 import importlib.util
@@ -343,37 +365,38 @@ repo, temp = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
 spec = importlib.util.spec_from_file_location("builder", repo / "scripts" / "build_update_commands.py")
 module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
-module.REPO_DIR = temp          # 只换仓库根，其余逻辑照旧
+module.REPO_DIR = temp          # only replace the repo root, all other logic unchanged
 for path in module.files_from_git("HEAD") or []:
     print(path)
 PY
-)"
+)" || true
 
 if grep -qx "lib/nested/tls.py" <<< "$NESTED_LIST"; then
-    pass "子目录里的文件被递归列出"
+    pass "files in subdirectories are listed recursively"
 else
-    fail "子目录里的文件没被列出（清单：$(echo "$NESTED_LIST" | tr '\n' ' ')）"
+    fail "files in subdirectories were not listed (manifest: $(echo "$NESTED_LIST" | tr '\n' ' '))"
 fi
 if grep -qx "lib/nested" <<< "$NESTED_LIST"; then
-    fail "把目录当成了文件列进清单（客户端会 404）"
+    fail "a directory was listed as a file in the manifest (the client would 404)"
 else
-    pass "目录本身没有被当成文件"
+    pass "a directory itself is not treated as a file"
 fi
 
 # ==========================================================
 echo
-echo "========== 11. 迁移段清掉旧位置的传输层模块 =========="
-# 4.1.6 把 tls/timeouts/domains 从 lib/ 搬到 net/。老用户升级时新文件由
-# install_delta 下到 net/，旧位置的同名文件要靠迁移段删掉 —— 留在那儿等于安装树里
-# 有两份 tls.py，下次改策略很容易改到没人用的那一份。
+section "migration section removes transport modules from their old location"
+# 4.1.6 moved tls/timeouts/domains from lib/ to net/. On upgrade the new files are
+# downloaded to net/ by install_delta; the old same-named files must be removed by
+# the migration section -- leaving them means two copies of tls.py in the install
+# tree, and the next policy change easily edits the unused one.
 if command -v python3 >/dev/null 2>&1; then
     mkdir -p "$WORK/www3/main/net"
     printf 'new tls\n' > "$WORK/www3/main/net/tls.py"
-    gen "$WORK/migrate.sh" --files net/tls.py >/dev/null 2>&1
+    gen "$WORK/migrate.sh" --files net/tls.py >/dev/null 2>&1 || true
 
     INSTALL3="$WORK/install3"
     mkdir -p "$INSTALL3/lib"
-    printf 'old wave\n' > "$INSTALL3/lib/wave.py"          # 让它走 install_delta
+    printf 'old wave\n' > "$INSTALL3/lib/wave.py"          # make it take install_delta
     printf 'old tls\n' > "$INSTALL3/lib/tls.py"
     printf 'old timeouts\n' > "$INSTALL3/lib/timeouts.py"
     printf 'old domains\n' > "$INSTALL3/lib/domains.py"
@@ -388,46 +411,48 @@ if command -v python3 >/dev/null 2>&1; then
         sleep 0.1
     done
 
+    rc=0
     out=$(MACWAVE_INSTALL_DIR="$INSTALL3" \
           MACWAVE_CORE_URL="http://127.0.0.1:$PORT3" \
           MACWAVE_BRANCH=main \
           MACWAVE_CURRENT_VERSION=4.1.5 \
-          /bin/bash "$WORK/migrate.sh" 2>&1)
-    rc=$?
+          /bin/bash "$WORK/migrate.sh" 2>&1) || rc=$?
 
     kill "$server3" 2>/dev/null || true
     wait "$server3" 2>/dev/null || true
 
     if [ "$rc" -eq 0 ]; then
-        pass "有迁移段时升级仍然成功"
+        pass "upgrade still succeeds with a migration section"
     else
-        fail "迁移段让升级失败了（退出码 ${rc}）：$(printf '%.160s' "$out")"
+        fail "the migration section made the upgrade fail (exit ${rc}): $(printf '%.160s' "$out")"
     fi
-    expect "新位置的文件已落地" "$(cat "$INSTALL3/net/tls.py" 2>/dev/null)" "new tls"
+    expect "the file at the new location landed" "$(cat "$INSTALL3/net/tls.py" 2>/dev/null)" "new tls"
     for stale in lib/tls.py lib/timeouts.py lib/domains.py; do
         if [ -e "$INSTALL3/$stale" ]; then
-            fail "旧文件还在：$stale"
+            fail "stale file still exists: $stale"
         else
-            pass "旧文件已清理：$stale"
+            pass "stale file cleaned up: $stale"
         fi
     done
 else
-    echo "  ·  跳过：没有 python3 起本地服务"
+    log "SKIP: no python3 to start a local server"
 fi
 
 # ==========================================================
 echo
-echo "========== 12. 安装树不完整必须自愈（不能只信 var/config.sh）=========="
-# 2026-11-15 真机上出现过：wave 一启动就 ModuleNotFoundError，因为树里
-# lib/configerror.py 被上一条迁移删了、lib/wave.py 却还是旧版的。
-# 当时无论怎么重装都没用 —— 脚本只判断 lib/wave.py 在不在，于是永远走增量
-# （那次增量只有 1 个文件），而 var/config.sh 说「已经是这个版本」时更是直接
-# 返回 "Already at"，连下载都不做。四条断言把自愈行为钉死。
+section "incomplete install tree must self-heal (do not trust var/config.sh alone)"
+# On 2026-11-15 a real machine showed: wave failed with ModuleNotFoundError on
+# startup, because the previous migration removed lib/configerror.py while
+# lib/wave.py was still the old version. Reinstalling did not help either way --
+# the script only checked whether lib/wave.py existed, so it always took the
+# incremental path (1 file that time), and when var/config.sh claimed "already
+# this version" it returned "Already at" without even downloading. Four
+# assertions pin the self-heal behavior.
 if command -v python3 >/dev/null 2>&1; then
     mkdir -p "$WORK/www4/main/lib"
     printf 'new a\n' > "$WORK/www4/main/lib/a.py"
     printf 'new b\n' > "$WORK/www4/main/lib/b.py"
-    gen "$WORK/heal.sh" --files lib/a.py lib/b.py >/dev/null 2>&1
+    gen "$WORK/heal.sh" --files lib/a.py lib/b.py >/dev/null 2>&1 || true
 
     PORT4=$(( 20000 + (RANDOM % 400) ))
     ( cd "$WORK/www4" && exec python3 -m http.server "$PORT4" --bind 127.0.0.1 ) >/dev/null 2>&1 &
@@ -439,7 +464,7 @@ if command -v python3 >/dev/null 2>&1; then
         sleep 0.1
     done
 
-    heal() {  # heal <安装目录> <当前版本> [FULL_INSTALL]
+    heal() {  # heal <install-dir> <current-version> [FULL_INSTALL]
         MACWAVE_INSTALL_DIR="$1" \
         MACWAVE_CORE_URL="http://127.0.0.1:$PORT4" \
         MACWAVE_BRANCH=main \
@@ -449,63 +474,60 @@ if command -v python3 >/dev/null 2>&1; then
         /bin/bash "$WORK/heal.sh" 2>&1
     }
 
-    # A) 树完整 + 版本号已到位 → 应该什么都不做
+    # A) tree complete + version already at target -> do nothing
     I_A="$WORK/heal-a"; mkdir -p "$I_A/lib"
     printf 'w\n' > "$I_A/lib/wave.py"; printf 'old a\n' > "$I_A/lib/a.py"; printf 'old b\n' > "$I_A/lib/b.py"
-    out=$(heal "$I_A" 9.9.9)
-    expect "完整树且版本相同 → Already at" "$out" "Already at 9.9.9"
+    out=$(heal "$I_A" 9.9.9 || true)
+    expect "complete tree and same version -> Already at" "$out" "Already at 9.9.9"
     if [[ "$(cat "$I_A/lib/a.py")" == "old a" ]]; then
-        pass "完整树且版本相同时没有重下文件"
+        pass "complete tree and same version did not re-download files"
     else
-        fail "完整树且版本相同时不该重下文件"
+        fail "complete tree and same version must not re-download files"
     fi
 
-    # B) 版本号已到位但文件缺一个 → 必须修，而不是 "Already at"
+    # B) version at target but one file missing -> must heal, not "Already at"
     I_B="$WORK/heal-b"; mkdir -p "$I_B/lib"
     printf 'w\n' > "$I_B/lib/wave.py"; printf 'old a\n' > "$I_B/lib/a.py"
-    out=$(heal "$I_B" 9.9.9)
-    expect_absent "版本号到位但缺文件时不说 Already at" "$out" "Already at"
+    out=$(heal "$I_B" 9.9.9 || true)
+    expect_absent "missing file with version at target does not say Already at" "$out" "Already at"
     if [[ "$(cat "$I_B/lib/b.py" 2>/dev/null)" == "new b" ]]; then
-        pass "缺的文件被补上了（版本号相同也照样修）"
+        pass "the missing file was filled in (heals even at the same version)"
     else
-        fail "缺的文件没被补上 —— 这棵树永远修不好"
+        fail "the missing file was not filled in -- this tree can never be repaired"
     fi
 
-    # C) 版本不同、树又不完整 → 走全量，不走增量
+    # C) version differs and tree incomplete -> full install, not delta
     I_C="$WORK/heal-c"; mkdir -p "$I_C/lib"
     printf 'w\n' > "$I_C/lib/wave.py"
-    out=$(heal "$I_C" 1.0.0)
-    expect "树不完整时走全量" "$out" "reinstalling all of MacWave 9.9.9"
+    out=$(heal "$I_C" 1.0.0 || true)
+    expect "incomplete tree takes the full path" "$out" "reinstalling all of MacWave 9.9.9"
     if [[ -f "$I_C/lib/a.py" && -f "$I_C/lib/b.py" ]]; then
-        pass "全量把缺的文件都装上了"
+        pass "the full install added all missing files"
     else
-        fail "全量之后仍然缺文件"
+        fail "files are still missing after the full install"
     fi
 
-    # D) MACWAVE_FULL_INSTALL=1 → 即使树完整、版本相同也重装全部
+    # D) MACWAVE_FULL_INSTALL=1 -> reinstall everything even if tree complete and version same
     I_D="$WORK/heal-d"; mkdir -p "$I_D/lib"
     printf 'w\n' > "$I_D/lib/wave.py"; printf 'old a\n' > "$I_D/lib/a.py"; printf 'old b\n' > "$I_D/lib/b.py"
-    out=$(heal "$I_D" 9.9.9 1)
-    expect "强制全量不问版本号" "$out" "Installing MacWave 9.9.9"
+    out=$(heal "$I_D" 9.9.9 1 || true)
+    expect "forced full install ignores the version number" "$out" "Installing MacWave 9.9.9"
     if [[ "$(cat "$I_D/lib/a.py")" == "new a" ]]; then
-        pass "强制全量真的覆盖了旧文件"
+        pass "forced full install really overwrote old files"
     else
-        fail "强制全量没有覆盖旧文件"
+        fail "forced full install did not overwrite old files"
     fi
 
     kill "$server4" 2>/dev/null || true
     wait "$server4" 2>/dev/null || true
 else
-    echo "  ·  跳过：没有 python3 起本地服务"
+    log "SKIP: no python3 to start a local server"
 fi
 
 # ==========================================================
 # ==========================================================
 echo
-echo "=========================================="
-echo -e "🌊 Passed: $PASSED"
-echo -e "🌊 Failed: $FAILED"
-echo "=========================================="
-
+section "Summary"
+log "Passed: $PASSED"
+log "Failed: $FAILED"
 [[ "$FAILED" -eq 0 ]] || exit 1
-echo -e "${GREEN}🌊 All update_commands tests passed${RESET}"

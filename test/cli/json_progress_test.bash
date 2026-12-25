@@ -1,72 +1,89 @@
 #!/bin/bash
 
 # json_progress_test.bash
-# `--json-progress`：安装过程必须是**纯 NDJSON**（一行一个 JSON 对象）。
+# `--json-progress`: the install process must be **pure NDJSON** (one JSON object per line).
 #
-# 钉住四件事：
-#   1. stdout 上每一行都能被 json.loads 读回，且没有一行是给人看的文本；
-#   2. 事件按 plan → step → progress → done 的次序出现（progress 的 total > 0，
-#      且百分比落在 0–100）；
-#   3. 失败时有 error 事件，退出码仍然非 0（事件不替代退出码）；
-#   4. 只读命令（list）上给 --json-progress 会被拒绝，并且表明它属于哪几条命令。
+# Pins four things:
+#   1. every line on stdout parses back with json.loads, and no line is human text;
+#   2. events appear in plan -> step -> progress -> done order (progress total > 0,
+#      and percent falls in 0-100);
+#   3. on failure there is an error event, and the exit code is still nonzero (events do
+#      not replace the exit code);
+#   4. giving --json-progress to a read-only command (list) is rejected, and says which
+#      commands it belongs to.
 #
-# 全程离线：假索引 + 假镜像都起在 127.0.0.1 上，不碰真实安装。
+# Fully offline: both the fake index and fake mirror run on 127.0.0.1, never touching a
+# real install.
 
-# 语言：wave 会按 locale / 系统首选语言自动切中文，英文断言因此会随开发者的
-# 系统语言漂。这里钉成英文。
+# Language: wave switches to Chinese based on locale / system preferred language, so
+# English assertions drift with the developer's system language. Pin it to English here.
 unset MACWAVE_LANG LC_ALL LC_MESSAGES
 export LANG=en_US.UTF-8
 
-set -u
-
-RED_BOLD='\033[1;31m'
-GREEN='\033[32m'
-YELLOW='\033[33m'
-RESET='\033[0m'
+set -eEuo pipefail
+set -x
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
 source "$REPO_DIR/scripts/components.sh"
 WAVE_SRC="$REPO_DIR/lib/wave.py"
 
+TEST_DIR="/tmp/sw_json_progress"
+RESULTS="$TEST_DIR/results/json_progress.log"
+rm -rf "$TEST_DIR"; mkdir -p "$TEST_DIR/results"
+log() { echo -e "$1" | tee -a "$RESULTS"; }
+section() { log "===CONTENT==="; log "$1"; }
+
 PASSED=0
 FAILED=0
-pass() { echo -e "  ${GREEN}✅ $1${RESET}"; PASSED=$((PASSED + 1)); }
-fail() { echo -e "  ${RED_BOLD}❌ $1${RESET}"; FAILED=$((FAILED + 1)); }
+pass() { log "PASS: $1"; PASSED=$((PASSED + 1)); }
+fail() { log "FAIL: $1"; FAILED=$((FAILED + 1)); }
 
+WAVE_MARK=$'\360\237\214\212'
+
+set +x
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/json_progress_test.XXXXXX")
+set -x
 HTTP_PID=""
 cleanup() {
-    [[ -n "$HTTP_PID" ]] && kill "$HTTP_PID" 2>/dev/null
+    if [[ -n "$HTTP_PID" ]]; then
+        kill "$HTTP_PID" 2>/dev/null || true
+    fi
     rm -rf "$WORK"
 }
 trap cleanup EXIT
 
-# -------------------- 沙箱 --------------------
+# -------------------- sandbox --------------------
 
 HOME_DIR="$WORK/home"
 TEST_ROOT="$WORK/root"
 mkdir -p "$HOME_DIR" "$TEST_ROOT"
 export MACWAVE_TEST="$TEST_ROOT"
+set +x
 BASE="$(sandbox_prefix "$TEST_ROOT")"
+set -x
 mkdir -p "$BASE/var" "$BASE/downloads/tmp" "$BASE/bin" "$BASE/Shore"
 copy_components "$BASE/" >/dev/null
 printf "MACWAVE_VERSION='4.99.0'\n" > "$BASE/var/config.sh"
 
+set +x
 BOTTLE_TAG="$(host_bottle_tag)"
+set -x
 
-# -------------------- 假索引与假镜像 --------------------
+# -------------------- fake index and fake mirror --------------------
 
 MIRROR="$WORK/mirror"
 INDEX="$MIRROR/index"
 BOTTLE="$MIRROR/bottle"
 mkdir -p "$INDEX/hello" "$BOTTLE/hello"
 
-# 载荷：一个裸可执行文件（没有扩展名），与索引里的 file 字段同名。
+# Payload: a bare executable (no extension) with the same name as the index file field.
 PAYLOAD="$BOTTLE/hello/hello@1.0.$BOTTLE_TAG"
 printf '#!/bin/sh\necho hello\n' > "$PAYLOAD"
 chmod +x "$PAYLOAD"
+set +x
 SHA=$(python3 -c 'import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "$PAYLOAD")
+set -x
 
 printf 'hello\n' > "$INDEX/versions"
 printf '_hello@1.0.%s\n_hello@common\n' "$BOTTLE_TAG" > "$INDEX/hello/versions"
@@ -85,15 +102,17 @@ url: "https://example.invalid/hello"
 min_os: "12.0"
 EOF
 
+set +x
 PORT=$(python3 - <<'PY'
 import socket
 s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1]); s.close()
 PY
 )
+set -x
 ( cd "$MIRROR" && exec python3 -m http.server "$PORT" --bind 127.0.0.1 >/dev/null 2>&1 ) &
 HTTP_PID=$!
-for _ in $(seq 1 40); do
-    curl -sf -o /dev/null "http://127.0.0.1:$PORT/index/versions" && break
+for _ in {1..40}; do
+    if curl -sf -o /dev/null "http://127.0.0.1:$PORT/index/versions"; then break; fi
     sleep 0.1
 done
 
@@ -106,24 +125,25 @@ wave() {
         python3 "$BASE/lib/wave.py" "$@"
 }
 
-# -------------------- 1. 成功路径 --------------------
+# -------------------- success path --------------------
 
-echo "========== 1. 成功安装：stdout 只有 NDJSON =========="
+section "Successful install: stdout is NDJSON only"
 
 EVENTS="$WORK/events.ndjson"
 ERRLOG="$WORK/stderr.txt"
 if wave install hello --json-progress >"$EVENTS" 2>"$ERRLOG"; then
-    pass "install --json-progress 退出码 0"
+    pass "install --json-progress exit code 0"
 else
-    fail "install --json-progress 失败；stderr 前 400 字：$(head -c 400 "$ERRLOG")"
+    fail "install --json-progress failed; first 400 chars of stderr: $(head -c 400 "$ERRLOG")"
 fi
 
 if [ -s "$EVENTS" ]; then
-    pass "stdout 上有事件"
+    pass "stdout has events"
 else
-    fail "stdout 一个字节都没有"
+    fail "stdout is completely empty"
 fi
 
+set +x
 problems=$(python3 - "$EVENTS" <<'PY'
 import json, sys
 
@@ -134,82 +154,83 @@ for number, line in enumerate(lines, 1):
     try:
         event = json.loads(line)
     except json.JSONDecodeError as error:
-        problems.append(f"第 {number} 行不是 JSON（{error}）：{line[:80]}")
+        problems.append(f"line {number} is not JSON ({error}): {line[:80]}")
         continue
     if not isinstance(event, dict) or "event" not in event:
-        problems.append(f"第 {number} 行没有 event 字段：{line[:80]}")
+        problems.append(f"line {number} has no event field: {line[:80]}")
         continue
     events.append(event)
 
 kinds = [event["event"] for event in events]
 if not events:
-    problems.append("没有任何事件")
+    problems.append("no events at all")
 else:
     if kinds[0] != "plan":
-        problems.append(f"第一条事件应当是 plan，实际是 {kinds[0]}")
+        problems.append(f"first event should be plan, got {kinds[0]}")
     if "plan" in kinds and "steps" not in events[0]:
-        problems.append("plan 事件没有 steps")
+        problems.append("plan event has no steps")
     for wanted in ("step", "progress", "done"):
         if wanted not in kinds:
-            problems.append(f"缺少 {wanted} 事件（实际：{kinds}）")
+            problems.append(f"missing {wanted} event (actual: {kinds})")
 
 progress = [event for event in events if event["event"] == "progress"]
 if progress:
     if not all(event.get("total") for event in progress):
-        problems.append("progress 事件的 total 为空 —— GUI 画不了进度")
+        problems.append("progress event has empty total -- GUI cannot draw progress")
     bad = [event for event in progress
            if not isinstance(event.get("percent"), int) or not 0 <= event["percent"] <= 100]
     if bad:
-        problems.append(f"percent 越界或不是整数：{bad[:2]}")
+        problems.append(f"percent out of range or not an integer: {bad[:2]}")
 else:
-    problems.append("没有 progress 事件")
+    problems.append("no progress event")
 
 done = [event for event in events if event["event"] == "done"]
 if done:
     if done[-1].get("package") != "hello" or done[-1].get("version") != "1.0":
-        problems.append(f"done 事件内容不对：{done[-1]}")
+        problems.append(f"done event content is wrong: {done[-1]}")
 else:
-    problems.append("没有 done 事件")
+    problems.append("no done event")
 
 if "error" in kinds:
-    problems.append(f"成功安装却发了 error 事件：{[e for e in events if e['event'] == 'error'][:1]}")
+    problems.append(f"successful install emitted an error event: {[e for e in events if e['event'] == 'error'][:1]}")
 
 print("; ".join(problems))
 PY
-)
+) || true
+set -x
 if [ -z "$problems" ]; then
-    pass "事件流结构正确（plan/step/progress/done，无 error）"
+    pass "event stream structure is correct (plan/step/progress/done, no error)"
 else
     fail "$problems"
 fi
 
-if grep -q '🌊' "$EVENTS"; then
-    fail "stdout 里混进了人读的输出（含 🌊）"
+if grep -qF "$WAVE_MARK" "$EVENTS"; then
+    fail "human output leaked into stdout (contains the wave mark)"
 else
-    pass "人读的输出没有混进 stdout"
+    pass "human output did not leak into stdout"
 fi
 
 if [ -x "$BASE/bin/hello" ]; then
-    pass "包确实装上了（bin/hello 可执行）"
+    pass "package was actually installed (bin/hello executable)"
 else
-    fail "包没有装上（bin/hello 不存在或不可执行）"
+    fail "package was not installed (bin/hello missing or not executable)"
 fi
 
-# -------------------- 2. 失败路径 --------------------
+# -------------------- failure path --------------------
 
-echo
-echo "========== 2. 失败：error 事件 + 非 0 退出码 =========="
+section "Failure: error event + nonzero exit code"
 
 FAIL_LOG="$WORK/fail.ndjson"
 FAIL_ERR="$WORK/fail.stderr"
-wave install no_such_package_xyz --json-progress >"$FAIL_LOG" 2>"$FAIL_ERR"
-RC=$?
+RC=0
+wave install no_such_package_xyz --json-progress >"$FAIL_LOG" 2>"$FAIL_ERR" || RC=$?
 if [ "$RC" -ne 0 ]; then
-    pass "失败时退出码非 0（${RC}）"
+    pass "nonzero exit code on failure (${RC})"
 else
-    fail "失败时退出码竟然是 0"
+    fail "exit code was 0 on failure"
 fi
 
+set +x
 problems=$(python3 - "$FAIL_LOG" <<'PY'
 import json, sys
 
@@ -220,58 +241,61 @@ for number, line in enumerate(lines, 1):
     try:
         event = json.loads(line)
     except json.JSONDecodeError as error:
-        problems.append(f"第 {number} 行不是 JSON（{error}）：{line[:80]}")
+        problems.append(f"line {number} is not JSON ({error}): {line[:80]}")
         continue
     if event.get("event") == "error":
         errors.append(event)
 
 if not errors:
-    problems.append("没有 error 事件")
+    problems.append("no error event")
 elif not errors[-1].get("message"):
-    problems.append("error 事件没有 message")
+    problems.append("error event has no message")
 elif not errors[-1].get("code"):
-    problems.append("error 事件没有 code（界面只能去匹配文案）")
+    problems.append("error event has no code (the UI can only match on text)")
 print("; ".join(problems))
 PY
-)
+) || true
+set -x
 if [ -z "$problems" ]; then
-    pass "失败时发出 error 事件，且带 message 与 code"
+    pass "failure emits an error event with message and code"
 else
     fail "$problems"
 fi
 
-# -------------------- 3. 只读命令拒绝该旗标 --------------------
+# -------------------- read-only command rejects the flag --------------------
 
-echo
-echo "========== 3. list 不接受 --json-progress =========="
+section "list does not accept --json-progress"
 
-out=$(wave list --json-progress 2>&1)
-rc=$?
+rc=0
+set +x
+out=$(wave list --json-progress 2>&1) || rc=$?
+set -x
 if [ "$rc" -ne 0 ]; then
-    pass "wave list --json-progress 被拒绝"
+    pass "wave list --json-progress is rejected"
 else
-    fail "wave list --json-progress 竟然成功了：$out"
+    fail "wave list --json-progress unexpectedly succeeded: $out"
 fi
 case "$out" in
-    *"only applies to"*) pass "提示说明它属于哪几条命令" ;;
-    *) fail "提示没有说明适用范围：$out" ;;
+    *"only applies to"*) pass "the hint says which commands it belongs to" ;;
+    *) fail "the hint does not say the scope: $out" ;;
 esac
 
-# -------------------- 4. 帮助里列出了旗标 --------------------
+# -------------------- help lists the flag --------------------
 
-echo
-echo "========== 4. 帮助 =========="
+section "Help"
 
-help_out=$(wave install --help 2>&1)
+set +x
+help_out=$(wave install --help 2>&1) || true
+set -x
 case "$help_out" in
-    *"--json-progress"*) pass "install --help 列出了 --json-progress" ;;
-    *) fail "install --help 没有列出 --json-progress" ;;
+    *"--json-progress"*) pass "install --help lists --json-progress" ;;
+    *) fail "install --help does not list --json-progress" ;;
 esac
 
-echo
-echo "=========================================="
-echo -e "🌊 Passed: $PASSED"
-echo -e "🌊 Failed: $FAILED"
-echo "=========================================="
-[[ "$FAILED" -eq 0 ]] || exit 1
-echo -e "${GREEN}🌊 All --json-progress checks passed${RESET}"
+section "Summary"
+log "Passed: $PASSED"
+log "Failed: $FAILED"
+if [[ "$FAILED" -ne 0 ]]; then
+    exit 1
+fi
+log "All --json-progress checks passed"

@@ -1,59 +1,67 @@
 #!/bin/bash
 
 # commands_test.bash
-# 子命令元数据（cli/commands.py）的契约测试。
+# Contract test for subcommand metadata (cli/commands.py).
 #
-# 为什么要有这个测试：`wave -h` 里挂着一条 1.x 就删掉的命令，一直到 2.3.1 才被
-# 用户发现 —— 因为帮助文本是一份手写清单，删命令时没人记得改它，也没有任何东西
-# 会因此变红。现在帮助、手册、分发都从 cli/commands.py 生成（僵尸条目因此不可能
-# 再出现），剩下会出错的地方只有三处，这个文件逐条盯住：
+# Why this test exists: a command that was removed in 1.x stayed in `wave -h` until
+# 2.3.1, when a user noticed -- because the help text was a hand-written list, nobody
+# remembered to update it when deleting a command, and nothing turned red. Help, manual
+# and distribution are now generated from cli/commands.py (so zombie entries cannot
+# reappear), leaving only three places that can go wrong, all watched here:
 #
-#   1. 表里指向的模块 / 处理函数真的存在（打错一个字母，命令敲下去就是 ImportError）
-#   2. 帮助里写的旗标是 MacWave 认得的（`--unlk` 这种笔误不会有人发现）
-#   3. 每条命令在 README 的命令表里都有（README 是另一份手写清单 ——
-#      它曾经漏了 shellenv 与 manual）
+#   1. The module / handler referenced by the table really exists (a typo means
+#      ImportError as soon as the command is run)
+#   2. The flags written in help are known to MacWave (typos like `--unlk` would slip by)
+#   3. Every command appears in the README command table (README is another hand-written
+#      list -- it once missed shellenv and manual)
 #
-# 全程离线：只读源码、只做 AST 解析，不 import 处理函数（它们要安装树与请求库）。
+# Fully offline: reads source and parses AST only; handlers are never imported (they
+# need an install tree and the request library).
 
-# 语言：wave 会按 locale / 系统首选语言自动切中文，英文断言因此会随开发者的
-# 系统语言漂（中文 Mac 上整片红）。这里钉成英文；专测语言的 uilang_test.bash
-# 自己显式给值。
+# Language: wave switches to Chinese based on locale / system preferred language, so
+# English assertions drift with the developer's system language (everything goes red on
+# a Chinese Mac). Pin it to English here; uilang_test.bash explicitly sets its own value.
 unset MACWAVE_LANG LC_ALL LC_MESSAGES
 export LANG=en_US.UTF-8
 
-set -u
-
-RED_BOLD='\033[1;31m'
-GREEN='\033[32m'
-RESET='\033[0m'
+set -eEuo pipefail
+set -x
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
 source "$REPO_DIR/scripts/components.sh"
 
+TEST_DIR="/tmp/sw_commands"
+RESULTS="$TEST_DIR/results/commands.log"
+rm -rf "$TEST_DIR"; mkdir -p "$TEST_DIR/results"
+log() { echo -e "$1" | tee -a "$RESULTS"; }
+section() { log "===CONTENT==="; log "$1"; }
+
 PASSED=0
 FAILED=0
-pass() { echo -e "  ${GREEN}✅ $1${RESET}"; PASSED=$((PASSED + 1)); }
-fail() { echo -e "  ${RED_BOLD}❌ $1${RESET}"; FAILED=$((FAILED + 1)); }
+pass() { log "PASS: $1"; PASSED=$((PASSED + 1)); }
+fail() { log "FAIL: $1"; FAILED=$((FAILED + 1)); }
 
-run_check() {   # run_check <标题> <python 片段>：片段打印问题即失败，空则通过
+run_check() {   # run_check <title> <python snippet>: snippet prints problems => fail, empty => pass
     local title="$1" body="$2" problems
+    set +x
     problems=$(python3 - "$REPO_DIR" <<PY
 $body
 PY
-)
+) || true
+    set -x
     if [ -z "$problems" ]; then
         pass "$title"
     else
         while IFS= read -r line; do
-            [ -n "$line" ] && fail "$line"
+            if [ -n "$line" ]; then fail "$line"; fi
         done <<< "$problems"
     fi
 }
 
-echo "========== 1. 元数据指向的模块与处理函数都存在 =========="
+section "Modules and handlers referenced by metadata exist"
 
-run_check "每个 module.handler 都能在源码里找到" '
+run_check "Every module.handler is found in the source" '
 import ast
 import sys
 from pathlib import Path
@@ -67,7 +75,7 @@ component_names = names()
 sys.path[:0] = [str(repo / name) for name in component_names]
 import commands
 
-# 组件目录就是模块名的落点：pkg/pkginstaller.py、lib/selfupdate.py …
+# Component directories are where module names live: pkg/pkginstaller.py, lib/selfupdate.py ...
 sources = {}
 for name in component_names:
     for path in sorted((repo / name).glob("*.py")):
@@ -77,35 +85,36 @@ problems = []
 for command in commands.all():
     path = sources.get(command.module)
     if path is None:
-        problems.append("%s: 模块 %s.py 不在任何组件目录里" % (command.name, command.module))
+        problems.append("%s: module %s.py is not in any component directory" % (command.name, command.module))
         continue
     tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
     defined = {node.name for node in tree.body
                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))}
     if command.handler not in defined:
-        problems.append("%s: %s 里没有 %s()" % (command.name, command.module, command.handler))
+        problems.append("%s: %s has no %s()" % (command.name, command.module, command.handler))
     for field in ("summary", "usage", "desc"):
         if not getattr(command, field).strip():
-            problems.append("%s: %s 是空的（wave -h / --help 会印出空白）" % (command.name, field))
+            problems.append("%s: %s is empty (wave -h / --help would print a blank)" % (command.name, field))
     if not command.examples:
-        problems.append("%s: 没有示例" % command.name)
+        problems.append("%s: has no examples" % command.name)
 
-# 模块名必须唯一：两个组件目录里同名模块只有一个会被 import 到，
-# 而「哪个先命中」取决于 components.txt 的顺序 —— 元数据指过去就成了运气。
+# Module names must be unique: with the same module name in two component directories
+# only one gets imported, and which one wins depends on components.txt order -- metadata
+# pointing at it becomes a game of chance.
 seen = {}
 for name in component_names:
     for path in sorted((repo / name).glob("*.py")):
         seen.setdefault(path.stem, []).append(name)
 for stem, owners in sorted(seen.items()):
     if len(owners) > 1:
-        problems.append("模块名 %s.py 出现在多个组件目录：%s" % (stem, ", ".join(owners)))
+        problems.append("module name %s.py appears in multiple component directories: %s" % (stem, ", ".join(owners)))
 
 print("\n".join(problems))
 '
 
-echo "========== 2. 帮助里写的旗标 MacWave 都认得 =========="
+section "Flags written in help are known to MacWave"
 
-run_check "每条命令的 --help 旗标都在旗标全集里" '
+run_check "Every command's --help flag is in the flag superset" '
 import sys
 from pathlib import Path
 
@@ -120,18 +129,18 @@ import flags
 problems = []
 for command in commands.all():
     for spec, _desc in command.flags:
-        # "-C, --continue" → ["-C", "--continue"]；"--proxy <string>" → ["--proxy"]
+        # "-C, --continue" -> ["-C", "--continue"]; "--proxy <string>" -> ["--proxy"]
         for spelling in [part.strip() for part in spec.split(",")]:
             name = spelling.split(" ")[0]
             if name not in flags.ALL:
-                problems.append("%s: 帮助里的 %s 不是 MacWave 认得的旗标" % (command.name, name))
+                problems.append("%s: %s in help is not a flag known to MacWave" % (command.name, name))
 
 print("\n".join(problems))
 '
 
-echo "========== 3. README 的命令表与元数据一致 =========="
+section "README command table matches metadata"
 
-run_check "README.md / README.zh-Hans.md 列出全部命令" '
+run_check "README.md / README.zh-Hans.md list every command" '
 import re
 import sys
 from pathlib import Path
@@ -147,7 +156,7 @@ LISTED = [command.name for command in commands.listed()]
 
 def readme_commands(path):
     text = path.read_text(encoding="utf-8")
-    # Commands 一节：从 "Commands:" 到下一个空行后的第一个非命令行
+    # Commands section: from "Commands:" to the first non-command line after a blank line
     block = re.search(r"^Commands:\n(.*?)\n\n", text, re.S | re.M)
     if not block:
         return None
@@ -162,29 +171,27 @@ problems = []
 for name in ("README.md", "README.zh-Hans.md"):
     path = repo / name
     if not path.exists():
-        problems.append("%s 不存在" % name)
+        problems.append("%s does not exist" % name)
         continue
     found = readme_commands(path)
     if found is None:
-        problems.append("%s 里找不到 Commands: 一节" % name)
+        problems.append("%s has no Commands: section" % name)
         continue
     missing = [command for command in LISTED if command not in found]
     stale = [command for command in found if command not in LISTED]
     if missing:
-        problems.append("%s 缺命令：%s" % (name, ", ".join(missing)))
+        problems.append("%s is missing commands: %s" % (name, ", ".join(missing)))
     if stale:
-        problems.append("%s 里有 `wave -h` 已经没有的命令：%s" % (name, ", ".join(stale)))
+        problems.append("%s lists commands `wave -h` no longer has: %s" % (name, ", ".join(stale)))
 
 print("\n".join(problems))
 '
 
-echo
-echo "=========================================="
-echo -e "🌊 Passed: $PASSED"
-echo -e "🌊 Failed: $FAILED"
-echo "=========================================="
+section "Summary"
+log "Passed: $PASSED"
+log "Failed: $FAILED"
 if [ "$FAILED" -gt 0 ]; then
-    echo -e "${RED_BOLD}🌊 Command metadata contract is broken${RESET}"
+    log "Command metadata contract is broken"
     exit 1
 fi
-echo -e "${GREEN}🌊 All command metadata contracts hold${RESET}"
+log "All command metadata contracts hold"

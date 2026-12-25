@@ -1,45 +1,57 @@
 #!/bin/bash
 
 # net_policy_test.bash
-# 传输层契约 —— 「发请求」这件事只允许经过一套策略。
+# Transport-layer contract -- "make a request" is only allowed to go through one
+# policy.
 #
-# 为什么需要它：`--skip-ssl`、三档超时这些东西在库里都有，但**漏用在调用点上**时
-# 代码读起来完全正常，只有真拿自签证书 / 慢网络去试才暴露。4.1.5 一次修了三处
-# 「解析了没生效」，全是这一类；`--skip-ssl` 最初也只覆盖了包体下载。靠人记不住，
-# 靠随机测试撞不稳，所以这里用 AST 把「每个请求点都带策略」变成必须满足的条件。
+# Why this is needed: `--skip-ssl` and the three timeout tiers exist in the
+# library, but a missing use at a call site reads perfectly normal in code and
+# only shows up against a self-signed cert or a slow network. Version 4.1.5
+# fixed three "parsed but not applied" bugs at once, all of this class;
+# `--skip-ssl` originally only covered payload downloads. People cannot be
+# relied on to remember, and random tests do not hit it reliably, so this uses
+# an AST to make "every request site carries the policy" a hard requirement.
 #
-# 为什么用 AST 而不是 grep：请求调用普遍跨行写
+# Why AST instead of grep: request calls are commonly split across lines
 #
 #     response = requests.get(url, timeout=...,
 #                             **tls.request_kwargs())
 #
-# 正则要么漏判要么误判；注释和 `echo "...curl..."` 这类打印文本也会被 grep 当成
-# 真调用。AST 只看真正的调用节点，注释、字符串、打印文本天然不算。
+# Regexes miss or misjudge these, and comments or printed text such as
+# `echo "...curl..."` get picked up by grep as real calls. An AST only looks
+# at real call nodes; comments, strings and printed text naturally do not
+# count.
 #
-# 只扫出货的三个目录（lib/pkg/surfboard）：scripts/ 是开发工具，不参与用户机器上
-# 的 `--skip-ssl` 语义，把它们绑进来只会制造无关的红。
+# Only the shipped directories (lib/pkg/surfboard) are scanned: scripts/ are
+# developer tools and do not take part in `--skip-ssl` semantics on user
+# machines; binding them in would only create unrelated failures.
 
-# 语言：wave 会按 locale / 系统首选语言自动切中文，英文断言因此会随开发者的
-# 系统语言漂（中文 Mac 上整片红）。这里钉成英文；专测语言的 uilang_test.bash
-# 自己显式给值。
+set -eEuo pipefail
+set -x
+
+# Language: wave picks Chinese from the locale / system preferred language, so
+# English assertions drift with the developer's system language. Pin English
+# here; the language-specific uilang_test.bash sets its own value.
 unset MACWAVE_LANG LC_ALL LC_MESSAGES
 export LANG=en_US.UTF-8
 
-set -u
+TEST_DIR="/tmp/sw_net_policy_test"
+RESULTS="$TEST_DIR/results/net_policy_test.log"
+rm -rf "$TEST_DIR"
+mkdir -p "$TEST_DIR/results"
 
-RED_BOLD='\033[1;31m'
-GREEN='\033[32m'
-RESET='\033[0m'
+log() { echo -e "$1" | tee -a "$RESULTS"; }
+section() { log "===CONTENT==="; log "$1"; }
+
+PASSED=0
+FAILED=0
+pass() { log "PASS: $1"; PASSED=$((PASSED + 1)); }
+fail() { log "FAIL: $1"; FAILED=$((FAILED + 1)); }
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
 
-PASSED=0
-FAILED=0
-pass() { echo -e "  ${GREEN}✅ $1${RESET}"; PASSED=$((PASSED + 1)); }
-fail() { echo -e "  ${RED_BOLD}❌ $1${RESET}"; FAILED=$((FAILED + 1)); }
-
-echo "========== 传输层契约 =========="
+section "Transport-layer contract"
 
 REPORT="$(mktemp "${TMPDIR:-/tmp}/macwave-net-policy.XXXXXX")"
 trap 'rm -f "$REPORT"' EXIT
@@ -51,7 +63,8 @@ import sys
 
 repo = pathlib.Path(sys.argv[1]).resolve()
 
-# 组件目录的唯一来源；扫描范围就是「装进用户机器的那些目录」。
+# Single source of component directories; the scan covers "the directories
+# shipped to user machines".
 SHIPPED_DIRS = [line.split("#", 1)[0].strip()
                 for line in (repo / "scripts" / "components.txt")
                 .read_text(encoding="utf-8").splitlines()]
@@ -79,9 +92,9 @@ def parse(path):
 
 
 def has_policy(keywords, want):
-    """有 `**tls.<want>()` 或 `**<want>` 吗。"""
+    """Does it have `**tls.<want>()` or `**<want>`?"""
     for keyword in keywords:
-        if keyword.arg is not None:      # 具名参数不算，必须是 ** 展开
+        if keyword.arg is not None:      # named args do not count, must be ** expansion
             continue
         value = keyword.value
         if isinstance(value, ast.Call):
@@ -105,7 +118,7 @@ def check_requests():
                     and isinstance(func.value, ast.Name) and func.value.id == "requests"):
                 if not has_policy(node.keywords, "request_kwargs"):
                     problems.append(f"{rel(path)}:{node.lineno} "
-                                    f"requests.{func.attr}(...) 没带 **tls.request_kwargs()")
+                                    f"requests.{func.attr}(...) lacks **tls.request_kwargs()")
     return problems
 
 
@@ -120,7 +133,7 @@ def check_urlopen():
                          (isinstance(func, ast.Attribute) and func.attr == "urlopen")
             if is_urlopen and not has_policy(node.keywords, "urlopen_kwargs"):
                 problems.append(f"{rel(path)}:{node.lineno} "
-                                f"urlopen(...) 没带 **tls.urlopen_kwargs()")
+                                f"urlopen(...) lacks **tls.urlopen_kwargs()")
     return problems
 
 
@@ -129,15 +142,17 @@ def check_curl():
     for path in SHELL_FILES:
         for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
             line = line.strip()
-            # 注释、以及打印给用户看的命令（占位符 <url>）都不是真调用
+            # comments and user-facing command printouts (placeholder <url>)
+            # are not real calls
             if line.startswith("#") or "curl -" not in line or "<url>" in line:
                 continue
             if "--max-time" not in line and "CURL_LIMITS" not in line:
-                problems.append(f"{rel(path)}:{number} curl 没带 --max-time 或 ${{CURL_LIMITS}}")
-    # Python 里组装的 curl（subprocess）；整条语句检查，因为参数常常跨行
-    # net/curl.py 是 curl 参数的唯一拼装处（base_args 调 tls.curl_flags()）；
-    # pkg/pkginstaller.py 只调用这个中央函数。两者正文里都有 "curl" 字符串，
-    # 不能再按「整段函数里出现 curl」来判。
+                problems.append(f"{rel(path)}:{number} curl lacks --max-time or ${{CURL_LIMITS}}")
+    # curl assembled in Python (subprocess); whole statements are checked
+    # because arguments often span lines. net/curl.py is the only place curl
+    # arguments are assembled (base_args calls tls.curl_flags());
+    # pkg/pkginstaller.py only calls that central function. Both contain the
+    # string "curl", so "curl appears in the function body" cannot be used.
     centralized = {repo / "net" / "curl.py", repo / "pkg" / "pkginstaller.py"}
     for path in py_files():
         if path in centralized:
@@ -147,13 +162,14 @@ def check_curl():
             if not isinstance(node, ast.stmt):
                 continue
             segment = ast.get_source_segment(text, node) or ""
-            # 只看「真的要去执行 curl」的语句：起子进程的那些。单纯提到 curl 的
-            # 文本（例如 doctor 里 "bundled curl is missing" 这种提示语）不是调用，
-            # 把它们也算进来只会逼着大家改文案。
+            # only statements that really launch curl: those starting a child
+            # process. Mere mentions of curl (such as doctor's "bundled curl
+            # is missing") are not calls and counting them would only force
+            # wording changes.
             launches = "subprocess" in segment or "Popen" in segment or "check_output" in segment
             if (launches and ("'curl'" in segment or '"curl"' in segment)
                     and "curl_flags()" not in segment):
-                problems.append(f"{rel(path)}:{node.lineno} 组装的 curl 没有 tls.curl_flags()")
+                problems.append(f"{rel(path)}:{node.lineno} assembled curl lacks tls.curl_flags()")
     return problems
 
 
@@ -166,24 +182,24 @@ def check_ssl_switch():
             if isinstance(node, ast.Import):
                 for alias in node.names:
                     if alias.name.split(".")[0] in ("ssl", "urllib3"):
-                        problems.append(f"{rel(path)}:{node.lineno} 直接 import {alias.name}；"
-                                        f"SSL 开关只允许出现在 net/tls.py")
+                        problems.append(f"{rel(path)}:{node.lineno} imports {alias.name} directly; "
+                                        f"the SSL switch belongs only in net/tls.py")
             elif isinstance(node, ast.ImportFrom):
                 module = (node.module or "").split(".")[0]
                 if module in ("ssl", "urllib3"):
-                    problems.append(f"{rel(path)}:{node.lineno} 直接 import {node.module}；"
-                                    f"SSL 开关只允许出现在 net/tls.py")
+                    problems.append(f"{rel(path)}:{node.lineno} imports {node.module} directly; "
+                                    f"the SSL switch belongs only in net/tls.py")
             elif isinstance(node, ast.Call) and any(kw.arg == "verify" for kw in node.keywords):
-                problems.append(f"{rel(path)}:{node.lineno} 自己传 verify=；"
-                                f"只允许经 tls.request_kwargs()")
+                problems.append(f"{rel(path)}:{node.lineno} passes verify= directly; "
+                                f"only tls.request_kwargs() may do that")
     return problems
 
 
 CHECKS = [
-    ("requests", "每个 requests 调用都带 **tls.request_kwargs()", check_requests),
-    ("urlopen", "每个 urlopen 调用都带 **tls.urlopen_kwargs()", check_urlopen),
-    ("curl", "每个 curl 都有超时，SSL 旗标只来自 tls.curl_flags()", check_curl),
-    ("ssl", "SSL 开关只出现在 net/tls.py", check_ssl_switch),
+    ("requests", "every requests call carries **tls.request_kwargs()", check_requests),
+    ("urlopen", "every urlopen call carries **tls.urlopen_kwargs()", check_urlopen),
+    ("curl", "every curl has a timeout, SSL flags only come from tls.curl_flags()", check_curl),
+    ("ssl", "the SSL switch appears only in net/tls.py", check_ssl_switch),
 ]
 
 for name, title, func in CHECKS:
@@ -197,7 +213,7 @@ while IFS=$'\t' read -r kind rest; do
     case "$kind" in
         DETAIL)
             while IFS= read -r line; do
-                echo -e "     ${RED_BOLD}$line${RESET}"
+                log "     $line"
             done <<< "$rest"
             ;;
         CHECK)
@@ -214,10 +230,11 @@ while IFS=$'\t' read -r kind rest; do
     esac
 done < "$REPORT"
 
-echo
-echo "=========================================="
-echo -e "🌊 Passed: $PASSED"
-echo -e "🌊 Failed: $FAILED"
-echo "=========================================="
-[[ "$FAILED" -eq 0 ]] || exit 1
-echo -e "${GREEN}🌊 All transport-layer contracts hold${RESET}"
+log "===CONTENT==="
+log "Passed: $PASSED"
+log "Failed: $FAILED"
+if [[ "$FAILED" -eq 0 ]]; then
+    log "All transport-layer contracts hold"
+    exit 0
+fi
+exit 1
