@@ -1776,7 +1776,11 @@ fi
 # 是 750，属主 root）。树本身可能已经可写（组成员、目录 setgid），于是上面的探针
 # 说「不用提权」，可紧接着 prepare_linux_shared_account 的 chmod 就会拿到
 # EPERM —— 安装在前几步莫名其妙地停下。这一类必须并进判定：需要根就一次问清密码。
-if [[ "$NEED_SUDO" == "false" ]] && [[ "$(mw_platform)" == "linux" ]] && [[ "$(id -u)" != "0" ]]; then
+#
+# 升级（SELFUPDATE_MODE）不跑 prepare_linux_shared_account（见下方的调用点），
+# 所以这条判据也不适用于升级 —— 否则 /home/linuxwave 是 755、组无写位时，每次
+# selfupdate 都会为一次早已做完的 chmod 索要密码，而树本身是可写的。
+if [[ "$SELFUPDATE_MODE" != "true" ]] && [[ "$NEED_SUDO" == "false" ]] && [[ "$(mw_platform)" == "linux" ]] && [[ "$(id -u)" != "0" ]]; then
     _shared_home="$SYS_ROOT/home/$(linux_shared_user)"
     if [[ -d "$_shared_home" ]] && [[ ! -w "$_shared_home" ]]; then
         NEED_SUDO=true
@@ -2221,7 +2225,13 @@ trap install_failed ERR
 
 # Linux 上先把 /home/linuxwave 准备好（建账户、开权限），再往里建树 ——
 # 反过来的话 mkdir -p 会以 root 建出一个属主不对的家目录。
-prepare_linux_shared_account
+#
+# 升级不跑：账户与家目录在首次安装时就已经配好，重跑只剩 `chmod 755 /home/linuxwave`
+# 这一条要 root 的动作（它归 linuxwave 账户、组无写位），于是每次 selfupdate 都会
+# 为此索要密码 —— 而升级只写那棵已经可写的安装树，本来不需要提权。
+if [[ "$SELFUPDATE_MODE" != "true" ]]; then
+    prepare_linux_shared_account
+fi
 
 # 一次建齐。mkdir -p 是幂等的，拆成十五条命令只会让 --verbose 的命令清单变长；
 # 而 $LINKS_DIR 与 $INSTALL_DIR、$DEPS_DIR 与 $SHORE_DIR 本来就是同一个目录

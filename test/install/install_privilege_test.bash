@@ -109,6 +109,32 @@ else
     fail "the install root is not the fixed location ($(test_prefix "$ROOT")): $out"
 fi
 
+section "Selfupdate: read-only shared home does not elevate a writable tree"
+
+# The Linux install root lives under /home/linuxwave, whose home directory is
+# 755 (owned by the linuxwave account, group not writable). The tree itself is
+# 775 + setgid with the caller in the group, so the write probe passes. A fresh
+# install still has to chmod 755 the home, so that rule has to stay; a
+# selfupdate does not touch the home and must not ask for a password for it.
+# Home read-only + tree writable, asserting both modes.
+SHARED_ROOT=$(new_root selfupdate_shared_home)
+mkdir -p "$SHARED_ROOT/home/linuxwave/.linuxwave"
+chmod 555 "$SHARED_ROOT/home/linuxwave"
+RO_DIRS+=("$SHARED_ROOT/home/linuxwave")
+out=$(MACWAVE_SELFUPDATE=1 dry_run "$SHARED_ROOT") || true
+if needs_admin "$out"; then
+    fail "selfupdate: read-only home but writable tree should not ask for elevation"
+else
+    pass "selfupdate: read-only home but writable tree does not elevate"
+fi
+out=$(dry_run "$SHARED_ROOT") || true
+if needs_admin "$out"; then
+    pass "fresh install: read-only home still asks for elevation"
+else
+    fail "fresh install: read-only home did not ask for elevation: $out"
+fi
+chmod 755 "$SHARED_ROOT/home/linuxwave"
+
 section "Unwritable target: elevation required"
 
 ROOT=$(new_root unwritable)
