@@ -67,32 +67,43 @@ def install_interrupt_handler():
     sys.excepthook = _excepthook
 
 
+def without_test_flag(words):
+    """把 `--test` 从 argv 里摘掉。
+
+    `--test` 是开发 / 测试开关，只影响 configerror 的「这是不是 git 检出」检查
+    （它自己看 sys.argv，见 config/configerror.py 的 check_environment）。
+    各命令的旗标白名单里没有它，留着会被当成未知旗标。
+    """
+    return [word for word in words if word != "--test"]
+
+
 def handle_early(argv):
     # `-V` / `--version` 是图形界面的探活命令：它不需要语言、网络或第三方依赖。
     # 必须在分发时的 detect_lang() 之前返回 —— 那条路会调用 `defaults`，而
     # cfprefsd 偶发卡住时，`wave -V` 会跟着一起卡住。也不走 check_dependencies：
     # 版本号本身只需要标准库，依赖坏了反而更应该能报出版本。
-    lead, _silent_flag, _show_error = silent.strip(argv)
+    words = without_test_flag(argv)
+    lead, _silent_flag, _show_error = silent.strip(words)
     if lead and lead[0] == "--raw":
         # `--raw` 放前面与放后面等价（`wave --raw -V` == `wave -V --raw`）。
         lead = lead[1:]
-    first_word = lead[0] if lead else (argv[0] if argv else "")
+    first_word = lead[0] if lead else (words[0] if words else "")
     if first_word in ("-V", "--version"):
-        if "--raw" in argv:
+        if "--raw" in words:
             # 与其它命令的 --raw 同一条规则：不带表情符号、不带颜色。
             silent.set_raw(True)
             silent.raw_output()
         from help import print_version
-        print_version(" ".join(argv))
+        print_version(" ".join(words))
         sys.exit(0)
 
     # `--prefix` 与 Homebrew 的 `brew --prefix` 对齐：由 prefix.py 直接处理并退出。
     if first_word == "--prefix":
-        if "--raw" in argv:
+        if "--raw" in words:
             silent.set_raw(True)
             silent.raw_output()
         from prefix import handle_prefix
-        sys.exit(handle_prefix(" ".join(argv)))
+        sys.exit(handle_prefix(" ".join(words)))
 
 
 def _resolve_lang(words):
@@ -243,7 +254,7 @@ def dispatch(argv):
 
 
 def main(argv=None):
-    words = list(sys.argv[1:] if argv is None else argv)
+    words = without_test_flag(list(sys.argv[1:] if argv is None else argv))
     try:
         dispatch(words)
     except KeyboardInterrupt:

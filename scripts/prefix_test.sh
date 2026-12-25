@@ -149,6 +149,44 @@ else
 fi
 
 echo
+echo "========== 4. --test：跳过「git 检出」检查 =========="
+
+# 状态文件缺失、当前目录又在 git 仓库里时，configerror 认定「从 clone 里直接跑」
+# 并退出 1。`--test` 把这一条检查当它通过，命令照常执行。
+# 用一个自己 git init 的目录当 cwd，免得依赖仓库本身是不是 git 检出。
+NO_STATE_ROOT="$WORK/no-state"
+NO_STATE_BASE="$(sandbox_prefix "$NO_STATE_ROOT")"
+mkdir -p "$NO_STATE_BASE/var"
+copy_components "$NO_STATE_BASE/"
+# 故意不写 var/config.sh —— 那正是 check_environment 要拦的情形。
+
+FAKE_GIT="$WORK/fake-git"
+mkdir -p "$FAKE_GIT"
+git init -q "$FAKE_GIT"
+
+out=$(cd "$FAKE_GIT" && MACWAVE_TEST="$NO_STATE_ROOT" "$PYTHON" "$REPO_DIR/lib/wave.py" prefix 2>&1); rc=$?
+if [[ "$rc" -eq 1 && "$out" == *"git clone"* ]]; then
+    pass "没有 --test：仓库检查照旧拦住（exit 1）"
+else
+    fail "没有 --test 时仓库检查没拦住（exit ${rc}）：$out"
+fi
+
+out=$(cd "$FAKE_GIT" && MACWAVE_TEST="$NO_STATE_ROOT" "$PYTHON" "$REPO_DIR/lib/wave.py" prefix --test 2>&1); rc=$?
+if [[ "$rc" -eq 0 && "$out" == "🌊 $NO_STATE_BASE" ]]; then
+    pass "--test 跳过仓库检查，命令照常执行"
+else
+    fail "--test 没有跳过仓库检查（exit ${rc}）：$out"
+fi
+
+# `--test` 不是任何命令的旗标：摘不干净就会变成 unknown flag / illegal option
+out=$(cd "$FAKE_GIT" && MACWAVE_TEST="$NO_STATE_ROOT" "$PYTHON" "$REPO_DIR/lib/wave.py" install jq --test --help 2>&1); rc=$?
+if [[ "$rc" -eq 0 && "$out" == *"wave install"* && "$out" != *"illegal option"* ]]; then
+    pass "--test 不会被当成未知旗标（install --test --help 照常）"
+else
+    fail "--test 被当成了未知旗标（exit ${rc}）：$out"
+fi
+
+echo
 echo "=========================================="
 echo "🌊 Passed: $PASSED"
 echo "🌊 Failed: $FAILED"

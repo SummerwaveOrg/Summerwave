@@ -67,16 +67,24 @@ def check_platform():
     sys.exit(2)
 
 
-def check_environment():
+def check_environment(argv=None):
 
     # 检测当前环境
     # - 安装根（写死的，见 config/platforminfo.py）里有 var/config.sh，说明已正式
     #   安装，正常继续。
     # - 没有，且当前在 git 仓库里，报错并退出。
     #
+    # `--test` 跳过「是不是 git 检出」这一条，直接当它通过（开发 / 测试开关：
+    # 从仓库里直接跑 wave 的某一节时，不必先装一遍）。它只影响这一处仓库检查，
+    # 别的自检（平台、依赖）照旧。
+    #
     # configpaths 在这里才导入：它在 import 期就会去算安装根，而未知平台要由
     # check_platform() 先给出终端错误，不能先炸成 traceback。
     from configpaths import STATE_DIR_NAME, STATE_FILE_NAME, load_prefix
+
+    words = sys.argv[1:] if argv is None else list(argv)
+    if "--test" in words:
+        return
 
     prefix = load_prefix()
     if (prefix / STATE_DIR_NAME / STATE_FILE_NAME).is_file():

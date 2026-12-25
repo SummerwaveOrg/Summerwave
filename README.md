@@ -799,6 +799,14 @@ directory, and use the `wave` that installs. To exercise code you are changing,
 install a throwaway copy under a temporary root, or run the scripts in
 `scripts/`, which work on whatever installation is already present.
 
+For development and the test scripts there is `--test`, a switch rather than a
+command flag: it skips the clone check above (it is stripped from the command
+line and never reaches a command, so it cannot collide with real flags):
+
+```bash
+python3 lib/wave.py --test prefix
+```
+
 ### Repositories
 
 | Repository | Holds |
