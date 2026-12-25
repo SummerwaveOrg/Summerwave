@@ -1653,7 +1653,8 @@ def phase_global_invariants(wave, checks):
     links = [p for p in (wave.layout.prefix / "bin").glob("*") if not p.exists()]
     verify("no dangling links left in bin/", not links, ", ".join(p.name for p in links[:5]))
 
-    bins = list((wave.layout.prefix / "bin").glob("*"))
+    # bin/wave is the installer's own launcher (bin/wave -> ../lib/wave), not a package link
+    bins = [p for p in (wave.layout.prefix / "bin").glob("*") if p.name != "wave"]
     verify("bin/ has no leftovers", not bins, ", ".join(p.name for p in bins[:5]))
 
 

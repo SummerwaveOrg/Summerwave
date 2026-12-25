@@ -65,6 +65,11 @@ PREFIX="$SANDBOX_BASE"
 PAYLOAD_DIR="$PREFIX/Shore"
 BIN_DIR="$PREFIX/bin"
 
+# 生产环境的安装根是写死的（macOS /opt/macwave，Linux /home/linuxwave/.linuxwave）。
+# 包里 Perl/Python 脚本的 shebang 在构建时钉死成这个前缀，换到测试根（另一条路径）
+# 下执行必然 "bad interpreter" —— 这是测试根的固有限制，不是依赖链坏了，记 SKIP。
+CANON_PREFIX="$(PYTHONPATH="$(component_paths)" "$PYTHON" -c 'import platforminfo; print(platforminfo.default_prefix())' 2>/dev/null || true)"
+
 # ==========================================
 # 目标包清单
 # ==========================================
@@ -244,7 +249,14 @@ run_case() {
         esac
     fi
 
-    if [[ "$RAN_OK" -eq 1 ]]; then
+    if [[ "$RAN_OK" -eq 0 && -n "$CANON_PREFIX" && "$RUN_OUT" == *"$CANON_PREFIX/"*"bad interpreter"* ]]; then
+        log "SKIP: $PKG is a script whose shebang pins $CANON_PREFIX (cannot execute under a test root)"
+        RAN_OK=2
+    fi
+
+    if [[ "$RAN_OK" -eq 2 ]]; then
+        : # already logged as SKIP above
+    elif [[ "$RAN_OK" -eq 1 ]]; then
         if [[ "$RUN_RC" -eq 0 ]]; then
             pass "$PKG ran ($FLAG)"
         else
