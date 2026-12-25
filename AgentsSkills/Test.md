@@ -36,7 +36,7 @@ fi
 
 注释里要写明两件事：**macOS 上一条断言都没删**、**看到 SKIP 就代表这一节本次没有被验证**
 （别让「Linux 绿」被读成「跨平台都验过」）。样板见
-[`test/install/install_privilege_test.bash`](./test/install/install_privilege_test.bash) 的 SIP 一节。
+[`test/install/install_privilege_test.bash`](../test/install/install_privilege_test.bash) 的 SIP 一节。
 
 反过来，「为了可移植而统一写法」不算 CI 旁路 —— 例如 `mktemp` 的模板写成带 X 的完整路径，
 在 macOS 与 Linux 上语义相同，那是对的实现，不该包成条件分支。
@@ -112,7 +112,7 @@ LC_ALL=en_US.UTF-8 LC_CTYPE=en_US.UTF-8 /bin/bash lib/install.sh --help --zh
 安装根是**写死**的 `/opt/macwave`，而开发机上它真的存在（早就装过了）。不隔离时
 程序读到的就是宿主那棵树，测试在开发机上绿、在 CI 上红，报错还指不到原因。同一个
 脚本里有多个互不相干的沙箱时，每个沙箱要有**自己的**测试根，否则共享的
-`MACWAVE_TEST` 会让它们互相看见。细节见 [`docs/CODE-MAP.md`](./docs/CODE-MAP.md) 的 2.6 节与 3.5 节。
+`MACWAVE_TEST` 会让它们互相看见。细节见 [`docs/CODE-MAP.md`](../docs/CODE-MAP.md) 的 2.6 节与 3.5 节。
 
 ### 怎么跑
 
@@ -134,7 +134,7 @@ LC_ALL=en_US.UTF-8 LC_CTYPE=en_US.UTF-8 /bin/bash lib/install.sh --help --zh
 
 有一条红就停下，别因为另一条绿就放过。CircleCI 只跑离线的子集，但这不代表它是可选项；
 面板上看不到 pipeline 也不等于绿，先确认 GitHub App 触发是否还生效。
-详见 [`docs/RELEASE-CHECKLIST.md`](./docs/RELEASE-CHECKLIST.md) 第 8 步。
+详见 [`docs/RELEASE-CHECKLIST.md`](../docs/RELEASE-CHECKLIST.md) 第 8 步。
 
 ### 随机测试里的假设必须能确定性证伪
 

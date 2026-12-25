@@ -321,7 +321,7 @@ checks = [
     ("/usr/lib/libz.1.dylib", "zlib"),
     ("/usr/lib/libiconv.2.dylib", "libiconv"),
     ("/usr/lib/libcurl.4.dylib", "libcurl"),
-    ("/usr/lib/libexpat.1.dylib", "expat"),
+    ("/usr/lib/libexpat.1.dylib", "libexpat"),
     ("/usr/lib/libncurses.5.4.dylib", "ncurses"),
 ]
 for ref, package in checks:

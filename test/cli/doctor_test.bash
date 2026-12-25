@@ -190,12 +190,14 @@ if [[ "$OUT" == *"--list-checks"* ]]; then pass "error points at the right usage
 section "Read-only: not a byte changes after running"
 
 build_tree broken
+# GNU stat first: on Linux `stat -f %m` means "file system status" and prints volatile
+# free-block counts before failing over, which would make the snapshot differ by itself.
 set +x
-BEFORE=$(cd "$BASE" && find bin Shore downloads var -exec sh -c 'printf "%s %s\n" "$1" "$(stat -f %m "$1" 2>/dev/null || stat -c %Y "$1")"' _ {} \; 2>/dev/null | sort) || true
+BEFORE=$(cd "$BASE" && find bin Shore downloads var -exec sh -c 'printf "%s %s\n" "$1" "$(stat -c %Y "$1" 2>/dev/null || stat -f %m "$1")"' _ {} \; 2>/dev/null | sort) || true
 set -x
 doctor > /dev/null
 set +x
-AFTER=$(cd "$BASE" && find bin Shore downloads var -exec sh -c 'printf "%s %s\n" "$1" "$(stat -f %m "$1" 2>/dev/null || stat -c %Y "$1")"' _ {} \; 2>/dev/null | sort) || true
+AFTER=$(cd "$BASE" && find bin Shore downloads var -exec sh -c 'printf "%s %s\n" "$1" "$(stat -c %Y "$1" 2>/dev/null || stat -f %m "$1")"' _ {} \; 2>/dev/null | sort) || true
 set -x
 if [[ "$BEFORE" == "$AFTER" ]]; then pass "doctor did not modify the install tree (including mtime)"; else fail "doctor changed something: $(diff <(echo "$BEFORE") <(echo "$AFTER") | head -5)"; fi
 

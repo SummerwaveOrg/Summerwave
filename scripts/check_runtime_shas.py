@@ -14,7 +14,6 @@
 # 退出码：0 一致；1 有不一致；2 读不到某份文件。
 
 import argparse
-import json
 import re
 import subprocess
 import sys

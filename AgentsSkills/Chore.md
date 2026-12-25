@@ -1,6 +1,6 @@
 ## 其它约定
 
-细节在 [`.cursor/rules/style.mdc`](./.cursor/rules/style.mdc)，要点：
+细节在 [`.cursor/rules/style.mdc`](../.cursor/rules/style.mdc)，要点：
 
 - Python 文件头：`#!/usr/bin/env python3` → 空行 → `# 文件名` → 空行 → 代码
 - 注释与文档用中文；终端文案用英文（终端可能没有中文 locale）
@@ -11,7 +11,7 @@
 - 发布：每个 Release 必须附该 tag 下**全部**源码（`.py` / `.sh` 扁平）+ 2 个源码树归档，
   2026-12-01 起再加 `SHA256SUMS` 与 `SHA256SUMS.asc` 两份签名，
   `资产数 = 文件数 + 4`；缺了等于这版没发完，当场补。脚本与判据见
-  [`docs/RELEASE-CHECKLIST.md`](./docs/RELEASE-CHECKLIST.md) 第 7 步
+  [`docs/RELEASE-CHECKLIST.md`](../docs/RELEASE-CHECKLIST.md) 第 7 步
 - 密钥：私钥一律不进仓库、不进 CI、不进 Actions secret。签名只在本机做，CI 只负责验
 - 用户协议：正文在 `Pages` 仓库的 `agreement/*.md`，官网 `https://summerwave.org/#agreement`
   那节的落款日期就是协议标识。改协议要**同时**改官网正文与 `lib/selfupdate.py` 的
@@ -28,8 +28,8 @@
   `MACWAVE_VERSION=<版本> MACWAVE_BRANCH=<分支>` 跑对应 tag 的 `install.sh`
   （不带变量装到的是正式版）；beta 上 `wave selfupdate` 一律拒绝，回稳定线也是重装
 
-发布流程见 [`docs/RELEASE-CHECKLIST.md`](./docs/RELEASE-CHECKLIST.md)，
-加软件包见 [`docs/ADD-PACKAGE-CHECKLIST.md`](./docs/ADD-PACKAGE-CHECKLIST.md)。
+发布流程见 [`docs/RELEASE-CHECKLIST.md`](../docs/RELEASE-CHECKLIST.md)，
+加软件包见 [`docs/ADD-PACKAGE-CHECKLIST.md`](../docs/ADD-PACKAGE-CHECKLIST.md)。
 
 **发版前第一件事永远是快进 `main`**（`git switch main && git merge --ff-only <版本分支>`）：
 tag 打在版本分支上、别人 clone 到的是 `main`，两者不同提交就等于同一版本有两份代码。

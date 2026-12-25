@@ -95,7 +95,10 @@ printf "MACWAVE_VERSION='4.1.0'\n" > "$BASE/var/config.sh"
 TAG="$(PYTHONPATH="$(component_paths)" "$PYTHON" -c \
       'import platforminfo; print(platforminfo.bottle_tag())' 2>/dev/null || true)"
 [[ -n "$TAG" ]] || { log "FAIL: cannot determine the bottle tag"; exit 1; }
-OTHER="$(case "$TAG" in macos-*) echo "linux-amd64";; *) echo "macos-arm64";; esac)"
+case "$TAG" in
+    macos-*) OTHER="linux-amd64" ;;
+    *) OTHER="macos-arm64" ;;
+esac
 
 # Install an old jq so `wave latest` has something to compare against
 mkdir -p "$BASE/Shore/jq/1.7.1" "$BASE/bin"

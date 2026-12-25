@@ -59,9 +59,10 @@ repo = pathlib.Path(sys.argv[1])
 # readers
 SKIP_PARTS = {".Pseudocode", "notes", ".templates", ".git", "node_modules"}
 
+# Only regular files: a *.md symlink pointing at a directory is not a document
 files = sorted(
     p for p in repo.rglob("*.md")
-    if not (set(p.relative_to(repo).parts) & SKIP_PARTS)
+    if p.is_file() and not (set(p.relative_to(repo).parts) & SKIP_PARTS)
 )
 
 problems = []

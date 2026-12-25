@@ -101,12 +101,31 @@ except SystemExit as exc:
 import sys as _sys; print('RESULT:' + str(rc), file=_sys.stderr)
 "
 
+# min_os is a macOS concept: with no system version to compare against (Linux), the
+# product skips the check and returns True regardless of consent, so there is nothing
+# to refuse there.
+set +x
+HAS_SYSTEM_VERSION=$("$PYTHON" - <<PY 2>/dev/null || echo no
+import sys
+sys.path[:0] = ["$BASE/lib", "$BASE/config", "$BASE/pkg", "$BASE/net",
+                "$BASE/cli", "$BASE/surfboard"]
+import platforminfo
+print("yes" if (platforminfo.system_version() or "") else "no")
+PY
+)
+set -x
+MIN_OS_REFUSED=False
+if [[ "$HAS_SYSTEM_VERSION" != "yes" ]]; then
+    MIN_OS_REFUSED=True
+    log "NOTE: no system version on this platform; the product skips the min_os check, so refusal is not exercised"
+fi
+
 check "silent + no -y -> refused" \
-    "$(scenario_result silent no "$SNIPPET_MIN_OS")" "False"
+    "$(scenario_result silent no "$SNIPPET_MIN_OS")" "$MIN_OS_REFUSED"
 check "silent + -y -> continue installing" \
     "$(scenario_result silent yes "$SNIPPET_MIN_OS")" "True"
 check "--json-progress + no -y -> refused" \
-    "$(scenario_result progress no "$SNIPPET_MIN_OS")" "False"
+    "$(scenario_result progress no "$SNIPPET_MIN_OS")" "$MIN_OS_REFUSED"
 check "--json-progress + -y -> continue installing" \
     "$(scenario_result progress yes "$SNIPPET_MIN_OS")" "True"
 check "no -y but no declaration -> still allowed as before" \

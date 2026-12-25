@@ -359,11 +359,10 @@ main() {
 
     # 依赖标记的实现搬进 pkg/tagger.py 之后，旧树里的 surfboard/tagger.sh 不再被任何
     # 代码 source。留着就是「标记逻辑有两份」，下次改命名规则时容易改到没人跑的那份。
-    for stale in "$MACWAVE_INSTALL_DIR/surfboard/tagger.sh"; do
-        if [ -f "$stale" ]; then
-            run rm -f "$stale" || exit 1
-        fi
-    done
+    stale="$MACWAVE_INSTALL_DIR/surfboard/tagger.sh"
+    if [ -f "$stale" ]; then
+        run rm -f "$stale" || exit 1
+    fi
 
     return 0
 }

@@ -1259,7 +1259,10 @@ def run_resume_case(wave, rng, plan, checks):
         # 打断轮故意限速：不限速时 12MB 的包不到 1 秒就下完了，根本来不及打断
         # （上一轮 CI 就是这样，计划打断 1 次，实际 0 次）。
         result = wave.run_in_pty(
-            install_args(plan.token, flag, "--limit-rate", RESUME_RATE_LIMIT),
+            # -y: the package is usually already installed from stage 1, and the
+            # "already installed, reinstall?" prompt would refuse in the pty (the fed
+            # empty line is the default N), hiding the resume behaviour under test.
+            install_args(plan.token, flag, "-y", "--limit-rate", RESUME_RATE_LIMIT),
             interrupt_when=lambda: (partial.exists()
                                     and partial.stat().st_size >= start_size + RESUME_MIN_BYTES
                                     and time.monotonic() - started >= RESUME_MIN_SECONDS),
@@ -1289,7 +1292,7 @@ def run_resume_case(wave, rng, plan, checks):
         if partial.exists():
             watched["min_size"] = min(watched["min_size"], partial.stat().st_size)
 
-    result = wave.run_in_pty(install_args(plan.token, flag), on_tick=watch, timeout=1800)
+    result = wave.run_in_pty(install_args(plan.token, flag, "-y"), on_tick=watch, timeout=1800)
     text = result.output
     checks.check("-C resume did not restart from scratch (.partial never rewound)",
                  watched["min_size"] >= interrupted_bytes,

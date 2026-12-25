@@ -584,7 +584,7 @@ def report_check(input_string, current, current_build, latest, latest_build,
         return
     print(f"{YELLOW}🌊 A newer Summerwave is available: {current or '(unknown)'} → {latest}"
           + (f" (build {latest_build})" if latest_build else "") + f"{RESET}")
-    print(f"🌊 Run `wave selfupdate` to install it.")
+    print("🌊 Run `wave selfupdate` to install it.")
     print(f"🌊 What changed: {GREEN}wave changelog{RESET}")
 
 

@@ -1007,7 +1007,7 @@ def confirm_upstream_fallback(pkg_name, pkg_version, upstream_url):
         return False
 
     print(warning)
-    print(f"🌊          Fall back to the upstream release?")
+    print("🌊          Fall back to the upstream release?")
     print(f"🌊            {shown}")
     print("🌊          That file is the upstream build, not ours, so there is no")
     print("🌊          checksum to verify against. Continue with it? [y/N]")

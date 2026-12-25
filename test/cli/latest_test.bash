@@ -119,7 +119,13 @@ TAG="$(PYTHONPATH="$REPO_DIR/lib:$REPO_DIR/config:$REPO_DIR/pkg:$REPO_DIR/net:$R
        python3 -c 'import platforminfo; print(platforminfo.bottle_tag())' 2>/dev/null)"
 set -x
 if [[ -z "$TAG" ]]; then log "Error: cannot determine the bottle tag"; exit 1; fi
-printf 'jq@1.8.2.%s\njq@1.7.1.%s\njq@99.0.linux-amd64\njq@common\n' "$TAG" "$TAG" > "$INDEX/jq/versions"
+# A tag that belongs to the other OS: this machine must filter it out, or a 99.0
+# built for another platform shows up as a fake update.
+case "$TAG" in
+    macos-*) OTHER_TAG="linux-amd64" ;;
+    *)       OTHER_TAG="macos-arm64" ;;
+esac
+printf 'jq@1.8.2.%s\njq@1.7.1.%s\njq@99.0.%s\njq@common\n' "$TAG" "$TAG" "$OTHER_TAG" > "$INDEX/jq/versions"
 printf 'bat@0.26.1.%s\nbat@common\n'  "$TAG" > "$INDEX/bat/versions"
 printf 'tree@2.1.0.%s\ntree@common\n' "$TAG" > "$INDEX/tree/versions"
 

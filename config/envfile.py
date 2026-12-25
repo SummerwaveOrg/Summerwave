@@ -53,8 +53,15 @@ def config_dir():
     host = platforminfo.host_os_name()
     if host == "macos":
         return Path.home() / "Library" / "Application Support" / "Summerwave"
-    base = os.environ.get("XDG_CONFIG_HOME") or str(Path.home() / ".config")
-    return Path(base) / "summerwave"
+    xdg = os.environ.get("XDG_CONFIG_HOME")
+    # An explicit XDG_CONFIG_HOME is an absolute path outside HOME: under a test root
+    # it must be mapped inside too, or the file lands in the real home (and every
+    # later process reads test leftovers from there).
+    if xdg:
+        base = configpaths.rooted(Path(xdg))
+    else:
+        base = Path.home() / ".config"
+    return base / "summerwave"
 
 
 def path():

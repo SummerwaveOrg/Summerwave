@@ -1,7 +1,7 @@
 ## 代码风格
 
 - **缩进一律 4 个空格**，不用制表符。`python` 与 `shell` 都是。
-- 唯一权威是根目录的 [`.editorconfig`](./.editorconfig)：`indent_style = space`、`indent_size = 4`。
+- 唯一权威是根目录的 [`.editorconfig`](../.editorconfig)：`indent_style = space`、`indent_size = 4`。
   JSON / YAML 例外，那些文件用 2 空格。
 - 不要为了让 `git diff` 好看去重排缩进；只改你要改的行。
 - **shell 一律写绝对路径 `/bin/bash`，不要裸 `bash`。** 裸 `bash` 走 PATH，而 PATH 上

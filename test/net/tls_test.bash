@@ -138,7 +138,7 @@ else
     done <<< "$PROBLEMS"
 fi
 
-section "MACWAVE_CACERT: set uses it, broken errors, unset leaves defaults"
+section "SUMMERWAVE_CACERT: set uses it, broken errors, unset leaves defaults"
 
 PROBLEMS=$(python3 - "$REPO_DIR" << 'PY'
 import os
@@ -163,10 +163,10 @@ def reset():
     tls._cacert_reported = False
 
 # 1) unset: none of the three exits change behaviour
-os.environ.pop("MACWAVE_CACERT", None)
+os.environ.pop("SUMMERWAVE_CACERT", None)
 reset()
 if tls.request_kwargs() != {} or tls.curl_flags() != [] or tls.urlopen_kwargs() != {}:
-    problems.append("MACWAVE_CACERT unset changed the defaults")
+    problems.append("SUMMERWAVE_CACERT unset changed the defaults")
 
 # 2) set to a real PEM: all three transports use it, verification of the chain
 # and hostname still on
@@ -174,7 +174,7 @@ handle = tempfile.NamedTemporaryFile("w", suffix=".pem", delete=False)
 handle.write("-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n")
 handle.close()
 pem = handle.name
-os.environ["MACWAVE_CACERT"] = pem
+os.environ["SUMMERWAVE_CACERT"] = pem
 reset()
 kwargs = tls.request_kwargs()
 if kwargs.get("verify") != pem:
@@ -191,43 +191,43 @@ empty = tempfile.mkstemp(suffix=".pem")[1]
 for label, value in (("nonexistent", "/nonexistent/root.pem"),
                      ("is a directory", os.path.dirname(pem)),
                      ("empty file", empty)):
-    os.environ["MACWAVE_CACERT"] = value
+    os.environ["SUMMERWAVE_CACERT"] = value
     reset()
     try:
         tls.request_kwargs()
     except SystemExit as exit_code:
         if exit_code.code != 1:
-            problems.append("exit code for MACWAVE_CACERT %s is %r, expected 1" % (label, exit_code.code))
+            problems.append("exit code for SUMMERWAVE_CACERT %s is %r, expected 1" % (label, exit_code.code))
     else:
-        problems.append("MACWAVE_CACERT %s did not error (silently ignored)" % label)
+        problems.append("SUMMERWAVE_CACERT %s did not error (silently ignored)" % label)
 
 # 4) --skip-ssl wins: with both given, no verification and a bad path does not block
-os.environ["MACWAVE_CACERT"] = "/nonexistent/root.pem"
+os.environ["SUMMERWAVE_CACERT"] = "/nonexistent/root.pem"
 reset()
 tls.configure(True)
 tls.grant()
 if tls.request_kwargs() != {"verify": False} or tls.curl_flags() != ["-k"]:
-    problems.append("--skip-ssl did not win when combined with MACWAVE_CACERT")
+    problems.append("--skip-ssl did not win when combined with SUMMERWAVE_CACERT")
 tls.revoke()
 
 # 5) triage advice must mention this variable (not a flag that does not exist)
-os.environ.pop("MACWAVE_CACERT", None)
+os.environ.pop("SUMMERWAVE_CACERT", None)
 reset()
 for label, text in (("self-signed", "self-signed certificate in certificate chain"),
                     ("incomplete", "unable to get local issuer certificate")):
     advice = " ".join(tls.explain(text)[1])
-    if "MACWAVE_CACERT" not in advice:
-        problems.append("%s advice lacks MACWAVE_CACERT" % label)
+    if "SUMMERWAVE_CACERT" not in advice:
+        problems.append("%s advice lacks SUMMERWAVE_CACERT" % label)
 # When already set, remind the user to check it instead of telling them to set it again
-os.environ["MACWAVE_CACERT"] = pem
+os.environ["SUMMERWAVE_CACERT"] = pem
 reset()
 advice = " ".join(tls.explain("self-signed certificate in certificate chain")[1])
 if "already set" not in advice:
-    problems.append("advice with MACWAVE_CACERT already set did not say it is already set")
+    problems.append("advice with SUMMERWAVE_CACERT already set did not say it is already set")
 
 os.unlink(pem)
 os.unlink(empty)
-os.environ.pop("MACWAVE_CACERT", None)
+os.environ.pop("SUMMERWAVE_CACERT", None)
 reset()
 print("\n".join(problems))
 PY

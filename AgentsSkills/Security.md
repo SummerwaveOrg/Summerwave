@@ -44,9 +44,9 @@ lib/innocent.dylib -> /Users/someone/.ssh/id_rsa
 
 | 环节 | 位置 |
 | --- | --- |
-| 规则与豁免清单 | [`config/configpaths.py`](./config/configpaths.py) 的 `SYSTEM_LINK_PREFIXES` / `escaping_links()` / `assert_links_inside()` |
-| 调用点 | [`surfboard/depsmanager.sh`](./surfboard/depsmanager.sh) 的 `mw_assert_no_escaping_links()`，`tree` 与 `binary` 两种形态都调 |
-| 回归 | [`test/install/linksafety_test.bash`](./test/install/linksafety_test.bash)：六种链接的判定、报错内容、真实漏斗拒绝且不留半成品、「合法产物不被误杀」 |
+| 规则与豁免清单 | [`config/configpaths.py`](../config/configpaths.py) 的 `SYSTEM_LINK_PREFIXES` / `escaping_links()` / `assert_links_inside()` |
+| 调用点 | [`surfboard/depsmanager.sh`](../surfboard/depsmanager.sh) 的 `mw_assert_no_escaping_links()`，`tree` 与 `binary` 两种形态都调 |
+| 回归 | [`test/install/linksafety_test.bash`](../test/install/linksafety_test.bash)：六种链接的判定、报错内容、真实漏斗拒绝且不留半成品、「合法产物不被误杀」 |
 
 `assert_links_inside()` 是唯一实现，别在别处抄第二份。拒绝时会先删掉解压临时目录
 再退出 —— 正常路径上由调用方在装完之后删，而这条路径是 `exit`，轮不到那一步。
@@ -57,7 +57,7 @@ lib/innocent.dylib -> /Users/someone/.ssh/id_rsa
 - 落在上面那几处系统位置 → 放行；
 - 其它 → 拒绝，且报错要指出是哪个成员、指向哪里。
 
-相邻的两个工具函数别混用：[`config/configpaths.py`](./config/configpaths.py) 里
+相邻的两个工具函数别混用：[`config/configpaths.py`](../config/configpaths.py) 里
 `assert_inside()` 会跟随最后一段软链接，`assert_inside_entry()` 不跟随 —— 判断
 「链接本身在不在树内」用后者，判断「顺着它写会不会跑出去」用前者。
 
@@ -66,7 +66,7 @@ lib/innocent.dylib -> /Users/someone/.ssh/id_rsa
 **发布说明一律双语，英文在前**：同一份 `docs/RELEASE-<版本>.md` 里先英文全文、再
 `---`、再中文全文，两段各自完整（表格、代码块、实测数据都要有），中文段就是原文、
 不因补英文而改写。标题前缀也是英文在前。细则见
-[`docs/RELEASE-CHECKLIST.md`](./docs/RELEASE-CHECKLIST.md) 第 6 步。
+[`docs/RELEASE-CHECKLIST.md`](../docs/RELEASE-CHECKLIST.md) 第 6 步。
 
 安全修复的版本，**Release 标题必须带安全前缀**：能让机器被接管或数据被拿走的
 （或旧版装出来的结果本身就是坏的）用 `[Urgent security update 紧急安全更新]`，
@@ -78,8 +78,8 @@ lib/innocent.dylib -> /Users/someone/.ssh/id_rsa
 ❌ = 逃逸成功（对用户危险），并在表头写明这句 —— 「攻击是否成功」和「防护是否生效」
 是反的，不写清楚就会被读反。
 
-细则与命令见 [`docs/RELEASE-CHECKLIST.md`](./docs/RELEASE-CHECKLIST.md) 第 7 步，
-样板是 [`docs/RELEASE-4.2.0.md`](./docs/RELEASE-4.2.0.md) 第一节。
+细则与命令见 [`docs/RELEASE-CHECKLIST.md`](../docs/RELEASE-CHECKLIST.md) 第 7 步，
+样板是 [`docs/RELEASE-4.2.0.md`](../docs/RELEASE-4.2.0.md) 第一节。
 
 ## 包级元数据：`min_os`（实验性，MacWave 4.3 转正）
 
@@ -125,8 +125,8 @@ lib/innocent.dylib -> /Users/someone/.ssh/id_rsa
 
 | 做什么 | 在哪 |
 | --- | --- |
-| 安装前判断 | [`pkg/pkginstaller.py`](./pkg/pkginstaller.py) 的 `confirm_min_os`，位于版本记录读完之后、下载之前（`step 6/11`） |
-| info 展示 | [`pkg/pkginfohelper.py`](./pkg/pkginfohelper.py) 的 `fetch_version_min_os` |
+| 安装前判断 | [`pkg/pkginstaller.py`](../pkg/pkginstaller.py) 的 `confirm_min_os`，位于版本记录读完之后、下载之前（`step 6/11`） |
+| info 展示 | [`pkg/pkginfohelper.py`](../pkg/pkginfohelper.py) 的 `fetch_version_min_os` |
 | 数据回填 | `SeaLane` 仓库两个脚本：`backfill_min_os.py` 取本机已装的树（快，只覆盖装过的）；`backfill_min_os_from_bottle.py` 按包下载 release 资产（能覆盖全库两架构）。都取整包最大值 |
-| 回归 | [`test/index/minos_test.bash`](./test/index/minos_test.bash)，双 CI 都跑 |
+| 回归 | [`test/index/minos_test.bash`](../test/index/minos_test.bash)，双 CI 都跑 |
 

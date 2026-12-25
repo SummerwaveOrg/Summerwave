@@ -14,7 +14,6 @@ import json
 import os
 import time
 import tomllib
-from pathlib import Path
 
 import configpaths
 import platforminfo

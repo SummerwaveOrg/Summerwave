@@ -154,10 +154,12 @@ run_mirror --nope >/dev/null 2>&1 || RC=$?
 if [[ $RC -eq 1 ]]; then pass "unknown flag exits 1"; else fail "unknown flag should exit 1"; fi
 
 section "Structured formats parse with a real parser"
+# One row per built-in mirror: api, bottle, deps, core, release, python, runtime, pip.
+# Adding a mirror means updating these counts too -- that is the canary.
 if run_mirror_api "$MIRROR/infosource" --json 2>/dev/null | python3 -c '
 import json, sys
 data = json.load(sys.stdin)
-assert len(data["mirrors"]) == 7, len(data["mirrors"])
+assert len(data["mirrors"]) == 8, len(data["mirrors"])
 assert any(row["requires_auth"] for row in data["mirrors"])
 assert not any("s3cr3t-pw" in row["value"] for row in data["mirrors"]), "password leaked"
 ' 2>/dev/null; then pass "--json parses and stays masked"; else fail "--json invalid"; fi
@@ -166,7 +168,7 @@ if run_mirror_api "$MIRROR/infosource" --toml 2>/dev/null | python3 -c '
 import sys
 text = sys.stdin.read()
 assert "[[mirror]]" in text
-assert text.count("[[mirror]]") == 7, text.count("[[mirror]]")
+assert text.count("[[mirror]]") == 8, text.count("[[mirror]]")
 assert "s3cr3t-pw" not in text
 try:
     import tomllib
@@ -179,7 +181,7 @@ if run_mirror_api "$MIRROR/infosource" --yaml 2>/dev/null | python3 -c '
 import sys
 text = sys.stdin.read()
 assert text.startswith("mirrors:")
-assert text.count("  - name:") == 7, text.count("  - name:")
+assert text.count("  - name:") == 8, text.count("  - name:")
 assert "s3cr3t-pw" not in text
 ' 2>/dev/null; then pass "--yaml parses"; else fail "--yaml invalid"; fi
 

@@ -126,7 +126,7 @@ def handle_changelog(input_string=""):
             print(f"{RED_BOLD}🌊 Error: no release found.{RESET}")
         else:
             print(f"{RED_BOLD}🌊 Error: no release named {wanted!r}.{RESET}")
-            print(f"🌊 Next      wave changelog            shows the latest release notes")
+            print("🌊 Next      wave changelog            shows the latest release notes")
         sys.exit(1)
 
     tag = item.get("tag_name") or ""

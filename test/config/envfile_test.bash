@@ -292,6 +292,28 @@ case "$out" in
     *) fail "help does not mention set/unset" ;;
 esac
 
+section "Test root also isolates an explicit XDG_CONFIG_HOME"
+
+# An explicit XDG_CONFIG_HOME is an absolute path outside HOME. Under a test root it
+# must be mapped inside too, otherwise the file lands in the real config directory and
+# every later process in the job reads those leftovers.
+if [[ "$(uname -s)" != "Darwin" ]]; then
+    XDG_OUTSIDE="$WORK/xdg-config"
+    set +x
+    XDG_PYTHONPATH="$BASE/lib:$BASE/config:$BASE/pkg:$BASE/net:$BASE/cli:$BASE/surfboard"
+    out=$(XDG_CONFIG_HOME="$XDG_OUTSIDE" PYTHONPATH="$XDG_PYTHONPATH" "$PYTHON" -c '
+import envfile
+print(envfile.path())
+' 2>&1) || true
+    set -x
+    case "$out" in
+        "$ROOT$XDG_OUTSIDE"/*) pass "XDG_CONFIG_HOME is mapped under the test root" ;;
+        *) fail "XDG_CONFIG_HOME escaped the test root: $out" ;;
+    esac
+else
+    pass "XDG_CONFIG_HOME is not used on macOS"
+fi
+
 log "===CONTENT==="
 log "Passed: $PASSED"
 log "Failed: $FAILED"

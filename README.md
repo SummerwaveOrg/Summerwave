@@ -911,8 +911,7 @@ The project requires about **¥349 CNY (about $52 USD)** per month to keep runni
 ## 🌊 License
 
 Summerwave is licensed under the **Apache License 2.0** — see the [LICENSE](LICENSE) file for
-the full text, and [NOTICE](NOTICE) for the attribution note. Packages that Summerwave installs
-keep their own licenses.
+the full text. Packages that Summerwave installs keep their own licenses.
 
 ## 🌊 Contact Us
 

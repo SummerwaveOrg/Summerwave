@@ -43,7 +43,9 @@ export LANG=en_US.UTF-8
 `/bin/bash -n` (macOS ships bash 3.2, and CI/shell_lint run it) mis-parses a
 heredoc that sits inside `$(...)` when its body contains a backtick or an
 apostrophe. Build such characters at runtime (`chr(96)`, `chr(39)`) or avoid
-them in the heredoc body.
+them in the heredoc body. The same bash 3.2 fails to parse `case ... esac`
+written on one line inside `$(...)`: use an `if ... then ... else ... fi` or
+set the variable in a plain `case` statement.
 
 ## 4. No emoji, no colours
 

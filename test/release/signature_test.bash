@@ -84,7 +84,12 @@ if grep -q 'KEYS_DIR="\$PREFIX/Keys"' "$REPO_DIR/lib/install.sh"; then
 else
     fail "install.sh does not define KEYS_DIR=\$PREFIX/Keys"
 fi
-if grep -q 'mkdir -p "\$KEYS_DIR"' "$REPO_DIR/lib/install.sh"; then
+# The directory is created as one argument of the single long `mkdir -p` that builds
+# the whole install tree (backslash-continued over several lines), not by its own call.
+# Joining the continuations first keeps a multi-line command visible to a substring check
+# (no grep -q here: with pipefail, closing the pipe early would fail the whole check).
+KEYS_MKDIR="$(awk '/\\$/ { buf = buf $0; next } { print buf $0; buf = "" }' "$REPO_DIR/lib/install.sh")"
+if [[ "$KEYS_MKDIR" == *'mkdir -p'*'"$KEYS_DIR"'* ]]; then
     pass "install.sh creates this directory"
 else
     fail "install.sh does not create the Keys directory"
