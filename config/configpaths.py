@@ -8,8 +8,9 @@
 # 以前那条「/opt/macwave_config 优先于 ~/.config/macwave_config」的读取链整个
 # 删掉了 —— 一台机器只该有一棵树，装在哪里是产品决定，不是用户配置。
 #
-# 唯一的例外是测试根：SUMMERWAVE_TEST（旧名 MACWAVE_TEST / LINUXWAVE_TEST）
-# 把某个目录当成 /，rooted() 负责把写死的绝对路径映射进去。
+# 唯一的例外是测试根：SUMMERWAVE_TEST（同义 SUMMERWAVE_TEST_ROOT；旧名
+# MACWAVE_TEST / LINUXWAVE_TEST 及其 _TEST_ROOT 也算）把某个目录当成 /，
+# rooted() 负责把写死的绝对路径映射进去。
 
 import os
 import stat
@@ -33,16 +34,21 @@ RESET = '\033[0m'
 # -------------------- 测试根（隔离） --------------------
 
 def test_root_name():
-    """测试根的环境变量名：三个前缀里第一个有值的。
+    """测试根的环境变量名：三个前缀里第一个有值的，每个前缀认 `_TEST` 与 `_TEST_ROOT`。
+
+    `SUMMERWAVE_TEST` / `SUMMERWAVE_TEST_ROOT` 是同义词（旧前缀 MACWAVE_ /
+    LINUXWAVE_ 同样两拼）；同一个前缀下 `_TEST` 优先于 `_TEST_ROOT`，与
+    envvar.TEST_ROOT 的默认名一致。
 
     为什么不用 envvar.TEST_ROOT 一个名字：这里是整个程序**最早**被读的东西
     （configerror 一上来就要判「装了没」），早到 envcompat 的别名对齐都可能还没
-    跑过。测试脚本与装机脚本都还写着旧名，所以这里自己把三个名字都看一眼。
+    跑过。测试脚本与装机脚本都还写着旧名，所以这里自己把这几个名字都看一眼。
     """
     for prefix in envcompat.PREFIXES:
-        name = prefix + "TEST"
-        if (os.environ.get(name) or "").strip():
-            return name
+        for suffix in ("TEST", "TEST_ROOT"):
+            name = prefix + suffix
+            if (os.environ.get(name) or "").strip():
+                return name
     return envvar.TEST_ROOT
 
 

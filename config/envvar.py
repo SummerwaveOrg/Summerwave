@@ -96,10 +96,10 @@ PIP_DEFAULT = "https://pypi.org/simple"
 CACERT = "SUMMERWAVE_CACERT"
 
 # 测试根：设了它，整个进程把那个目录当成 /。
-# 只有这一个名字：Python 侧在 configpaths 里解析，两份 shell 各自解析同一个变量
-# （它们可能被 curl 下来直接执行，拿不到 Python 的值；shell 侧用
-# `summerwave_alias_env` 做同样的新旧名补齐）。曾经还有一个派生的
-# MACWAVE_TEST_ROOT 往下游传，但全仓没有读取者，已删。
+# 默认名是这一个；同义的 `SUMMERWAVE_TEST_ROOT` 也认（configpaths.test_root_name()
+# 逐个前缀看 `_TEST` 与 `_TEST_ROOT`，同一个前缀下 `_TEST` 优先）。Python 侧在
+# configpaths 里解析，两份 shell 各自解析同一个变量（它们可能被 curl 下来直接执行，
+# 拿不到 Python 的值；shell 侧用 `summerwave_alias_env` 做同样的新旧名补齐）。
 TEST_ROOT = "SUMMERWAVE_TEST"
 
 

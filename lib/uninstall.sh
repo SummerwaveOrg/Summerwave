@@ -46,13 +46,16 @@ summerwave_alias_env
 # 3 = 部分失败（有明确清单写 stderr）
 
 # -------------------- 测试根（隔离） --------------------
-# MACWAVE_TEST 指向一个目录时，把它当作 /：HOME 和所有系统路径都挂到它下面，
+# MW_TEST_ROOT（SUMMERWAVE_TEST 或 SUMMERWAVE_TEST_ROOT；旧前缀经 summerwave_alias_env
+# 补齐到 MACWAVE_TEST / MACWAVE_TEST_ROOT）指向一个目录时，把它当作 /：HOME 与所有
+# 系统路径都挂到它下面，
 # 整条链路都落在那个目录里，完全不碰真实系统。
 # 没设置时 SYS_ROOT 为空，下面 "$SYS_ROOT/opt/..." 就还是 "/opt/..."，行为不变。
 
 SYS_ROOT=""
-if [[ -n "${MACWAVE_TEST:-}" ]]; then
-    _mw_root="$MACWAVE_TEST"
+MW_TEST_ROOT="${MACWAVE_TEST:-${MACWAVE_TEST_ROOT:-}}"
+if [[ -n "$MW_TEST_ROOT" ]]; then
+    _mw_root="$MW_TEST_ROOT"
     if [[ "$_mw_root" == "~"* ]]; then
         _mw_root="${HOME}${_mw_root#\~}"
     fi
@@ -64,7 +67,7 @@ if [[ -n "${MACWAVE_TEST:-}" ]]; then
 fi
 
 # 安装根写死，按内核分两处（与 install.sh、config/platforminfo.py 同一套规则）。
-# 判的是内核不是 SYS_ROOT：MACWAVE_TEST 把测试根当 /，两边都要跟着变。
+# 判的是内核不是 SYS_ROOT：测试根（MW_TEST_ROOT）把测试根当 /，两边都要跟着变。
 # 未知平台：不猜安装根（install.sh 同样在平台守卫处报错退出），直接报错。
 case "$(uname -s 2>/dev/null || true)" in
     Darwin) PREFIX="$SYS_ROOT/opt/macwave" ;;
@@ -177,7 +180,7 @@ fi
 
 # 逐个尝试删除所有可能的路径
 #
-# 只删「看起来确实是 Summerwave 安装」的目录。路径虽然写死，`MACWAVE_TEST` 与
+# 只删「看起来确实是 Summerwave 安装」的目录。路径虽然写死，测试根与
 # 环境仍可能让它指向别处，所以删之前照旧校验一遍：判据是 lib/wave.py，
 # 只有安装树有它。判不出来就不删，并说清是哪一条挡住的。
 skip_reason() {

@@ -58,6 +58,11 @@ summerwave_alias_env() {
 }
 summerwave_alias_env
 
+# 测试根：SUMMERWAVE_TEST（旧前缀经上面的别名补齐到 MACWAVE_TEST）。
+# 同义的 SUMMERWAVE_TEST_ROOT 也认，`_TEST` 优先 —— 与 config/configpaths.py 的
+# test_root_name() 同一个顺序。下面一律用 MW_TEST_ROOT。
+MW_TEST_ROOT="${MACWAVE_TEST:-${MACWAVE_TEST_ROOT:-}}"
+
 # ==========================================
 # --raw：无 🌊、无颜色、井号进度条
 # ==========================================
@@ -950,9 +955,9 @@ mw_fail_unsupported_platform() {
                "🌊 uname -s 报的是：$(uname -s 2>/dev/null || echo unknown)"
     mw_say_err "🌊 Nothing was changed on this machine; this is an environment mismatch, not a half-install." \
                "🌊 这台机器上什么都没改 —— 这是环境不对，不是装了一半。"
-    if [[ -z "${MACWAVE_TEST:-}" ]]; then
-        mw_say_err "🌊 Set MACWAVE_TEST=<dir> if you meant to run this in a sandbox." \
-                   "🌊 如果是想在沙箱里跑，设置 MACWAVE_TEST=<目录>。"
+    if [[ -z "$MW_TEST_ROOT" ]]; then
+        mw_say_err "🌊 Set SUMMERWAVE_TEST=<dir> (or SUMMERWAVE_TEST_ROOT) if you meant to run this in a sandbox." \
+                   "🌊 如果是想在沙箱里跑，设置 SUMMERWAVE_TEST=<目录>（或 SUMMERWAVE_TEST_ROOT）。"
     fi
     # 2 = 环境不满足，见文件头的退出码说明
     exit 2
@@ -1019,9 +1024,9 @@ mw_macos_version_ok() {
     return 1
 }
 
-# MACWAVE_TEST 下不判：那是在「把某个目录当作 /」的沙箱里跑同一份脚本。
+# 测试根（MW_TEST_ROOT）下不判：那是在「把某个目录当作 /」的沙箱里跑同一份脚本。
 mw_require_supported_platform() {
-    if [[ -n "${MACWAVE_TEST:-}" ]]; then
+    if [[ -n "$MW_TEST_ROOT" ]]; then
         return 0
     fi
     local platform
@@ -1049,12 +1054,13 @@ mw_require_supported_platform() {
 mw_require_supported_platform
 
 # -------------------- 测试根（隔离） --------------------
-# MACWAVE_TEST 指向一个目录时，把它当作 /：HOME 和所有系统路径都挂到它下面，
+# MW_TEST_ROOT（SUMMERWAVE_TEST 或 SUMMERWAVE_TEST_ROOT）指向一个目录时，把它当作 /：
+# HOME 和所有系统路径都挂到它下面，
 # 整条链路都落在那个目录里，完全不碰真实系统。
 # 没设置时 SYS_ROOT 为空，下面 "$SYS_ROOT/opt/..." 就还是 "/opt/..."，行为不变。
 SYS_ROOT=""
-if [[ -n "${MACWAVE_TEST:-}" ]]; then
-    _mw_root="$MACWAVE_TEST"
+if [[ -n "$MW_TEST_ROOT" ]]; then
+    _mw_root="$MW_TEST_ROOT"
     if [[ "$_mw_root" == "~"* ]]; then
         _mw_root="${HOME}${_mw_root#\~}"
     fi
@@ -1153,7 +1159,7 @@ DISPLAY_DIR=$(home_to_tilde "$PREFIX")
 #   - 升级（SELFUPDATE_MODE）：调用方是 `wave selfupdate`，人已经做了选择；
 #   - --ci：无人值守，不确认也不提问，按写死的位置装；
 #   - --dry-run：只打印、什么都不改，没什么可确认的；
-#   - MACWAVE_TEST 或拿不到 /dev/tty（curl | bash 的 stdin 是脚本本身）：不问，
+#   - 测试根（MW_TEST_ROOT）或拿不到 /dev/tty（curl | bash 的 stdin 是脚本本身）：不问，
 #     按写死的位置继续 —— 安装不破坏已有数据，在这里卡死反而更需要 `--ci` 的形状。
 if [[ "$SELFUPDATE_MODE" == "true" ]]; then
     :
@@ -1163,7 +1169,7 @@ elif [[ "$CLI_CI" == "true" ]]; then
 elif mw_dry_run; then
     mw_plan "🌊 Dry run: the install target and the agreement are not asked about." \
         "🌊 试运行：不会询问安装位置，也不会询问用户协议。"
-elif [[ -z "${MACWAVE_TEST:-}" ]] && [[ -r /dev/tty ]]; then
+elif [[ -z "$MW_TEST_ROOT" ]] && [[ -r /dev/tty ]]; then
     # 安装位置与用户协议**合成一次**确认：两件事都必须在动手之前说清，
     # 分成两次提问只会让人以为「后面还有一轮」。
     #

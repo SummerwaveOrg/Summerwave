@@ -104,6 +104,67 @@ else
 fi
 
 echo ""
+echo "========== 测试根：SUMMERWAVE_TEST 与 SUMMERWAVE_TEST_ROOT 同义 =========="
+
+# 同一个前缀下 _TEST 优先于 _TEST_ROOT；旧前缀（MACWAVE_ / LINUXWAVE_）两拼都认。
+if python3 - "$CONFIGPATHS_PY" << 'PYEOF'
+import importlib.util
+import os
+import sys
+import tempfile
+from pathlib import Path
+
+sys.path.insert(0, str(Path(sys.argv[1]).parent))
+
+
+def root_name(environ):
+    """在给定的环境变量下问一次 test_root_name()（同一进程里模块级状态要重来）。"""
+    saved = dict(os.environ)
+    try:
+        for key in list(os.environ):
+            if key.endswith("_TEST") or key.endswith("_TEST_ROOT"):
+                del os.environ[key]
+        os.environ.update(environ)
+        spec = importlib.util.spec_from_file_location('configpaths_module', sys.argv[1])
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module.test_root_name(), module.TEST_ROOT
+    finally:
+        os.environ.clear()
+        os.environ.update(saved)
+
+
+def box():
+    return Path(tempfile.mkdtemp(prefix="mwc-root-")).resolve()
+
+
+a, b, c, d, e, f, g, h = (box() for _ in range(8))
+cases = [
+    ({"SUMMERWAVE_TEST": str(a)}, "SUMMERWAVE_TEST", a),
+    ({"SUMMERWAVE_TEST_ROOT": str(b)}, "SUMMERWAVE_TEST_ROOT", b),
+    ({"MACWAVE_TEST_ROOT": str(c)}, "MACWAVE_TEST_ROOT", c),
+    ({"LINUXWAVE_TEST_ROOT": str(d)}, "LINUXWAVE_TEST_ROOT", d),
+    # 同一个前缀下 _TEST 优先
+    ({"SUMMERWAVE_TEST": str(e), "SUMMERWAVE_TEST_ROOT": str(f)}, "SUMMERWAVE_TEST", e),
+    # 新前缀优先于旧前缀
+    ({"SUMMERWAVE_TEST_ROOT": str(g), "MACWAVE_TEST": str(h)}, "SUMMERWAVE_TEST_ROOT", g),
+    # 都没设：默认名，TEST_ROOT 是 None
+    ({}, "SUMMERWAVE_TEST", None),
+]
+for environ, expected_name, expected_root in cases:
+    name, resolved = root_name(environ)
+    assert name == expected_name, (environ, name, expected_name)
+    assert resolved == expected_root, (environ, resolved, expected_root)
+
+print("🌊 test root aliases ok")
+PYEOF
+then
+    pass "SUMMERWAVE_TEST / SUMMERWAVE_TEST_ROOT（含旧前缀）都被认"
+else
+    fail "测试根别名解析不对"
+fi
+
+echo ""
 echo "========== 未知平台：不猜安装根 =========="
 
 if python3 - "$CONFIGPATHS_PY" << 'PYEOF'
