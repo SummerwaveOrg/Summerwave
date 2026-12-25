@@ -9,6 +9,18 @@ read by scripts and by AI agents without filtering.
   `cli/`, `config/`, `net/`, `install/`, `index/`, `release/`, `meta/`.
 - Shell scripts carry the interpreter in the extension:
   shell tests use `*.bash` (for `/bin/bash`) or `*.zsh` (for zsh); Python tests use `*.py`.
+### Running tests
+
+`test/run.zsh` is the entry point for humans and CI alike:
+
+```
+test/run.zsh cli/doctor          # one script (extension optional)
+test/run.zsh -l 'install/*'      # list what matches, run nothing
+test/run.zsh --ci                # CI mode: all scripts, timeouts, keep logs
+```
+
+It discovers `test/<group>/*_test.{bash,zsh,py}` and `test/<group>/test_*.zsh`.
+
 - Shared helpers stay in `scripts/` (`components.sh`, `testlib.sh`,
   `components.txt`, `assets.txt`, `components.py`, `assets.py`).
 - `REPO_DIR` is resolved from the script's own location, two levels up:
