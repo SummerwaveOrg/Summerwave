@@ -81,12 +81,12 @@ if [[ "$RC" -ne 0 ]] && [[ -d "$BASE/Shore/oniguruma/6.9.9" ]]; then
 else
     fail "expected refusal (rc=${RC}): $OUT"
 fi
-if echo "$OUT" | grep -q "wget@1.25.0"; then
+if grep -q "wget@1.25.0" <<<"$OUT"; then
     pass "the refusal names the dependent"
 else
     fail "the refusal does not name the dependent: $OUT"
 fi
-if echo "$OUT" | grep -q "force"; then
+if grep -q "force" <<<"$OUT"; then
     pass "the refusal offers --force as the way out"
 else
     fail "the refusal does not mention --force: $OUT"
@@ -100,7 +100,7 @@ if [[ "$RC" -eq 0 ]] && [[ ! -d "$BASE/Shore/oniguruma/6.9.9" ]]; then
 else
     fail "-F should remove the package (rc=${RC}): $OUT"
 fi
-if echo "$OUT" | grep -qi "still required"; then
+if grep -qi "still required" <<<"$OUT"; then
     pass "-F still prints a warning"
 else
     fail "-F should keep the warning: $OUT"
@@ -115,7 +115,7 @@ if [[ "$RC" -ne 0 ]] && [[ -d "$BASE/Shore/libidn2/2.3.8" ]]; then
 else
     fail "the old-format marker was not recognized (rc=${RC}): $OUT"
 fi
-if echo "$OUT" | grep -q "wget@1.25.0" && ! echo "$OUT" | grep -q "pkg_wget"; then
+if grep -q "wget@1.25.0" <<<"$OUT" && ! grep -q "pkg_wget" <<<"$OUT"; then
     pass "the prefix from the old marker is stripped"
 else
     fail "the old marker is displayed wrongly: $OUT"

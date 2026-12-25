@@ -140,8 +140,7 @@ fi
 (cd "$MIRROR" && exec "$PYTHON" -m http.server "$PORT" --bind 127.0.0.1 >/dev/null 2>&1) &
 SERVER_PID=$!
 sleep 1
-if curl -s -o /dev/null -w '%{http_code}' \
-        "http://127.0.0.1:$PORT/infosource/ALIASES.toml" | grep -q 200; then
+if [ "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/infosource/ALIASES.toml")" = 200 ]; then
     pass "local mirror is up (port ${PORT})"
 else
     fail "local mirror did not start; later cases would be false failures"
@@ -200,9 +199,9 @@ esac
 
 RC=0
 RAW_OUT=$(run_wave list --raw 2>&1) || RC=$?
-if printf '%s\n' "$RAW_OUT" | grep -q '^aria2c@2\.0$' \
-   && printf '%s\n' "$RAW_OUT" | grep -q '^rg@1\.0$' \
-   && ! printf '%s' "$RAW_OUT" | grep -q 'alias\|aria2@'; then
+if grep -q '^aria2c@2\.0$' <<<"$RAW_OUT" \
+   && grep -q '^rg@1\.0$' <<<"$RAW_OUT" \
+   && ! grep -q 'alias\|aria2@' <<<"$RAW_OUT"; then
     pass "list --raw carries only real installed names, no aliases"
 else
     fail "list --raw is wrong: $RAW_OUT"
@@ -263,12 +262,12 @@ printf 'this is [[[ not toml\n' > "$MIRROR/infosource/ALIASES.toml"
 rm -f "$BASE/var/cache/index/aliases"
 RC=0
 OUT=$(run_wave install ripgrep 2>&1) || RC=$?
-if [ "$RC" -ne 0 ] && printf '%s' "$OUT" | grep -q 'no package named'; then
+if [ "$RC" -ne 0 ] && grep -q 'no package named' <<<"$OUT"; then
     pass "a broken TOML counts as no aliases: reports no package named instead of crashing"
 else
     fail "broken TOML was handled wrongly (rc=${RC}): $(printf '%s' "$OUT" | tail -4)"
 fi
-if printf '%s' "$OUT" | grep -q 'TOMLDecodeError\|Traceback'; then
+if grep -q 'TOMLDecodeError\|Traceback' <<<"$OUT"; then
     fail "broken TOML leaked a parse exception: $OUT"
 else
     pass "broken TOML raises no traceback"

@@ -169,7 +169,7 @@ else
 fi
 
 BAD_TH=$(for page in "$REPO_DIR"/man/man1/*.1; do
-    head -n 1 "$page" | grep -q '^\.TH ' || echo "$page"
+    grep -q '^\.TH ' < <(head -n 1 "$page") || echo "$page"
 done)
 if [ -z "$BAD_TH" ]; then
     pass "every man page starts with .TH"
@@ -178,7 +178,7 @@ else
 fi
 
 BAD_INFO=$(for page in "$REPO_DIR"/info/*.info; do
-    head -n 2 "$page" | grep -q '^File: ' || echo "$page"
+    grep -q '^File: ' < <(head -n 2 "$page") || echo "$page"
 done)
 if [ -z "$BAD_INFO" ]; then
     pass "every info file has a section header"

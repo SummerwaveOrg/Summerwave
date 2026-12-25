@@ -173,7 +173,7 @@ case "$out" in
     *"missing a scheme"*) pass "the error explains what is wrong" ;;
     *) fail "the error is unclear: $out" ;;
 esac
-if run_wave mirror 2>&1 | grep -q "bottle   .*not-a-url"; then
+if grep -q "bottle   .*not-a-url" < <(run_wave mirror 2>&1); then
     fail "the bad address got into the file"
 else
     pass "the bad address was not written to the file"

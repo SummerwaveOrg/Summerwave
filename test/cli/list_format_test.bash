@@ -163,7 +163,7 @@ else
     fail "15 packages should be 8 rows, actually $LINES"
 fi
 LAST=$(printf '%s\n' "$OUT" | tail -1)
-if printf '%s' "$LAST" | grep -qE "$WAVE_MARK [^ ]+$"; then
+if grep -qE "$WAVE_MARK [^ ]+$" <<<"$LAST"; then
     pass "the last row has only one name"
 else
     fail "the last row is not single-column: $LAST"
@@ -185,7 +185,7 @@ set +x
 OUT=$(list_wave) || true
 set -x
 LINES=$(printf '%s\n' "$OUT" | wc -l | tr -d ' ')
-if [ "$LINES" -eq 1 ] && printf '%s' "$OUT" | grep -q 'jq@1.8.2.*yq@4.45.1'; then
+if [ "$LINES" -eq 1 ] && grep -q 'jq@1.8.2.*yq@4.45.1' <<<"$OUT"; then
     pass "two packages fit on one row"
 else
     fail "two package output is wrong: $OUT"
@@ -220,7 +220,7 @@ case "$OUT" in
     *"$WAVE_MARK"*) fail "--raw output still has the wave mark" ;;
     *) pass "--raw has no wave mark" ;;
 esac
-if printf '%s' "$OUT" | grep -q '  '; then
+if grep -q '  ' <<<"$OUT"; then
     fail "--raw still has padding spaces"
 else
     pass "--raw has no padding spaces"

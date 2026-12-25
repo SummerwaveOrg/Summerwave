@@ -124,19 +124,19 @@ else
 fi
 
 section "reinstall tells dependencies and packages apart"
-if printf '%s\n' "$OUT" | grep -qx "dep:gettext=yes"; then
+if grep -qx "dep:gettext=yes" <<<"$OUT"; then
     pass "gettext is recognized as a dependency (goes to depsinstaller, never asks for bin_name)"
 else
     fail "gettext was not recognized as a dependency"
 fi
 
-if printf '%s\n' "$OUT" | grep -qx "dep:jq=no"; then
+if grep -qx "dep:jq=no" <<<"$OUT"; then
     pass "jq is recognized as a package"
 else
     fail "jq was misclassified as a dependency"
 fi
 
-if printf '%s\n' "$OUT" | grep -qx "dep:legacy=no"; then
+if grep -qx "dep:legacy=no" <<<"$OUT"; then
     pass "an old dir without a Note is treated as a package"
 else
     fail "an old dir without a Note was misclassified as a dependency"

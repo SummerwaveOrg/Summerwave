@@ -298,7 +298,7 @@ check "9.9 linkquery -a does not misreport extra commands of tree packages" \
 # version depends on the longest name -- so search in two parts: a line has both
 # the name and the version, without counting the spaces in between.
 check "9.10 linkquery -a includes ${PKG} => ${VER}" \
-    "$(printf '%s\n' "$TREE_ALL" | grep -F "${PKG}" | grep -qF "=> ${VER}" && echo yes || echo no)" "yes"
+    "$(printf '%s\n' "$TREE_ALL" | grep -F "${PKG}" | grep -F "=> ${VER}" >/dev/null && echo yes || echo no)" "yes"
 check "9.11 -a exits 0 when everything is fine" "$TREE_ALL_EXIT" "0"
 python3 "$WAVE_BIN" unlink "$PKG" >/dev/null
 check "9.12 after unlink the main command link is gone" "$(link_state "$UNV")" "no"
@@ -315,9 +315,9 @@ check "9.14 after reinstalling, the extra command link is there" "$(link_state "
 # including extra commands, excluding unlinked packages.
 RAW_OUT=$(python3 "$WAVE_BIN" linkquery --raw)
 check "9.14b --raw includes ${PKG}@${VER}" \
-    "$(printf '%s\n' "$RAW_OUT" | grep -qxF "${PKG}@${VER}" && echo yes || echo no)" "yes"
+    "$(grep -qxF "${PKG}@${VER}" <<<"$RAW_OUT" && echo yes || echo no)" "yes"
 check "9.14c --raw includes the extra command" \
-    "$(printf '%s\n' "$RAW_OUT" | grep -qxF "${PKG}-extra@${VER}" && echo yes || echo no)" "yes"
+    "$(grep -qxF "${PKG}-extra@${VER}" <<<"$RAW_OUT" && echo yes || echo no)" "yes"
 check "9.14d --raw carries no wave emoji" "$(printf '%s\n' "$RAW_OUT" | LC_ALL=C grep -c "$WAVE_MARK" || true)" "0"
 python3 "$WAVE_BIN" uninstall "$PKG@$VER" >/dev/null 2>&1 || true
 check "9.15 after uninstall the extra command link is gone too" "$(link_state "$EXTRA_UNV")" "no"

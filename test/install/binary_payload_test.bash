@@ -152,7 +152,7 @@ if [[ "$RC" -eq 0 && "$(basename "$OUT")" == "jq-macos-arm64" ]]; then
 else
     fail "the only candidate was not used (rc=$RC, out=${OUT})"
 fi
-if printf '%s' "$ERR" | grep -q "using jq-macos-arm64"; then
+if grep -q "using jq-macos-arm64" <<<"$ERR"; then
     pass "the message says which file was used"
 else
     fail "the message does not say which file was used: ${ERR}"
@@ -184,12 +184,12 @@ if [[ "$RC" -ne 0 ]]; then
 else
     fail "it actually installed something: $OUT"
 fi
-if printf '%s' "$ERR" | grep -q "Cannot tell which file is 'wanted'"; then
+if grep -q "Cannot tell which file is 'wanted'" <<<"$ERR"; then
     pass "the message says 'cannot tell which file is wanted'"
 else
     fail "the error does not say why: ${ERR}"
 fi
-if printf '%s' "$ERR" | grep -q "one" && printf '%s' "$ERR" | grep -q "two"; then
+if grep -q "one" <<<"$ERR" && grep -q "two" <<<"$ERR"; then
     pass "it lists the candidates"
 else
     fail "it did not list the candidates: ${ERR}"

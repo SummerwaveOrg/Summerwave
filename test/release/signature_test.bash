@@ -59,7 +59,7 @@ fi
 
 # Only public keys belong here: a private key (BEGIN PGP PRIVATE KEY BLOCK) in the
 # repo is an incident
-if grep -rl "BEGIN PGP PRIVATE KEY" "$REPO_DIR/Keys" 2>/dev/null | grep -q .; then
+if grep -q . < <(grep -rl "BEGIN PGP PRIVATE KEY" "$REPO_DIR/Keys" 2>/dev/null); then
     fail "Keys/ contains a private key (BEGIN PGP PRIVATE KEY) -- private keys must not enter the repo"
 else
     pass "Keys/ contains no private key"

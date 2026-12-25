@@ -388,7 +388,7 @@ eval "$(sed -n "/^mw_download()/,/^}/p" "$1")"
 mw_download "$2" "$3" 30
 ' _ "$INSTALL_SH" "http://127.0.0.1:$PORT/$NAME/${NAME}@1.0.${BOTTLE_TAG}.tar.bz2" "$WORK/bar.out" 2>&1) || true
 set -x
-if printf '%s' "$out" | grep -qE '^#{10}  [0-9]+$'; then
+if grep -qE '^#{10}  [0-9]+$' <<<"$out"; then
     pass "mw_download --raw ticks are ten hashes plus a byte count"
 else
     fail "mw_download --raw tick shape is wrong: $out"

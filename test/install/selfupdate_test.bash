@@ -372,28 +372,28 @@ pathlib.Path(sys.argv[2]).write_text(json.dumps(releases[0]), encoding="utf-8")
 PYCHANGE
 
 OUT_CHANGELOG=$(python3 "$WAVE_BIN" changelog < /dev/null 2>&1 || true)
-printf '%s\n' "$OUT_CHANGELOG" | grep -q 'Fix alpha' \
+grep -q 'Fix alpha' <<<"$OUT_CHANGELOG" \
     && pass "changelog prints the latest release notes" \
     || { fail "changelog did not print the latest notes"; }
-printf '%s\n' "$OUT_CHANGELOG" | grep -q '修复 alpha' \
+grep -q '修复 alpha' <<<"$OUT_CHANGELOG" \
     && { fail "default changelog included Chinese section"; } \
     || pass "default changelog picks the English section"
 
 OUT_ZH=$(python3 "$WAVE_BIN" changelog --zh < /dev/null 2>&1 || true)
-printf '%s\n' "$OUT_ZH" | grep -q '修复 alpha' \
+grep -q '修复 alpha' <<<"$OUT_ZH" \
     && pass "changelog --zh prints the Chinese section" \
     || { fail "changelog --zh did not print Chinese"; }
-printf '%s\n' "$OUT_ZH" | grep -q 'Fix alpha' \
+grep -q 'Fix alpha' <<<"$OUT_ZH" \
     && { fail "changelog --zh also printed English"; } \
     || pass "changelog --zh omits the English section"
 
 OUT_OLD=$(python3 "$WAVE_BIN" changelog 4.0.0 < /dev/null 2>&1 || true)
-printf '%s\n' "$OUT_OLD" | grep -q 'Old note' \
+grep -q 'Old note' <<<"$OUT_OLD" \
     && pass "changelog <version> picks that version" \
     || { fail "changelog 4.0.0 did not match the tag"; }
 
 OUT_MISS=$(python3 "$WAVE_BIN" changelog 9.9.9 < /dev/null 2>&1 || true)
-printf '%s\n' "$OUT_MISS" | grep -q 'no release named' \
+grep -q 'no release named' <<<"$OUT_MISS" \
     && pass "changelog reports an unknown version" \
     || { fail "changelog did not report unknown version"; }
 

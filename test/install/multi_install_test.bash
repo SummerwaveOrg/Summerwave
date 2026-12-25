@@ -118,8 +118,7 @@ make_pkg test_a test_alias test_alias2
 SERVER_PID=$!
 sleep 1
 
-if curl -s -o /dev/null -w '%{http_code}' \
-        "http://127.0.0.1:$PORT/infosource/versions" | grep -q 200; then
+if [ "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/infosource/versions")" = 200 ]; then
     pass "local mirror is up (${PORT})"
 else
     fail "local mirror did not start; later cases would be false failures"
@@ -277,7 +276,7 @@ else
 fi
 case "$OUT" in
     *"Did you mean"*)
-        if printf '%s' "$OUT" | grep -q -- "--limit-rate"; then
+        if grep -q -- "--limit-rate" <<<"$OUT"; then
             pass "it suggests --limit-rate"
         else
             fail "the suggestion does not include --limit-rate: $(printf '%s' "$OUT" | tail -4)"

@@ -270,7 +270,7 @@ else
     fail "did not use ^ to point at the wrong word when there is no suggestion"
 fi
 # caret 必须落在 frobnicate 底下，而不是行首
-if printf '%s\n' "$plain" | grep -qE '^ +\^{10}$'; then
+if grep -qE '^ +\^{10}$' <<<"$plain"; then
     pass "caret is on its own line with indentation"
 else
     fail "caret line shape is wrong (should be only indentation and ^)"
@@ -287,7 +287,7 @@ set -x
 plain=$(strip_ansi "$out")
 ok     "names the wrong flag"   "$plain" "Unknown flag: --h"
 ok     "echoes the whole command line"   "$plain" "wave --h"
-if printf '%s\n' "$plain" | grep -qE '^ +\^{3}$'; then
+if grep -qE '^ +\^{3}$' <<<"$plain"; then
     pass "uses ^^^ to point at that flag"
 else
     fail "did not use ^^^ to point at that flag"

@@ -86,7 +86,7 @@ if [[ "$(printf '%s\n' "$OUT" | grep -c 'https://')" -ge 6 ]]; then
 else
     fail "unset entry did not fall back to a default"
 fi
-if echo "$OUT" | grep -qE '^\s+\S+\s+\S+\s*$'; then
+if grep -qE '^\s+\S+\s+\S+\s*$' <<<"$OUT"; then
     fail "a row printed an empty value"
 else
     pass "no row prints an empty value"

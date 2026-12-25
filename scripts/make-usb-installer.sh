@@ -79,7 +79,7 @@ describe_volume() {
     line="$(mount | grep -F " on ${mount} " | head -n 1)"
     fs="$(printf '%s' "$line" | sed -n 's/.*(\([^,)]*\).*/\1/p')"
 
-    if printf '%s' "$line" | grep -q "read-only"; then
+    if grep -q "read-only" <<<"$line"; then
         echo "只读(${fs:-unknown})"
         return
     fi

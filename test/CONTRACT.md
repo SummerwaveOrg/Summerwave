@@ -47,6 +47,15 @@ them in the heredoc body. The same bash 3.2 fails to parse `case ... esac`
 written on one line inside `$(...)`: use an `if ... then ... else ... fi` or
 set the variable in a plain `case` statement.
 
+### pipefail note (`... | grep -q`)
+
+With `set -o pipefail`, `writer | grep -q pattern` is a race: `grep -q` exits
+on the first match, the writer may get SIGPIPE (141), and the pipeline then
+fails even though the pattern matched. shellcheck 0.12 reports this as SC2337.
+Use `grep -q pattern <<<"$var"` for captured output and
+`grep -q pattern < <(command)` for a command's output; for multi-stage checks
+use a non-`-q` grep into `/dev/null` or an `[[ ... == *...* ]]` test.
+
 ## 4. No emoji, no colours
 
 - No emoji (no U+1F300-U+1FAFF, no U+2600-U+27BF; no wave/check/cross marks).

@@ -117,7 +117,7 @@ fi
 section "Out-of-prefix target is still refused"
 SRC="$WORK/src3"; make_source "$SRC"
 OUT=$(install_tree "$SRC" "$WORK/outside" tool 2>&1) || true
-if printf '%s' "$OUT" | grep -q 'Refusing to write outside'; then
+if grep -q 'Refusing to write outside' <<<"$OUT"; then
     pass "writes outside the prefix are still refused"
 else
     fail "writing outside the prefix was not blocked: $(printf '%s' "$OUT" | tail -2)"

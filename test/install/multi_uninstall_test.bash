@@ -112,8 +112,7 @@ make_pkg three 1.0
 (cd "$MIRROR" && exec "$PYTHON" -m http.server "$PORT" --bind 127.0.0.1 >/dev/null 2>&1) &
 SERVER_PID=$!
 sleep 1
-if curl -s -o /dev/null -w '%{http_code}' \
-        "http://127.0.0.1:$PORT/infosource/versions" | grep -q 200; then
+if [ "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/infosource/versions")" = 200 ]; then
     pass "local mirror is up (${PORT})"
 else
     fail "local mirror did not start"

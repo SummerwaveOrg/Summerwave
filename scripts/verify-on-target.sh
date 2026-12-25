@@ -213,9 +213,9 @@ else
     # jq 的记录写着 min_os 14.0，本机若是 12.x 就该被明确拒绝。装上去了反而要查。
     JQ_LOG="$("$WAVE" install jq@1.8.2 < /dev/null 2>&1)"
     echo "$JQ_LOG" | sed 's/^/     /'
-    if echo "$JQ_LOG" | grep -q "declares macOS"; then
+    if grep -q "declares macOS" <<<"$JQ_LOG"; then
         pass "被正确拦下并说明了原因"
-    elif echo "$JQ_LOG" | grep -qi "already installed"; then
+    elif grep -qi "already installed" <<<"$JQ_LOG"; then
         skip "本机系统版本足够新，jq 正常安装了（不算失败）"
     else
         fail "既没被拦、也没装成（看上面的输出）"

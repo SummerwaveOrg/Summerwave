@@ -311,7 +311,7 @@ spec.loader.exec_module(pb)
 pb.wrap_scripts(target, ["tool"])
 PYEOF
 check "wrapper generated" \
-    "$([[ -f "$WRAP/bin/tool" ]] && head -1 "$WRAP/bin/tool" | grep -q '^#!/bin/sh$' && echo yes || echo no)" "yes"
+    "$([[ -f "$WRAP/bin/tool" ]] && grep -q '^#!/bin/sh$' <<<"$(head -1 "$WRAP/bin/tool")" && echo yes || echo no)" "yes"
 check "the real script is kept as .tool.real" \
     "$([[ -f "$WRAP/bin/.tool.real" ]] && echo yes || echo no)" "yes"
 # Invoked via symlink -- laid out like production:

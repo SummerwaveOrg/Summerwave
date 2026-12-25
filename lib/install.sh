@@ -189,7 +189,8 @@ mw_detect_lang() {
     # `defaults read` 打出来是一个 plist 数组，第一项就是用户排在最前面的语言。
     # 取不到（容器里没有 defaults、被沙箱挡掉）就当没设过。
     if command -v defaults >/dev/null 2>&1; then
-        tag="$(defaults read -g AppleLanguages 2>/dev/null | grep -m1 -o '"[^"]*"' | tr -d '"' || true)"
+        raw_langs="$(defaults read -g AppleLanguages 2>/dev/null || true)"
+        tag="$(grep -o '"[^"]*"' <<<"$raw_langs" | sed -n '1s/^"\(.*\)"$/\1/p' || true)"
         if chosen="$(mw_lang_of_tag "$tag")"; then
             echo "$chosen"
             return 0
@@ -1541,7 +1542,7 @@ hand_over_linux_install() {
     #     读的是**当前会话**的进程组（要不要重新登录）—— 两者混用会把「已写进
     #     /etc/group、但这个 shell 还没有该组」谎报成已生效。
     if [[ "$CURRENT_USER" != "$user" ]]; then
-        if [[ -n "$gid" ]] && id -G "$CURRENT_USER" 2>/dev/null | tr ' ' '\n' | grep -qx "$gid"; then
+        if [[ -n "$gid" ]] && grep -qx "$gid" < <(id -G "$CURRENT_USER" 2>/dev/null | tr ' ' '\n'); then
             : # 已经在组里，什么都不用做
         else
             # usermod 失败不该让整个安装失败：树已经装好、也仍然可用，用户只是
@@ -1557,7 +1558,7 @@ hand_over_linux_install() {
             fi
         fi
         # 权限位立即生效，只有「个人的组身份」要等新的登录会话
-        if ! id -G 2>/dev/null | tr ' ' '\n' | grep -qx "$gid"; then
+        if ! grep -qx "$gid" < <(id -G 2>/dev/null | tr ' ' '\n'); then
             mw_say "${YELLOW}🌊 Group '$user' is set up; re-login (or run 'newgrp $user') so that" \
                    "${YELLOW}🌊 installing packages no longer needs sudo.${RESET}" \
                    "${YELLOW}🌊 '$user' 组已配置好；重新登录（或执行 newgrp ${user}）之后装包就不再需要 sudo。${RESET}"
@@ -1577,7 +1578,7 @@ admin_group() {
     # 组里，那时退回当前用户的主组，免得 chown 到一个自己都不属于的组。
     local candidate
     for candidate in admin sudo wheel; do
-        if ! id -Gn "$CURRENT_USER" 2>/dev/null | tr ' ' '\n' | grep -qx "$candidate"; then
+        if ! grep -qx "$candidate" < <(id -Gn "$CURRENT_USER" 2>/dev/null | tr ' ' '\n'); then
             continue
         fi
         if dscl . -read "/Groups/$candidate" >/dev/null 2>&1 \
@@ -1903,7 +1904,7 @@ prepare_manifest() {
         echo -e "${YELLOW}🌊 Nothing was installed.${RESET}" >&2
         exit 1
     fi
-    if ! printf '%s\n' "$MANIFEST" | grep -qE '^[^ ]+ [01] [0-9a-f]{64}$'; then
+    if ! grep -qE '^[^ ]+ [01] [0-9a-f]{64}$' <<<"$MANIFEST"; then
         echo -e "${RED_BOLD}🌊 Error: the embedded file list is malformed.${RESET}" >&2
         echo -e "${RED_BOLD}🌊 Nothing was installed. Please report this to the administrator.${RESET}" >&2
         exit 1

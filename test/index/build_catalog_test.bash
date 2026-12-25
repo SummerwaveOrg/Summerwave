@@ -134,7 +134,7 @@ RC=0
 CHECK_OUT="$("$PYTHON" "$GEN" --infosource "$INDEX" --mirror "$MIRROR" \
              --out "$WORK/a.json" --check 2>&1)" || RC=$?
 check "--check returns 0 for an unchanged index" "$RC" "0"
-printf '%s' "$CHECK_OUT" | grep -q "up to date" && pass "--check reports up to date" || fail "--check did not report up to date: $CHECK_OUT"
+grep -q "up to date" <<<"$CHECK_OUT" && pass "--check reports up to date" || fail "--check did not report up to date: $CHECK_OUT"
 
 cat > "$INDEX/foo/_foo@1.3.macos-arm64" <<'EOF'
 sha256: "5555555555555555555555555555555555555555555555555555555555555555"
@@ -146,7 +146,7 @@ RC=0
 CHECK_OUT="$("$PYTHON" "$GEN" --infosource "$INDEX" --mirror "$MIRROR" \
              --out "$WORK/a.json" --check 2>&1)" || RC=$?
 check "--check returns 1 for a stale file" "$RC" "1"
-printf '%s' "$CHECK_OUT" | grep -q "changed: foo" && pass "--check names the changed package" || fail "--check did not say which package changed: $CHECK_OUT"
+grep -q "changed: foo" <<<"$CHECK_OUT" && pass "--check names the changed package" || fail "--check did not say which package changed: $CHECK_OUT"
 
 section "No partially written output"
 # Generation writes a temp file and renames it: no .tmp should be left behind

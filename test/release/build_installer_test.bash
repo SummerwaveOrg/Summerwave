@@ -62,7 +62,7 @@ check "file generated" "$([[ -f "$OUT" ]] && echo present || echo gone)" "presen
 /bin/bash -n "$OUT" 2>/dev/null && pass "bash -n passes (heredoc not broken)" || fail "bash -n failed"
 check "shebang matches the template" \
     "$(head -1 "$OUT")" "$(head -1 "$REPO_DIR/lib/install.sh")"
-sed -n '2p' "$OUT" | grep -qE '^# =+$' \
+grep -qE '^# =+$' < <(sed -n '2p' "$OUT") \
     && pass "manifest block follows the shebang" || fail "line 2 is not the manifest opening rule: $(sed -n '2p' "$OUT")"
 check "has the signal variable" "$(grep -c '^MACWAVE_MANIFEST_VERSION=1$' "$OUT" || true)" "1"
 check "version written into the script" "$(grep -c "^MACWAVE_VERSION=\"$VERSION\"\$" "$OUT" || true)" "1"

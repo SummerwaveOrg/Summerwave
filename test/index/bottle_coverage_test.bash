@@ -88,9 +88,9 @@ case "$out" in
     *"3 package(s) in the index"*) pass "only pkg entries are counted (full/armonly/gappy, not deps or fixtures)" ;;
     *) fail "wrong package count: $out" ;;
 esac
-printf '%s' "$out" | grep -qE "macos-arm64 +3 / 3" && pass "arm64 fully covered" \
+grep -qE "macos-arm64 +3 / 3" <<<"$out" && pass "arm64 fully covered" \
     || fail "wrong arm64 count: $(printf '%s' "$out" | grep macos-arm64)"
-printf '%s' "$out" | grep -qE "macos-amd64 +1 / 3" && pass "amd64 missing two" \
+grep -qE "macos-amd64 +1 / 3" <<<"$out" && pass "amd64 missing two" \
     || fail "wrong amd64 count: $(printf '%s' "$out" | grep macos-amd64)"
 
 section "Gap classification"

@@ -182,7 +182,7 @@ section "The three comparison results"
 set +x
 out=$(wave latest jq) || true
 set -x
-if printf '%s' "$out" | grep -q "99.0"; then
+if grep -q "99.0" <<<"$out"; then
     fail "a version for another platform was treated as newer (fake update)"
 else
     pass "another platform's version is not newer (only this machine's tag counts)"
@@ -339,7 +339,7 @@ set +x
 out=$(wave outdated) || true
 set -x
 ok "lists only the one with a newer version" "$out" "jq"
-if printf '%s' "$out" | grep -q "up to date"; then
+if grep -q "up to date" <<<"$out"; then
     fail "outdated also listed up-to-date rows"
 else
     pass "outdated filtered out up-to-date rows"
