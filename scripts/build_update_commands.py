@@ -57,6 +57,8 @@ if not COMPONENT_DIRS:
 
 # 运行时由客户端生成、不从仓库复制的文件：
 #   lib/wave        启动器，write_launcher 按私有 venv 与解释器路径生成
+#                   （仓库里那份生成物由 scripts/build_wave_launcher.py 产出，
+#                    只给 checkout 用，不能进清单 —— 否则下载会把它覆盖掉）
 #   lib/install.sh  安装器装自己没意义（每次都是从远端执行的）
 #   lib/uninstall.sh 同理
 EXCLUDED = {

@@ -1,0 +1,93 @@
+#!/bin/sh
+# Summerwave launcher
+# 由 install.sh / selfupdate.sh 生成，会被覆盖，请不要手工编辑。
+#
+# 选择一个**真正能 import 到依赖**的解释器来运行 lib/wave.py：
+#   1. 安装根目录下的私有 venv（与系统 Python 升级完全解耦）
+#   2. 生成这个启动器时的解释器路径
+#   3. PATH 上的 python3（最后兜底，wave.py 会给出缺少哪个依赖）
+
+set -u
+
+# 解析自身真实路径（可能经由 PATH 上的符号链接调用）
+self="$0"
+while [ -L "$self" ]; do
+    link="$(readlink "$self")"
+    case "$link" in
+        /*) self="$link" ;;
+        *)  self="$(dirname "$self")/$link" ;;
+    esac
+done
+lib_dir="$(cd -- "$(dirname -- "$self")" && pwd)" || exit 1
+root_dir="$(cd -- "$lib_dir/.." && pwd)" || exit 1
+entry="$lib_dir/wave.py"
+
+# `wave shellenv` 由 shell 直接回答，不启动 Python：这一行会被写进 ~/.zprofile，
+# 每次开终端都要跑（走 Python 那条路实测 160ms，这里 2ms）。
+# 输出必须与 lib/shellenv.py **逐字一致** —— scripts/shellenv_test.sh 会比对两份。
+if [ "$#" -eq 1 ] && [ "$1" = "shellenv" ]; then
+    _mw_bin="$root_dir/bin"
+    _mw_sbin="$root_dir/sbin"
+    printf '_mw_add=""\n'
+    printf 'case ":$PATH:" in\n  *":%s:"*) ;;\n  *) _mw_add="%s" ;;\nesac\n' \
+        "$_mw_bin" "$_mw_bin"
+    printf 'case ":$PATH:" in\n  *":%s:"*) ;;\n  *) _mw_add="${_mw_add:+$_mw_add:}%s" ;;\nesac\n' \
+        "$_mw_sbin" "$_mw_sbin"
+    printf 'if [ -n "$_mw_add" ]; then export PATH="$_mw_add${PATH:+:$PATH}"; fi\n'
+    printf 'unset _mw_add\n'
+    printf 'case ":${MANPATH:-}:" in\n  *":%s:"*) ;;\n  *) export MANPATH="%s${MANPATH:+:$MANPATH}" ;;\nesac\n' \
+        "$root_dir/man" "$root_dir/man"
+    exit 0
+fi
+
+# `wave -V` / `wave --version` 同样不启动 Python：图形界面和脚本拿它探活，
+# 只要版本文件可读就直接回答。输出必须与 cli/help.py 的 print_version **逐字一致**。
+if [ "$#" -eq 1 ] && { [ "$1" = "-V" ] || [ "$1" = "--version" ]; }; then
+    _mw_version="$(sed -n "s/^MACWAVE_VERSION='\\([^']*\\)'$/\\1/p" "$root_dir/var/config.sh" 2>/dev/null | head -n 1)"
+    if [ -n "$_mw_version" ]; then
+        printf '🌊 Summerwave %s\n' "$_mw_version"
+        exit 0
+    fi
+fi
+
+# 双语错误输出。启动器里没有 install.sh 的 mw_say/mw_say_err，所以自带一个最小实现：
+# 之前 install.sh 生成的启动器直接调用 mw_say_err，一旦真的落到这个分支就是
+# 「mw_say_err: command not found」，真正的错误信息反而看不见。
+mw_say_err() {
+    printf '%s\n' "$1" >&2
+    printf '%s\n' "$2" >&2
+}
+
+MACWAVE_PYTHON=""
+
+deps_ok() {
+    [ -x "$1" ] || return 1
+    "$1" -c 'import requests, packaging, rich' >/dev/null 2>&1
+}
+
+# 1. 私有 venv（正常情况下就是它；由自带 Python 创建）
+if deps_ok "$root_dir/venv/bin/python3"; then
+    exec "$root_dir/venv/bin/python3" "$entry" "$@"
+fi
+if deps_ok "$root_dir/venv/bin/python"; then
+    exec "$root_dir/venv/bin/python" "$entry" "$@"
+fi
+
+# 2. 自带的便携 Python（venv 坏掉时的第一选择；它自己也可以带依赖）
+if [ -x "$root_dir/python/current/bin/python3" ] && deps_ok "$root_dir/python/current/bin/python3"; then
+    exec "$root_dir/python/current/bin/python3" "$entry" "$@"
+fi
+
+# 3. 安装时记录的系统解释器
+if [ -n "${MACWAVE_PYTHON:-}" ] && deps_ok "$MACWAVE_PYTHON"; then
+    exec "$MACWAVE_PYTHON" "$entry" "$@"
+fi
+
+# 4. 最后才用 PATH 上的 python3（wave.py 会明确指出缺哪个依赖）
+if command -v python3 >/dev/null 2>&1; then
+    exec python3 "$entry" "$@"
+fi
+
+mw_say_err "🌊 Error: no usable Python 3 interpreter was found." "🌊 错误：找不到可用的 Python 3 解释器。"
+mw_say_err "🌊 Reinstall Summerwave with lib/install.sh." "🌊 请用 lib/install.sh 重新安装 Summerwave。"
+exit 1

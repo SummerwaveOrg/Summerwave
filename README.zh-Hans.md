@@ -776,6 +776,15 @@ shallow clone 会报：
 python3 lib/wave.py --test prefix
 ```
 
+仓库里还有一份 `lib/wave`：与安装后拿到的那个 shell 启动器是同一份（安装树里
+`bin/wave` 指向的就是它）。它由 `scripts/build_wave_launcher.py` 从
+`lib/install.sh` 的模板渲染而来（改了模板要重跑它；`scripts/shellenv_test.sh`
+会检查是否落后），**不进发版清单**。用法与装好的命令一样：
+
+```bash
+./lib/wave --test prefix
+```
+
 ### 仓库分工
 
 | 仓库 | 存放内容 |

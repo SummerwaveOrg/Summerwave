@@ -238,13 +238,14 @@ MacWave 4.4.0 起，命令行文本与旗标拆去了 `cli/`（见 2.2），安�
 | `update_commands.template.sh` | 升级脚本的模板。`want` 失败一律 `exit 1`（不是 `return`）—— 调用方是一串裸的 `want`，脚本没有 `set -e`、也不看返回值，`return` 会让「有文件没下到」被当成成功。`mv` 就位、`chmod +x` 同样要检查。报错里的地址过 `redact_url`，用镜像时不会把密码打进终端 |
 | `update_commands_test.sh` | 上面两件的回归（37 条）：脏清单过滤、`--delta` 空集拒绝、可执行位、报错打码的四种输入、404 必须让整次失败、`mv` 覆盖失败（用 `chflags uchg` 制造）也必须失败 |
 | `update_commands.template.sh` | 上面那份生成脚本的模板，改清单结构时改这里（失败语义与地址打码的细节见上一行） |
+| `build_wave_launcher.py` | 把 `install.sh` 里的启动器模板渲染成仓库里的 `lib/wave`（给 checkout 直接跑；`--check` 比对是否落后，`shellenv_test.sh` 会跑）。它不进发版清单 —— `build_update_commands.py` 的 `EXCLUDED` 挡着，安装树里那份由 `write_launcher` 生成 |
 | `build_versions_index.py` | 生成索引仓库的 `versions` 文件（包名 → 版本清单） |
 | `sync_latest_pointer.py` | 把 `Selfupdate` 的 `latest.toml` 推到指定版本，供发版流程调用 |
 | `known-bad-records.txt` | **故意坏掉**的测试记录（`test_001`、`test_no_sha256`、`test_wrong_sha256`、`ldid`）。CI 与镜像脚本共读这一份，免得各记一份、日后漂移 |
 | `mirror-sync/` | 镜像站同步：`mirror-sync.sh` 主管道，`sync-install.sh` / `sync-run.sh` 负责安装与定时。只保留最新一版、失败就不铺站点，避免 `--delete` 把上一版删光 |
 | `mirror-check/` | 镜像站巡检：`check.sh` 比对镜像与上游，`install.sh` / `run.sh` 负责安装与定时。结果记日志，异常才需要人看 |
 
-**所有测试共享的隔离机制**：设置 `MACWAVE_TEST` 指向一个临时目录后，安装器、卸载器与相关脚本会把该目录当作系统根，家目录也挂到它下面。危险操作必须用它。
+**所有测试共享的隔离机制**：设置 `SUMMERWAVE_TEST`（同义 `SUMMERWAVE_TEST_ROOT`；旧名 `MACWAVE_TEST` / `LINUXWAVE_TEST` 及其 `_TEST_ROOT` 仍认）指向一个临时目录后，安装器、卸载器与相关脚本会把该目录当作系统根，家目录也挂到它下面。危险操作必须用它。
 
 **两个必须知道的坑**（都真实发生过）：
 

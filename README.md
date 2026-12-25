@@ -807,6 +807,16 @@ line and never reaches a command, so it cannot collide with real flags):
 python3 lib/wave.py --test prefix
 ```
 
+The checkout also carries `lib/wave`, the same shell launcher an installation gets
+(`bin/wave` points at it there). It is generated from the template in
+`lib/install.sh` by `scripts/build_wave_launcher.py` (run it after changing the
+template; `scripts/shellenv_test.sh` checks it is not stale) and is not part of
+the release manifest. Run it like the installed command:
+
+```bash
+./lib/wave --test prefix
+```
+
 ### Repositories
 
 | Repository | Holds |

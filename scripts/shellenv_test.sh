@@ -220,6 +220,32 @@ for _flag in -V --version; do
 done
 
 echo
+echo "========== 7. 仓库里的 lib/wave（生成物） =========="
+
+# 仓库里那份是 install.sh 模板的渲染结果，给 checkout 直接跑用（不进发版清单）。
+# 模板改了没重生成，它就会悄悄落后 —— 这里用生成器的 --check 拦住。
+if "$PYTHON" "$SCRIPT_DIR/build_wave_launcher.py" --check >/dev/null 2>&1; then
+    pass "lib/wave 与 install.sh 的模板一致（build_wave_launcher.py --check）"
+else
+    fail "lib/wave 落后于 install.sh 的模板，请跑 python3 scripts/build_wave_launcher.py"
+fi
+
+REPO_LAUNCHER="$REPO_DIR/lib/wave"
+if [[ -f "$REPO_LAUNCHER" && -x "$REPO_LAUNCHER" ]]; then
+    pass "仓库里的 lib/wave 在且可执行"
+else
+    fail "仓库里的 lib/wave 缺失或不可执行"
+fi
+
+# shellenv 快路径：启动器按自身位置找根目录，仓库这份的根就是仓库本身。
+_out="$("$REPO_LAUNCHER" shellenv 2>&1)"; _rc=$?
+if [[ "$_rc" -eq 0 && "$_out" == *"$REPO_DIR/bin"* && "$_out" != *"🌊"* ]]; then
+    pass "仓库里的 lib/wave 直接回答 shellenv（根目录是仓库）"
+else
+    fail "仓库里的 lib/wave shellenv 不对（rc=${_rc}）：${_out}"
+fi
+
+echo
 echo "=========================================="
 echo -e "🌊 Passed: $PASSED"
 echo -e "🌊 Failed: $FAILED"
