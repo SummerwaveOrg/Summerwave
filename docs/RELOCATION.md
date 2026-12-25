@@ -151,6 +151,14 @@ nothing to rewrite. The search path is separate and can be relative:
 patchelf --set-rpath '$ORIGIN/../../deps/openssl@3.0.15/lib' deps/foo/lib/libfoo.so
 ```
 
+`scripts/relocate_rpath.py` does this at build time, same as for Mach-O: for every ELF it
+resolves each non-system `DT_NEEDED` against the staging index and writes the provider's
+directory into that file's `DT_RUNPATH` as `$ORIGIN/…`. glibc's own libraries and the GCC
+runtime (`libgcc_s`, `libstdc++`, `libgomp`) are treated as system-provided — the same
+call as keeping the system `libc++` on macOS — so everything else must come from SeaLane
+deps (a missing provider is an error, not a silent fallback). Build hosts need `patchelf`
+(plus `readelf`, for the RPATH → RUNPATH check).
+
 Two differences matter for maintenance:
 
 | | ELF | Mach-O |
@@ -160,11 +168,9 @@ Two differences matter for maintenance:
 | Search path inherited? | **no** — every `.so` needs its own `$ORIGIN` | **yes** — the run-path stack accumulates along the load chain |
 | Equivalent of `@executable_path` | none | exists |
 
-Because `DT_NEEDED` holds only a name, LinuxWave today still has to run `patchelf` at
-install time. That is the remaining thing to move into the build: while it stays there,
-"the sha256 in the index" does not describe the file that ends up on disk, and `patchelf`
-is a runtime requirement users can get wrong (the installer warns and skips relocation
-when it is missing, which produces a broken install).
+Because `DT_NEEDED` holds only a name, the build-time step above is what makes
+"the sha256 in the index" describe the file that ends up on disk — the client does no
+relocation at install time on either platform.
 
 Related commands, side by side:
 

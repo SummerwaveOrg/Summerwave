@@ -280,6 +280,32 @@ else
     echo "🌊 SKIP: 没有 clang，跳过编译类断言"
 fi
 
+# ---- 5. ELF：RUNPATH 按 staging 树里的 $ORIGIN 相对路径重写 ----
+#
+# Linux 侧 DT_NEEDED 只有库名，搜索路径是每个文件自己的 RUNPATH（不沿加载链继承），
+# 所以每个非系统的依赖都得把它所在的目录补进去。这里用 patchelf 造一个最小场景。
+if command -v patchelf >/dev/null 2>&1 && [ -x /bin/true ]; then
+    ELF_W="$WORK/elf"
+    mkdir -p "$ELF_W/Shore/app/1.0/bin" "$ELF_W/Shore/foo/1.0/lib"
+    cp /bin/true "$ELF_W/Shore/app/1.0/bin/app"
+    patchelf --add-needed libfoo.so.1 "$ELF_W/Shore/app/1.0/bin/app"
+
+    ELF_OUT="$("$PYTHON" "$REPO_DIR/scripts/relocate_rpath.py" "$ELF_W" 2>&1)"; ELF_RC=$?
+    check "依赖不在 staging 树里就拒绝出包" "$ELF_RC" "1"
+    [[ "$ELF_OUT" == *"not provided by staging tree: libfoo.so.1"* ]] \
+        && pass "拒绝时点名了缺的库" || fail "没说清缺哪个库：$ELF_OUT"
+
+    cp /bin/true "$ELF_W/Shore/foo/1.0/lib/libfoo.so.1"
+    ELF_OUT="$("$PYTHON" "$REPO_DIR/scripts/relocate_rpath.py" "$ELF_W" 2>&1)"; ELF_RC=$?
+    check "补上提供者后能重定位" "$ELF_RC" "0"
+    ELF_RPATH="$(patchelf --print-rpath "$ELF_W/Shore/app/1.0/bin/app")"
+    check "RUNPATH 指到依赖的 lib 目录" "$ELF_RPATH" '$ORIGIN/../../../foo/1.0/lib'
+    ELF_KIND="$(readelf -d "$ELF_W/Shore/app/1.0/bin/app" 2>/dev/null | grep -c '(RUNPATH)')"
+    check "写成 DT_RUNPATH（不是老的 DT_RPATH）" "$ELF_KIND" "1"
+else
+    echo "🌊 SKIP: 没有 patchelf，跳过 ELF 断言"
+fi
+
 echo ""
 echo "=========================================="
 echo "🌊 Passed: $PASSED"

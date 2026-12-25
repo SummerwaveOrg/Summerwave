@@ -364,6 +364,8 @@ conda 闭包 + pip graft、conda 闭包、SWI 源码。补法：
 # conda 闭包（python3 / ruby）：先解析依赖记录并下产物，再用 prepare_bottle 打根包
 python3 scripts/conda_closure.py --name ruby --version 4.0.10 --arch amd64 \
     --infosource /tmp/ad/index --cache /tmp/ad/cache
+# Linux 上加 --os linux（conda 的 subdir 换成 linux-64 / linux-aarch64）；conda 的
+# metapackage（`_openmp_mutex` 这类 `_` 开头的）没有运行时文件，自动跳过
 python3 scripts/prepare_bottle.py --kind pkg --name ruby --version 4.0.10 \
     --arch amd64 --infosource /tmp/ad/index --cache /tmp/ad/cache --out /tmp/ad/out
 

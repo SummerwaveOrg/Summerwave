@@ -31,12 +31,18 @@ API = "https://api.anaconda.org/package/conda-forge"
 MIRROR = "https://mirrors.ustc.edu.cn/anaconda/cloud/conda-forge"
 CHANNEL = "https://conda.anaconda.org/conda-forge"
 
-def conda_subdir(arch):
-    """我们的 `amd64` 在 conda 里叫 `osx-64`（不是 `osx-amd64`）。
+def conda_subdir(arch, os_name="macos"):
+    """把我们的标签翻成 conda 的 subdir。
 
-    这个词表差异很隐蔽：写错的表现是「一个包都找不到」，看起来像 API 出问题。
+    macOS 上：`amd64` 在 conda 里叫 `osx-64`（不是 `osx-amd64`）；Linux 上：
+    `amd64` 是 `linux-64`、`arm64` 是 `linux-aarch64`。词表差异很隐蔽：写错的表现是
+    「一个包都找不到」，看起来像 API 出问题。
     """
-    return {"arm64": "osx-arm64", "amd64": "osx-64"}.get(arch, arch)
+    table = {
+        "macos": {"arm64": "osx-arm64", "amd64": "osx-64"},
+        "linux": {"arm64": "linux-aarch64", "amd64": "linux-64"},
+    }
+    return table.get(os_name, table["linux"]).get(arch, arch)
 
 
 # 虚拟包：由内核 / 系统 / 架构提供，永远不成为真实依赖。一律以双下划线开头 ——
@@ -145,9 +151,9 @@ def fetch_package(name):
     sys.exit(f"🌊 Error: cannot read {url}: {last}")
 
 
-def candidates(document, arch):
+def candidates(document, arch, os_name="macos"):
     """某个包在 osx-arm64（或指定架构）上的全部版本，版本高的在前。"""
-    subdir = conda_subdir(arch)
+    subdir = conda_subdir(arch, os_name)
     files = [f for f in document.get("files", [])
              if f.get("attrs", {}).get("subdir") in (subdir, "noarch")]
     # 同一个版本可能有多个 build，取 build number 最大的那个。
@@ -173,7 +179,7 @@ def _unstable(version):
     return any(marker in lowered for marker in UNSTABLE_MARKERS)
 
 
-def pick(document, constraints, arch, prefer=()):
+def pick(document, constraints, arch, prefer=(), os_name="macos"):
     """满足约束的最高**稳定**版本；没有稳定版才退回预发布；都没有返回 None。
 
     稳定版优先不是洁癖：conda-forge 上 `libcxx >=22` 会命中 `24.0.0.dev2`，
@@ -182,13 +188,13 @@ def pick(document, constraints, arch, prefer=()):
     # 先看「索引里已经有产物的版本」：同一个包在 arm64 上装的是 1.22.2，amd64 就不该
     # 跳到刚上传、镜像还没有的 1.22.3。跨架构版本一致也让用户的 @版本 写法通用。
     if prefer:
-        for item in candidates(document, arch):
+        for item in candidates(document, arch, os_name):
             version = item.get("version", "")
             if version in prefer and satisfies(version, constraints):
                 return item
 
     fallback = None
-    for item in candidates(document, arch):
+    for item in candidates(document, arch, os_name):
         version = item.get("version", "")
         if not satisfies(version, constraints):
             continue
@@ -201,25 +207,28 @@ def pick(document, constraints, arch, prefer=()):
 
 # -------------------- 记录 --------------------
 
-def record_path(infosource, name, version, arch):
-    return infosource / name / f"_{name}@{version}.macos-{arch}"
+def record_path(infosource, name, version, arch, os_name="macos"):
+    return infosource / name / f"_{name}@{version}.{os_name}-{arch}"
 
 
-def existing_versions(infosource, name, arch):
-    return sorted(p.name for p in (infosource / name).glob(f"_{name}@*.macos-{arch}"))
+def existing_versions(infosource, name, arch, os_name="macos"):
+    return sorted(p.name for p in (infosource / name).glob(f"_{name}@*.{os_name}-{arch}"))
 
 
-def write_record(infosource, name, item, deps, arch, kind):
+def write_record(infosource, name, item, deps, arch, kind, os_name="macos"):
     directory = infosource / name
     directory.mkdir(parents=True, exist_ok=True)
     filename = item["basename"].split("/", 1)[-1]
     body = (f'sha256: "{item["sha256"]}"\n'
             f'file: "{filename}"\n'
             f'url: "{CHANNEL}/{item["basename"]}"\n')
-    for dep in deps:
-        body += f'deps: "{dep}"\n'
+    # 契约（CONTRACT.md）：同一个字段跨行只声明一次，后面的行把引号对齐到第一行。
+    # conda 的 depends 里同一个名字可能写两遍（readline 就列了两条 ncurses），去重。
+    for index, dep in enumerate(dict.fromkeys(deps)):
+        prefix = "deps: " if index == 0 else "      "
+        body += f'{prefix}"{dep}"\n'
     body += 'relocated: "loader_path"\n'
-    record_path(infosource, name, item["version"], arch).write_text(body, encoding="utf-8")
+    record_path(infosource, name, item["version"], arch, os_name).write_text(body, encoding="utf-8")
 
     common = directory / f"_{name}@common"
     if not common.is_file():
@@ -263,17 +272,17 @@ def download(name, item, cache, arch):
 
 # -------------------- 主流程 --------------------
 
-def resolve(name, arch, version="", infosource=None):
+def resolve(name, arch, version="", infosource=None, os_name="macos"):
     """返回 [(name, version, item, deps)]，从目标包自己开始，按拓扑序（依赖在前）。"""
     document = fetch_package(name)
     if not document.get("files"):
         sys.exit(f"🌊 Error: conda-forge has no package {name!r}")
     if version:
-        item = pick(document, [("==", version)], arch)
+        item = pick(document, [("==", version)], arch, os_name=os_name)
         if item is None:
             sys.exit(f"🌊 Error: no {name} {version} for {arch}")
     else:
-        item = candidates(document, arch)[0]
+        item = candidates(document, arch, os_name)[0]
 
     resolved, order, visiting = {}, [], set()
 
@@ -294,6 +303,11 @@ def resolve(name, arch, version="", infosource=None):
             dep_name = pieces[0]
             if dep_name.startswith(VIRTUAL_PREFIX):
                 continue
+            # conda 的 metapackage（`_openmp_mutex`、`_libgcc_mutex` …）是给 solver 读的，
+            # 包里只有一个 0 字节占位文件，运行时没有它 —— 写成 deps 记录只会得到一棵
+            # 空树（还会和真库同名冲突：`_openmp_mutex/lib/libgomp.so.1` 是 0 字节）。
+            if dep_name.startswith("_"):
+                continue
             constraint = pieces[1] if len(pieces) > 1 else ""
             constraints = parse_constraint(constraint)
             document = fetch_package(dep_name)
@@ -302,7 +316,7 @@ def resolve(name, arch, version="", infosource=None):
                 # 不限架构：目的是「与别的架构已经发布的那一版对齐」。
                 prefer = {p.name.split("@")[1].split(".macos-")[0].split(".linux-")[0]
                           for p in (Path(infosource) / dep_name).glob(f"_{dep_name}@*.*-*")}
-            dep_item = pick(document, constraints, arch, prefer)
+            dep_item = pick(document, constraints, arch, prefer, os_name)
             if dep_item is None:
                 sys.exit(f"🌊 Error: no {dep_name} satisfying {constraint!r} for {arch}")
             walk(dep_item, depth + 1, dep_name)
@@ -342,9 +356,9 @@ def collapse_versions(order):
     return result
 
 
-def _same_version_builds(name, version, arch, skip_basename):
+def _same_version_builds(name, version, arch, skip_basename, os_name="macos"):
     document = fetch_package(name)
-    subdir = conda_subdir(arch)
+    subdir = conda_subdir(arch, os_name)
     found = [f for f in document.get("files", [])
              if f.get("version") == version
              and f.get("attrs", {}).get("subdir") == subdir
@@ -359,6 +373,8 @@ def main(argv=None):
     parser.add_argument("--name", required=True)
     parser.add_argument("--version", default="", help="default: latest")
     parser.add_argument("--arch", default="arm64", choices=("arm64", "amd64"))
+    parser.add_argument("--os", default="macos", choices=("macos", "linux"),
+                        help="target platform (conda subdir family)")
     parser.add_argument("--infosource", default="", help="where to write records")
     parser.add_argument("--cache", default="", help="download payloads here")
     parser.add_argument("--dry-run", action="store_true", help="print the closure only")
@@ -366,7 +382,8 @@ def main(argv=None):
                         help="do not write a record for the root package itself")
     args = parser.parse_args(argv)
 
-    order = collapse_versions(resolve(args.name, args.arch, args.version, args.infosource))
+    order = collapse_versions(resolve(args.name, args.arch, args.version, args.infosource,
+                                      os_name=args.os))
     if args.dry_run or not args.infosource:
         print(f"🌊 {len(order)} package(s) in the closure (dependencies first):")
         for name, version, item, deps in order:
@@ -380,13 +397,13 @@ def main(argv=None):
         is_root = name == args.name and version == order[-1][1] if args.version else name == args.name
         if is_root and args.skip_self:
             continue
-        if record_path(infosource, name, version, args.arch).is_file():
+        if record_path(infosource, name, version, args.arch, args.os).is_file():
             print(f"🌊 reuse  {name}@{version}（记录已存在）")
             reused += 1
             continue
         if cache is None:
             write_record(infosource, name, item, deps, args.arch,
-                         "pkg" if is_root else "deps")
+                         "pkg" if is_root else "deps", args.os)
             print(f"🌊 record {name}@{version}（未下载）")
             written += 1
             continue
@@ -395,7 +412,8 @@ def main(argv=None):
             # 镜像常常落后于 conda-forge 的 repodata：最新那个 build 官方有、镜像
             # 还没有（zlib 1.3.2 的 _4 就是这样）。同版本的旧 build 内容等价，
             # 换一个能下到的即可。
-            for alternative in _same_version_builds(name, version, args.arch, item["basename"]):
+            for alternative in _same_version_builds(name, version, args.arch,
+                                                    item["basename"], args.os):
                 target, status = download(name, alternative, cache, args.arch)
                 if target is not None:
                     print(f"🌊 note   {name}@{version}: 换用 {alternative['basename'].split('/')[-1]}")
@@ -405,7 +423,7 @@ def main(argv=None):
             print(f"🌊 FAIL   {name}@{version}: {status}")
             continue
         write_record(infosource, name, item, deps, args.arch,
-                     "pkg" if is_root else "deps")
+                     "pkg" if is_root else "deps", args.os)
         print(f"🌊 {status:<10} {name}@{version}  {item['size']:>10} B → {target.name}")
         written += 1
     print(f"🌊 done: {written} written, {reused} reused")

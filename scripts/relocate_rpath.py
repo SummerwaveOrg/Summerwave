@@ -22,8 +22,13 @@
 # 相对路径按这个布局算，所以 staging 时就要摆成这个样子
 # （和 MacPorts 的 destroot 一个意思）。
 #
-# 只处理 Mach-O；系统库（/usr/lib、/System、/Library/Apple）不动，因为它们在
-# dyld shared cache 里，既改不了也不需要改。
+# 只处理 Mach-O 与 ELF；系统库（macOS 的 /usr/lib、/System、/Library/Apple，Linux 的
+# glibc 核心库）不动，因为它们在系统里，既改不了也不需要改。
+#
+# Linux 侧不一样的地方（详见 docs/RELOCATION.md 第 5 节）：ELF 的 DT_NEEDED 只存**库名**，
+# 搜索路径单独放在 DT_RUNPATH 里，而且是**每个文件各自一份**（不沿加载链继承）。所以这里
+# 为每个 ELF 算出它真正需要的那些 `$ORIGIN/…` 目录写进 RUNPATH —— 谁引用谁就把那条目录
+# 补到自己的搜索路径上，靠 `$ORIGIN` 相对到 staging 树里同一个位置。
 
 import os
 import subprocess
@@ -32,6 +37,20 @@ import sys
 MAGICS = {
     "cffaedfe", "cefaedfe", "feedfacf", "feedface", "cafebabe", "bebafeca",
 }
+
+ELF_MAGIC = b"\x7fELF"
+
+# Linux 侧由系统提供的库：glibc 那几件 + 动态加载器。名字按前缀匹配（`libc.so.6` 这种带
+# soname 后缀）。其余全部必须在 staging 树里找到提供者 —— 与 Mach-O 的 is_system 同一套
+# 思路：版本可漂的第三方库（libstdc++ / libgcc_s / libzlib …）交给 SeaLane 的 deps。
+ELF_SYSTEM_LIBS = (
+    "libc.so.", "libm.so.", "libdl.so.", "librt.so.", "libpthread.so.",
+    "libresolv.so.", "libutil.so.", "libnsl.so.", "libanl.so.", "libmvec.so.",
+    "libBrokenLocale.so.", "libthread_db.so.", "ld-linux", "linux-vdso.so.",
+    # GCC 的运行库：和 macOS 保留系统的 libc++ 同一个道理 —— 每个 Linux 都带，
+    # 而且混两套 C++ 运行库比用系统那份更危险。
+    "libgcc_s.so.", "libstdc++.so.", "libgomp.so.",
+)
 
 SYSTEM_PREFIXES = ("/usr/lib/", "/System/", "/Library/Apple/")
 POSITION_INDEPENDENT_PREFIXES = ("@loader_path/", "@executable_path/", "@rpath/")
@@ -238,6 +257,75 @@ def run(argv):
     return result.returncode, result.stdout
 
 
+def is_system_elf(name):
+    return name.startswith(ELF_SYSTEM_LIBS)
+
+
+def iter_elf(root):
+    """树里所有 ELF（跳过符号链接本身：它指向的真实文件会被单独处理）。"""
+    for dirpath, _dirnames, filenames in os.walk(root):
+        for name in filenames:
+            path = os.path.join(dirpath, name)
+            if os.path.islink(path):
+                continue
+            try:
+                with open(path, "rb") as handle:
+                    if handle.read(4) == ELF_MAGIC:
+                        yield path
+            except OSError:
+                continue
+
+
+def iter_elf_symlink_names(root):
+    """树里指向 ELF 的符号链接 —— soname（`libz.so.1`）与真实文件（`libz.so.1.3.2`）靠它连起来。"""
+    for dirpath, _dirnames, filenames in os.walk(root):
+        for name in filenames:
+            path = os.path.join(dirpath, name)
+            if not os.path.islink(path):
+                continue
+            try:
+                with open(os.path.realpath(path), "rb") as handle:
+                    if handle.read(4) != ELF_MAGIC:
+                        continue
+            except OSError:
+                continue
+            yield name, path
+
+
+def elf_needed(path):
+    """DT_NEEDED 列表（只有库名，没有路径）。"""
+    code, out = run(["patchelf", "--print-needed", path])
+    if code != 0:
+        return []
+    return [line.strip() for line in out.splitlines() if line.strip()]
+
+
+def elf_uses_old_rpath(path):
+    """这个 ELF 用的是老的 DT_RPATH（而不是 DT_RUNPATH）。
+
+    RPATH 会被沿加载链继承、且优先于 LD_LIBRARY_PATH；我们只认"每个文件写自己的
+    搜索路径"这套模型（DT_RUNPATH，见 docs/RELOCATION.md），所以遇到 RPATH 一律
+    重写一次 —— patchelf 的 --set-rpath 默认写出 RUNPATH。
+    """
+    code, out = run(["readelf", "-d", path])
+    if code != 0:
+        return False
+    return "(RPATH)" in out
+
+
+def elf_rpath_entries(path):
+    """DT_RUNPATH（或 DT_RPATH）的条目列表。"""
+    code, out = run(["patchelf", "--print-rpath", path])
+    if code != 0:
+        return []
+    return [piece for piece in out.strip().split(":") if piece]
+
+
+def elf_expand_origin(entry, dir_name):
+    """把 `$ORIGIN` / `${ORIGIN}` 换成文件所在目录；不是 ORIGIN 形式就原样返回。"""
+    return entry.replace("${ORIGIN}", dir_name).replace("$ORIGIN", dir_name)
+
+
 def dylib_id(path):
     """LC_ID_DYLIB；可执行文件与 MH_BUNDLE 没有，返回空串。"""
     code, out = run(["otool", "-D", path])
@@ -320,7 +408,11 @@ def build_index(root):
     index = {}
     for path in iter_macho(root):
         index.setdefault(os.path.basename(path), []).append(path)
+    for path in iter_elf(root):
+        index.setdefault(os.path.basename(path), []).append(path)
     for name, path in iter_symlink_names(root):
+        index.setdefault(name, []).append(path)
+    for name, path in iter_elf_symlink_names(root):
         index.setdefault(name, []).append(path)
     return index
 
@@ -339,7 +431,7 @@ def rpath_dirs(file_path):
     return found
 
 
-def pick_candidate(candidates, file_path, root):
+def pick_candidate(candidates, file_path, root, dirs=None):
     """同名多份时的裁决，顺序与 dyld 的搜索顺序一致，逐级收紧：
 
     1. 只有一个候选 —— 就是它；
@@ -367,7 +459,8 @@ def pick_candidate(candidates, file_path, root):
     if len(same_dir) == 1:
         return same_dir[0], None
 
-    dirs = rpath_dirs(file_path)
+    if dirs is None:
+        dirs = rpath_dirs(file_path)
     if dirs:
         via_rpath = [c for c in pool if os.path.normpath(os.path.dirname(c)) in dirs]
         if len(via_rpath) == 1:
@@ -483,6 +576,56 @@ def plan(root, index):
 
     return actions, problems
 
+def plan_elf(root, index):
+    """算出 ELF 的 RUNPATH 改写。返回 (actions, problems)。
+
+    actions: [(file, "set_rpath", 旧值, 新值)]；problems 与 plan() 同一个形状。
+    """
+    actions = []
+    problems = []
+
+    for path in iter_elf(root):
+        dir_name = os.path.dirname(path)
+        original = elf_rpath_entries(path)
+
+        # 1. 保留已有的相对项（`$ORIGIN` 形式）；绝对路径一律丢掉 —— 要么是 conda 的
+        #    构建机前缀（用户机上不存在），要么是写死的安装根（换个位置就找不到）。
+        keep, keep_dirs = [], []
+        for entry in original:
+            if not (entry.startswith("$ORIGIN") or entry.startswith("${ORIGIN}")):
+                continue
+            expanded = os.path.normpath(elf_expand_origin(entry, dir_name))
+            if not os.path.isdir(expanded) or expanded in keep_dirs:
+                continue
+            keep.append("$ORIGIN" if expanded == dir_name
+                        else "$ORIGIN/" + os.path.relpath(expanded, dir_name))
+            keep_dirs.append(expanded)
+
+        # 2. 每个非系统的 DT_NEEDED 都在 staging 树里找到提供者，把它的目录补进搜索路径。
+        for name in elf_needed(path):
+            if is_system_elf(name):
+                continue
+            candidates = index.get(name, [])
+            if not candidates:
+                problems.append((path, f"not provided by staging tree: {name}"))
+                continue
+            target, error = pick_candidate(candidates, path, root, dirs=keep_dirs)
+            if error:
+                problems.append((path, error))
+                continue
+            target_dir = os.path.normpath(os.path.dirname(target))
+            if target_dir in keep_dirs:
+                continue
+            keep_dirs.append(target_dir)
+            keep.append("$ORIGIN" if target_dir == dir_name
+                        else "$ORIGIN/" + os.path.relpath(target_dir, dir_name))
+
+        if keep != original or elf_uses_old_rpath(path):
+            actions.append((path, "set_rpath", ":".join(original), ":".join(keep)))
+
+    return actions, problems
+
+
 def apply_actions(actions, sign):
     """执行改动；返回失败列表。同一个文件的多条改动合成一次 install_name_tool。"""
     by_file = {}
@@ -491,6 +634,17 @@ def apply_actions(actions, sign):
 
     failures = []
     for file_path in sorted(by_file):
+        items = by_file[file_path]
+        if items and items[0][0] == "set_rpath":
+            # ELF：RUNPATH 是整条替换的（没有"逐条增删"的语义）
+            new_value = items[-1][2]
+            result = subprocess.run(["patchelf", "--set-rpath", new_value, file_path],
+                                    capture_output=True, text=True, errors="replace")
+            if result.returncode != 0:
+                reason = result.stderr.strip().splitlines()
+                failures.append((file_path, reason[0] if reason else "patchelf failed"))
+            continue
+
         argv = ["install_name_tool"]
         for kind, old, new in by_file[file_path]:
             if kind == "change":
@@ -537,6 +691,9 @@ def main(argv):
 
     index = build_index(root)
     actions, problems = plan(root, index)
+    elf_actions, elf_problems = plan_elf(root, index)
+    actions += elf_actions
+    problems += elf_problems
 
     for path, description in problems:
         print(f"🌊 Error: {os.path.relpath(path, root)}: {description}")
@@ -557,7 +714,7 @@ def main(argv):
                 for file_path in unsigned[:20]:
                     print(f"🌊   {os.path.relpath(file_path, root)}")
             return 1
-        print(f"🌊 OK: all Mach-O files are position-independent and signed ({root})")
+        print(f"🌊 OK: all Mach-O/ELF files are position-independent ({root})")
         return 0
 
     if not actions and not unsigned:
@@ -584,7 +741,8 @@ def main(argv):
         return 1
 
     touched = len({file_path for file_path, _kind, _old, _new in actions})
-    print(f"🌊 Relocated {touched} Mach-O file(s) to @loader_path (signed: {'yes' if sign else 'no'})")
+    print(f"🌊 Relocated {touched} file(s) to relative paths "
+          f"(@loader_path / $ORIGIN; Mach-O signed: {'yes' if sign else 'no'})")
     return 0
 
 
