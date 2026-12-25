@@ -106,7 +106,9 @@ else
     fail "the file was not written: $FILE"
 fi
 
-perms=$(stat -f "%Sp" "$FILE" 2>/dev/null || stat -c "%a" "$FILE" 2>/dev/null || true)
+# GNU stat first: on Linux `stat -f` means "file system status" and prints a block of
+# filesystem data on stdout before failing over, which is not a mode string.
+perms=$(stat -c "%a" "$FILE" 2>/dev/null || stat -f "%Sp" "$FILE" 2>/dev/null || true)
 case "$perms" in
     -rw-------|600) pass "mode is 0600 (it may hold credentials)" ;;
     *) fail "mode is ${perms}, should be owner read/write only" ;;

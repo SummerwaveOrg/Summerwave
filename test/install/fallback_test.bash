@@ -345,19 +345,37 @@ print(bottle_tag(detect_arch()))
 printf 'jq@9.9.9.%s\n' "$TAG" > "$OFSERVE/official/jq/versions"
 printf 'kind: "pkg"\nbin_name: "jq"\n' > "$OFSERVE/official/jq/_jq@common"
 OPORT=$("$PYTHON" -c 'import socket;s=socket.socket();s.bind(("127.0.0.1",0));print(s.getsockname()[1]);s.close()')
+# Threaded server: `python -m http.server` is single-threaded, and one connection
+# left open by a client (keep-alive or a bare readiness probe) blocks every
+# later request -- on CI that surfaced as ConnectTimeout on 127.0.0.1.
 (
-    cd "$OFSERVE" && exec "$PYTHON" -u -m http.server "$OPORT" --bind 127.0.0.1
+    exec "$PYTHON" -u -c '
+import functools, http.server, sys
+handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=sys.argv[2])
+http.server.ThreadingHTTPServer(("127.0.0.1", int(sys.argv[1])), handler).serve_forever()
+' "$OPORT" "$OFSERVE"
 ) > "$WORK/official-serve.log" 2>&1 &
 SERVER_PID=$!
-for _ in $(seq 1 50); do
+# Readiness has to be an actual HTTP 200: a bare TCP connect says nothing about
+# whether the handler will answer, and it leaves a half-open connection behind.
+READY=no
+for _ in $(seq 1 100); do
     if "$PYTHON" -c "
-import socket, sys
-s = socket.socket(); s.settimeout(0.2)
-sys.exit(0 if s.connect_ex(('127.0.0.1', $OPORT)) == 0 else 1)"; then
+import sys, urllib.request
+try:
+    with urllib.request.urlopen('http://127.0.0.1:$OPORT/mirror/versions', timeout=1) as response:
+        sys.exit(0 if response.status == 200 else 1)
+except Exception:
+    sys.exit(1)"; then
+        READY=yes
         break
     fi
     sleep 0.1
 done
+if [[ "$READY" != "yes" ]]; then
+    fail "the official-source fake server did not answer; see below"
+    log "$(cat "$WORK/official-serve.log" 2>/dev/null | tail -5)"
+fi
 
 fetch_official_case() {
     local answer="$1"
