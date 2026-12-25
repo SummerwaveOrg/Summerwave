@@ -483,6 +483,21 @@ def parse_has_prefix(path):
     return entries
 
 
+# has_prefix 点不到的那种占位符：长度不同、嵌在编译期烘进去的构建元数据里
+# （openssl 4.1.1 的 libcrypto 里 `compiler:` 那行就带着 `-I<旧前缀>/_h_env_placehold…`）。
+_PLACEHOLDER_RUN = re.compile(rb"[^\x00\s\"']*_h_env_placehold\w*")
+
+
+def _scrub_leftover_placeholders(data, replacement):
+    """把剩下的「路径 + 占位符游程」整段换成 replacement，保持长度不变（补 NUL）。"""
+    out = bytearray(data)
+    for match in _PLACEHOLDER_RUN.finditer(data):
+        start, stop = match.span()
+        piece = replacement[: stop - start]
+        out[start:stop] = piece + b"\x00" * (stop - start - len(piece))
+    return bytes(out)
+
+
 def _replace_placeholder(data, needle, replacement):
     """把 data 里所有 needle 换成 replacement，**保持文件长度不变**。
 
@@ -575,9 +590,19 @@ def apply_has_prefix(target, install_prefix):
     # 复查：has_prefix 点过名的文件里不许再有占位符
     for placeholder, _mode, relative in entries:
         path = target / relative
-        if path.is_file() and not path.is_symlink():
-            if placeholder.encode() in path.read_bytes():
-                leftovers.append(relative)
+        if not path.is_file() or path.is_symlink():
+            continue
+        data = path.read_bytes()
+        if placeholder.encode() in data:
+            leftovers.append(relative)
+            continue
+        if b"_h_env_placehold" in data:
+            # 还有**另一套长度**的占位符（openssl 4.1.1 的 libcrypto 把编译命令记在
+            # 二进制里，那串 `-I<旧前缀>/_h_env_placehold…` 与 has_prefix 给的不是
+            # 同一条）。它是构建元数据、运行时不读 —— 整段换成安装前缀并补 NUL。
+            scrubbed = _scrub_leftover_placeholders(data, prefix_bytes)
+            path.write_bytes(scrubbed)
+            _resign_if_macho(path, scrubbed)
     return touched, leftovers
 
 
