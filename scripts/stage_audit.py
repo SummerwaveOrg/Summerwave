@@ -273,13 +273,46 @@ def _check_empty_dirs(report, entries):
             report.warn("空目录", d)
 
 
-def _check_dangling(report, entries):
-    """悬空符号链接：沿链接链解析到实体后，目标在树里不存在。装到用户机上必断。
+def _resolve_in_tree(rel, by_rel, depth=(0,)):
+    """在树里解析一个相对路径，返回 (ok, 错误类型)。
 
     链接可以指向另一个链接（conda 的 `libzstd.dylib → libzstd.1.dylib →
-    libzstd.1.5.7.dylib` 就是链式），所以只看「直接目标是不是 file」会把链式
-    链接误判成悬空。这里一路解析到非 symlink 条目，并检测成环。
+    libzstd.1.5.7.dylib` 就是链式），**也可以指向目录** —— icu 79.1 的
+    `lib/icu/pkgdata.inc → current/pkgdata.inc` 就穿过了目录符号链接
+    `lib/icu/current → 79.1`。只按整条路径查表会把后者误判成悬空，所以这里逐段解析：
+    路径不在表里时，找最长的「已在树里且是符号链接」的前缀，把它展开再续上剩余部分。
     """
+    depth = (depth[0] + 1,)
+    if depth[0] > 40:
+        return False, "loop"
+    entry = by_rel.get(rel)
+    if entry is not None:
+        kind, payload = entry
+        if kind != "symlink":
+            return True, None       # 落到 file / dir / hardlink：实体存在
+        if os.path.isabs(payload):
+            return False, "absolute"
+        nxt = os.path.normpath(os.path.join(os.path.dirname(rel), payload))
+        return _resolve_in_tree(nxt, by_rel, depth)
+    parts = rel.split("/")
+    for index in range(len(parts) - 1, 0, -1):
+        prefix = "/".join(parts[:index])
+        entry = by_rel.get(prefix)
+        if entry is None:
+            continue
+        kind, payload = entry
+        if kind != "symlink":
+            return False, "dangling"   # 实体目录，但剩下的路径段不存在
+        if os.path.isabs(payload):
+            return False, "absolute"
+        expanded = os.path.normpath(os.path.join(os.path.dirname(prefix), payload))
+        rest = "/".join(parts[index:])
+        return _resolve_in_tree(os.path.join(expanded, rest), by_rel, depth)
+    return False, "dangling"
+
+
+def _check_dangling(report, entries):
+    """悬空符号链接：沿链接链解析到实体后，目标在树里不存在。装到用户机上必断。"""
     by_rel = {rel: (kind, payload) for rel, kind, payload in entries}
     for rel, kind, target in entries:
         if kind != "symlink":
@@ -288,22 +321,15 @@ def _check_dangling(report, entries):
         if os.path.isabs(target):
             report.error("符号链接指向绝对路径", rel, target)
             continue
-        seen = {rel}
-        cur = rel
-        while True:
-            entry = by_rel.get(cur)
-            if entry is None:
-                report.error("悬空符号链接", rel, target)
-                break
-            cur_kind, payload = entry
-            if cur_kind != "symlink":
-                break  # 落到 file / dir / hardlink：实体存在
-            nxt = os.path.normpath(os.path.join(os.path.dirname(cur), payload))
-            if nxt in seen:
-                report.error("符号链接成环", rel, target)
-                break
-            seen.add(nxt)
-            cur = nxt
+        ok, problem = _resolve_in_tree(rel, by_rel)
+        if ok:
+            continue
+        if problem == "loop":
+            report.error("符号链接成环", rel, target)
+        elif problem == "absolute":
+            report.error("符号链接指向绝对路径", rel, target)
+        else:
+            report.error("悬空符号链接", rel, target)
 
 
 def _is_macho(head):

@@ -176,6 +176,17 @@ check "自指成环仍被抓" "$RC" "1"
 contains "报成环" "$OUT" "符号链接成环"
 
 echo ""
+echo "========== 8c. 穿过目录符号链接的路径不算悬空（icu 79.1 就是 lib/icu/current） =========="
+S="$WORK/dirsym"; new_stage "$S"
+mkdir -p "$S/Shore/icu/79.1/lib/icu/79.1"
+printf 'x' > "$S/Shore/icu/79.1/lib/icu/79.1/pkgdata.inc"
+ln -s 79.1 "$S/Shore/icu/79.1/lib/icu/current"
+ln -s current/pkgdata.inc "$S/Shore/icu/79.1/lib/icu/pkgdata.inc"
+run_audit "$S"
+check "目录符号链接不误判悬空（退出码 0）" "$RC" "0"
+absent "没有悬空符号链接报错" "$OUT" "悬空符号链接"
+
+echo ""
 echo "========== 9. 冒烟：分类逻辑（ok / dyld-error / timeout） =========="
 S="$WORK/smoke"; new_stage "$S"
 clang -o "$S/Shore/foo/1.0/bin/real" -x c - <<'EOF' 2>/dev/null
