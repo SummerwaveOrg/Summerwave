@@ -22,8 +22,9 @@ CircleCI 红而 GitHub 绿，同样是**不能发版**的状态 —— 只是它
 README、注释）不要单独推一次，攒到下一次真正改代码时一起推；也不要用空提交去试探 CI。
 这条只针对 MacWave 仓库，细则见 [AGENTS.md](../AGENTS.md) 的「推送」一节。
 
-`.github/workflows/format-test.yml` 里两个 job，各自跑 `['3.14', '3.15']` 矩阵
-（`fail-fast: false`，一条挂了不取消另一条，否则看不出是哪个 Python 的问题）：
+`.github/workflows/format-test.yml` 里两个 job 跑的都是自带解释器的 3.14
+（`config/portable_python.toml` 的 3.14.9；3.15 那条线 2026-12-25 起已去掉，
+理由见下面「踩坑 1」的后续）：
 
 | job | 内容 |
 | --- | --- |
@@ -82,6 +83,11 @@ setup-uv **只把解释器登记给自己用**，PATH 上的 `python3` 还是 Ho
 **修法**：用 uv 建一个带 pip 的 venv 插到 PATH 最前，并**加一步断言**
 （`python3 -c 'sys.version_info[:2] == 矩阵版本'`），版本不符直接失败，
 免得再次悄悄跑错版本还报绿。
+
+**后续（2026-12-25）**：3.15 那条线已从矩阵里删掉 —— 自带解释器固定在
+`config/portable_python.toml`（3.14.9），wave 自己从来不在 3.15 上跑，那一条只是
+多占一个 macOS runner 加一套 uv 绕路。自带解释器升级时再把新版本加回矩阵，
+上面这套 uv 做法留档备查。
 
 ### 2. 安全检查跟随了软链接，把正常操作判成越界
 
