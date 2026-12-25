@@ -118,7 +118,8 @@ LC_ALL=en_US.UTF-8 LC_CTYPE=en_US.UTF-8 /bin/bash lib/install.sh --help --zh
 
 | 命令 | 说明 |
 | --- | --- |
-| `bash test/<group>/<name>_test.bash` | 回归脚本（清单以 `ls test/*/*_test.bash` 为准，别把这里写成数字；目录分类见 docs/CODE-MAP.md）；按上面的判据决定要不要额外隔离 |
+| `test/run.zsh <selector>` | 统一入口（人工与 CI 共用）：按组/名字/glob 挑脚本、超时、日志、`--ci`；用法与逐条调用方式见 [AGENTS.md](../AGENTS.md)「测试怎么跑」 |
+| `/bin/bash test/<group>/<name>_test.bash` | 直接跑单个回归脚本（清单见 AGENTS.md 的分组列表，别写成数字；目录分类见 docs/CODE-MAP.md）；按上面的判据决定要不要额外隔离 |
 | `bash test/meta/structure_test.bash` | 项目结构自检：组件清单与 `wave.py` / `install.sh` / CI 是否一致。纯离线、秒级 |
 | `bash test/net/net_policy_test.bash` | 传输层契约：每个请求点是否都带策略。纯离线、秒级 |
 | `bash test/install/linksafety_test.bash` | 产物里的符号链接不得跳出 prefix（系统库位置除外）。纯离线、秒级 |
