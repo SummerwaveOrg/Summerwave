@@ -73,14 +73,24 @@ def handle_early(argv):
     # cfprefsd 偶发卡住时，`wave -V` 会跟着一起卡住。也不走 check_dependencies：
     # 版本号本身只需要标准库，依赖坏了反而更应该能报出版本。
     lead, _silent_flag, _show_error = silent.strip(argv)
+    if lead and lead[0] == "--raw":
+        # `--raw` 放前面与放后面等价（`wave --raw -V` == `wave -V --raw`）。
+        lead = lead[1:]
     first_word = lead[0] if lead else (argv[0] if argv else "")
     if first_word in ("-V", "--version"):
+        if "--raw" in argv:
+            # 与其它命令的 --raw 同一条规则：不带表情符号、不带颜色。
+            silent.set_raw(True)
+            silent.raw_output()
         from help import print_version
         print_version(" ".join(argv))
         sys.exit(0)
 
     # `--prefix` 与 Homebrew 的 `brew --prefix` 对齐：由 prefix.py 直接处理并退出。
     if first_word == "--prefix":
+        if "--raw" in argv:
+            silent.set_raw(True)
+            silent.raw_output()
         from prefix import handle_prefix
         sys.exit(handle_prefix(" ".join(argv)))
 
@@ -131,6 +141,9 @@ def dispatch(argv):
             # `wave -V --json` 与 `wave version --json` 是同一份输出：
             # 图形界面多半是拿 `-V` 探活的，它也该能一次问全。
             from help import print_version
+            if "--raw" in words:
+                silent.set_raw(True)
+                silent.raw_output()
             print_version(" ".join(words))
         sys.exit(0)
 

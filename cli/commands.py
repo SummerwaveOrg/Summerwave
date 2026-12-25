@@ -694,12 +694,13 @@ COMMANDS = (
         takes_input=True,
         listed=False,
         summary="Print the installed Summerwave version",
-        usage="wave version [--json]",
+        usage="wave version [--json] [--raw]",
         desc="Print the installed Summerwave version. --json adds the protocol number "
              "and the list of things this build can do, so a GUI can tell an old CLI "
              "from a new one instead of guessing from a failed command.",
         flags=[
             ("--json", "Machine-readable output (version, protocol, capabilities)"),
+            ("--raw", "Plain output for scripts: no emoji, no colours"),
         ],
         examples=[
             "wave version",

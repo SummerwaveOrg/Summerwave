@@ -69,7 +69,7 @@ JSON_PROGRESS_COMMANDS = RAW_COMMANDS
 # doctor 的 --raw 是「一行一条 严重程度<TAB>检查项<TAB>说明」，自己解析。
 # status 的 --raw 是「一行一个 name@version」，与 list --raw 同形。
 RAW_OWNED_ELSEWHERE = {"info", "mirror", "prefix", "list", "linkquery", "doctor",
-                       "status"}
+                       "status", "version"}
 
 
 def strip(words):
@@ -139,7 +139,11 @@ def apply(words, command):
         if command in RAW_COMMANDS:
             words = [word for word in words if word != "--raw"]
             raw = True
-        elif command not in RAW_OWNED_ELSEWHERE:
+        elif command in RAW_OWNED_ELSEWHERE:
+            # 旗标留给各自 handler 解析（含义各不相同）。但「--raw 的输出一律不带
+            # 表情符号」这一条在这里统一兜住：换一层剥 🌊 与颜色码的流，谁都在内。
+            raw = True
+        else:
             # 与 -s 同理：--raw 真实存在，只是不适用于这条命令。说成 unknown 会
             # 把人送去查拼写。
             misplaced("--raw", flags.describe("--raw") or "--raw is not available here")

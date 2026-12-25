@@ -113,6 +113,25 @@ out=$(run_wave -V 2>&1)
     && pass "-V 仍是一行给人看的版本号" \
     || fail "-V 的输出形状变了：$out"
 
+echo "========== 4.5 --raw 的输出里没有表情符号 =========="
+
+# 所有接受 --raw 的命令都走同一条规则：不带 🌊、不带颜色。版本号之前是例外，
+# 这里钉住 `-V --raw` / `--version --raw` / `version --raw` 三种写法。
+for form in "-V --raw" "--version --raw" "version --raw"; do
+    # shellcheck disable=SC2086
+    out=$(run_wave $form 2>&1)
+    if [[ "$out" == "Summerwave 9.9.9@2026-01-01T0000Z" ]]; then
+        pass "$form 是不带表情符号的版本号"
+    else
+        fail "$form 的输出形状不对：$out"
+    fi
+done
+
+out=$(run_wave --raw -V 2>&1)
+[[ "$out" == "Summerwave 9.9.9@2026-01-01T0000Z" ]] \
+    && pass "--raw 放在 -V 前面也认" \
+    || fail "--raw -V 的输出形状不对：$out"
+
 echo "========== 5. 版本号与早期旗标不调用 defaults =========="
 
 # cfprefsd 卡住时 `defaults read` 可能长时间不返回。版本号是 GUI 的探活命令，

@@ -425,10 +425,18 @@ def version_document():
 
 
 def print_version(input_string=""):
-    """`wave version` / `wave -V`；带 --json 时输出机器可读的那一份。"""
-    if "--json" in (input_string or "").split():
+    """`wave version` / `wave -V`；带 --json 时输出机器可读的那一份。
+
+    `--raw` 与其它命令同一条规则：输出里没有表情符号，也不带颜色 ——
+    `wave -V --raw` 与 `wave version --raw` 都是 `Summerwave <版本号>`。
+    """
+    words = (input_string or "").split()
+    if "--json" in words:
         import json
         print(json.dumps(version_document(), indent=2, ensure_ascii=False))
+        return 0
+    if "--raw" in words:
+        print(f"Summerwave {get_project_version()}")
         return 0
     print(f"🌊 Summerwave {get_project_version()}")
     return 0

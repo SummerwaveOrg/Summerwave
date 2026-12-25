@@ -1088,6 +1088,9 @@ from a new one instead of guessing from a failed command.
   --json
       Machine-readable output (version, protocol, capabilities)
 
+  --raw
+      Plain output for scripts: no emoji, no colours
+
 Examples:
 
      wave version

@@ -247,6 +247,38 @@ out=$(wave upgrade "$NAME" --raw 2>&1)
 not_ok "upgrade 接受 --raw（没有 illegal option）" "$out" "illegal option"
 not_ok "upgrade --raw 的输出里没有 🌊"             "$out" "🌊"
 
+# -------------------- 5.5 其它命令的 --raw 也不带表情符号 --------------------
+#
+# `--raw` 在 info / mirror / prefix / list / linkquery / doctor / status / version
+# 上含义各不相同（原文、只打值、一行一个、TAB 分列…），但「输出里没有 🌊、没有
+# 颜色码」对所有命令是同一条约定。以前只有 install / reinstall / upgrade 在
+# cli/silent.py 里换了输出流，其余几个靠各自模块自觉 —— 漏一处就漏出 emoji，
+# 比如 `wave -V --raw` 和这些命令的报错路径。
+
+echo
+echo "========== 5.5 其它命令的 --raw =========="
+
+for invocation in "list --raw" "status --raw" "linkquery --raw" "doctor --raw" \
+                  "prefix --raw" "mirror --raw" "info $NAME --raw" "version --raw"; do
+    # shellcheck disable=SC2086
+    out=$(wave $invocation 2>&1)
+    not_ok "$invocation 的输出里没有 🌊"             "$out" "🌊"
+    not_ok "$invocation 的输出里没有 ESC 转义序列"   "$out" "$(printf '\033')"
+done
+
+# 报错路径同样在内：--raw 是输出约定，出错时也不该混回 emoji。
+out=$(wave doctor --raw --no-such-flag 2>&1 || true)
+not_ok "doctor --raw 报未知旗标时没有 🌊" "$out" "🌊"
+out=$(wave prefix --raw --set 2>&1 || true)
+not_ok "prefix --raw 的报错没有 🌊"       "$out" "🌊"
+out=$(wave list --raw --no-such-flag 2>&1 || true)
+not_ok "list --raw 的报错没有 🌊"         "$out" "🌊"
+
+out=$(wave -V --raw 2>&1)
+[[ "$out" == "Summerwave 4.4.0" ]] \
+    && pass "-V --raw 是不带表情符号的版本号" \
+    || fail "-V --raw 的输出形状不对：$out"
+
 # -------------------- 6. install.sh --raw --------------------
 #
 # 与 `wave install --raw` 同一条规则：不带 🌊、不带颜色。安装器自己有 180 多处

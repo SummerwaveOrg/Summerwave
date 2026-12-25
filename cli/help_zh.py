@@ -356,6 +356,7 @@ COMMANDS_ZH = {
                 "不必等某条命令失败再猜。",
         "flags": {
             "--json": "给机器读的输出（version / protocol / capabilities）",
+            "--raw": "给脚本用的纯文本：不带 🌊、不带颜色",
         },
     },
     "manual": {

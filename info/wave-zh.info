@@ -971,6 +971,9 @@ capabilities）—— 图形界面据此判断对面是老版本还是新版本�
   --json
       给机器读的输出（version / protocol / capabilities）
 
+  --raw
+      给脚本用的纯文本：不带 🌊、不带颜色
+
 Examples:
 
      wave version
