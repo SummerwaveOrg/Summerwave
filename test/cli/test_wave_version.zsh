@@ -6,7 +6,6 @@ set -x
 TEST_DIR="/tmp/sw_test"
 RESULTS="$TEST_DIR/results/wave_version_test.log"
 
-rm -rf "$TEST_DIR"
 mkdir -p "$TEST_DIR/results"
 
 log() { printf '%s\n' "$1" | tee -a "$RESULTS"; }
