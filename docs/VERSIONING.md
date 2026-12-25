@@ -121,7 +121,7 @@ selfupdate_reason = "layout changed; run the installer once"
 
 管理目录是一张**写死在 `install.sh` 里**的名单，不是从清单推出来的：改名之后
 旧目录已经不在新清单里，从清单推就永远推不到它——而那正是必须删掉的东西。
-`scripts/structure_test.sh` 盯着这张名单与组件清单同步。
+`test/structure_test.sh` 盯着这张名单与组件清单同步。
 
 有了 prune，「跨大版本要重装」这条限制就没有存在理由了：文件集合的变化和普通
 升级是同一种事情。

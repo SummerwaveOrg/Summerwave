@@ -36,7 +36,7 @@ fi
 
 注释里要写明两件事：**macOS 上一条断言都没删**、**看到 SKIP 就代表这一节本次没有被验证**
 （别让「Linux 绿」被读成「跨平台都验过」）。样板见
-[`scripts/install_privilege_test.sh`](./scripts/install_privilege_test.sh) 的 SIP 一节。
+[`test/install_privilege_test.sh`](./test/install_privilege_test.sh) 的 SIP 一节。
 
 反过来，「为了可移植而统一写法」不算 CI 旁路 —— 例如 `mktemp` 的模板写成带 X 的完整路径，
 在 macOS 与 Linux 上语义相同，那是对的实现，不该包成条件分支。
@@ -118,12 +118,12 @@ LC_ALL=en_US.UTF-8 LC_CTYPE=en_US.UTF-8 /bin/bash lib/install.sh --help --zh
 
 | 命令 | 说明 |
 | --- | --- |
-| `bash scripts/<name>_test.sh` | 回归脚本（清单以 `ls scripts/*_test.sh` 为准，别把这里写成数字）；按上面的判据决定要不要额外隔离 |
-| `bash scripts/structure_test.sh` | 项目结构自检：组件清单与 `wave.py` / `install.sh` / CI 是否一致。纯离线、秒级 |
-| `bash scripts/net_policy_test.sh` | 传输层契约：每个请求点是否都带策略。纯离线、秒级 |
-| `bash scripts/linksafety_test.sh` | 产物里的符号链接不得跳出 prefix（系统库位置除外）。纯离线、秒级 |
-| `python3 scripts/random_test.py` | 随机化端到端，自建沙箱（随机 `HOME` + 随机 `prefix`） |
-| `python3 scripts/random_test.py --dry-run` | 只选包与生成参数，不执行任何 `wave` 命令 |
+| `bash test/<name>_test.sh` | 回归脚本（清单以 `ls scripts/*_test.sh` 为准，别把这里写成数字）；按上面的判据决定要不要额外隔离 |
+| `bash test/structure_test.sh` | 项目结构自检：组件清单与 `wave.py` / `install.sh` / CI 是否一致。纯离线、秒级 |
+| `bash test/net_policy_test.sh` | 传输层契约：每个请求点是否都带策略。纯离线、秒级 |
+| `bash test/linksafety_test.sh` | 产物里的符号链接不得跳出 prefix（系统库位置除外）。纯离线、秒级 |
+| `python3 test/random_test.py` | 随机化端到端，自建沙箱（随机 `HOME` + 随机 `prefix`） |
+| `python3 test/random_test.py --dry-run` | 只选包与生成参数，不执行任何 `wave` 命令 |
 
 ### CI 两条都要绿
 
@@ -226,7 +226,7 @@ git commit -m "tools: 在 main 上先落 generate catalog 这一步（0.1 的客
   攒到下一次真正改代码时一起推。
 - **一次改动只推一次。** 改一处推一次，额度全花在往返上，还把「是哪次提交坏的」搅浑。
 - **不要为了看 CI 变绿去推空提交或 `--allow-empty`。** 想验证行为用
-  `python3 scripts/random_test.py --dry-run` 或对应的本地脚本。
+  `python3 test/random_test.py --dry-run` 或对应的本地脚本。
 - **提交本身不受限制** —— 本地随时可以提交，受限的只是推送频率。
 - **例外：要进发布的内容必须在打 tag 前推上去。** 文档改动攒着没问题，但
   `docs/RELEASE-*.md` 这类要随 tag 一起交付的，得在打 tag 前那一次推送里带上，否则

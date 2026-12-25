@@ -33,16 +33,16 @@ shellcheck -S warning lib/*.sh pkg/*.sh surfboard/*.sh scripts/*.sh
 ## Running the tests
 
 ```bash
-/bin/bash scripts/flags_test.sh        # 每个测试独立，可以单跑
-/bin/bash scripts/upgrade_test.sh
-/bin/bash scripts/depsync_test.sh      # 改了依赖？这一条会告诉你有几处没跟上
+/bin/bash test/flags_test.sh        # 每个测试独立，可以单跑
+/bin/bash test/upgrade_test.sh
+/bin/bash test/depsync_test.sh      # 改了依赖？这一条会告诉你有几处没跟上
 ```
 
 Anything that installs or uninstalls for real must set `MACWAVE_TEST`, or it
 will write into `/opt/macwave`:
 
 ```bash
-MACWAVE_TEST=/tmp/mw-test bash scripts/format_test.sh
+MACWAVE_TEST=/tmp/mw-test bash test/format_test.sh
 ```
 
 `format_test`, `deps_test` and `sandbox_test` need network or macOS signing

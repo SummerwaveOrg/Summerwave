@@ -778,7 +778,7 @@ python3 lib/wave.py --test prefix
 
 仓库里还有一份 `lib/wave`：与安装后拿到的那个 shell 启动器是同一份（安装树里
 `bin/wave` 指向的就是它）。它由 `scripts/build_wave_launcher.py` 从
-`lib/install.sh` 的模板渲染而来（改了模板要重跑它；`scripts/shellenv_test.sh`
+`lib/install.sh` 的模板渲染而来（改了模板要重跑它；`test/shellenv_test.sh`
 会检查是否落后），**不进发版清单**。用法与装好的命令一样：
 
 ```bash
@@ -823,13 +823,13 @@ python3 lib/wave.py --test prefix
 每个脚本都会完整跑一遍，结果以 `PASS` 或 `FAIL` 呈现：
 
 ```bash
-/bin/bash scripts/configpath_test.sh    # 配置目录的解析规则
-/bin/bash scripts/format_test.sh        # 全部受支持的归档格式
-/bin/bash scripts/deps_test.sh          # 依赖安装与级联清理
-/bin/bash scripts/link_test.sh          # 不含版本号的软链接
-/bin/bash scripts/upgrade_test.sh       # wave upgrade（离线）
-/bin/bash scripts/selfupdate_test.sh    # 自更新，最后一步会真的更新一遍
-python3 scripts/random_test.py     # 随机化端到端回归，需要联网
+/bin/bash test/configpath_test.sh    # 配置目录的解析规则
+/bin/bash test/format_test.sh        # 全部受支持的归档格式
+/bin/bash test/deps_test.sh          # 依赖安装与级联清理
+/bin/bash test/link_test.sh          # 不含版本号的软链接
+/bin/bash test/upgrade_test.sh       # wave upgrade（离线）
+/bin/bash test/selfupdate_test.sh    # 自更新，最后一步会真的更新一遍
+python3 test/random_test.py     # 随机化端到端回归，需要联网
 python3 scripts/audit_deps.py data # 用已装的库审计索引数据
 ```
 

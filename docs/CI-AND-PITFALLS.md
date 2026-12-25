@@ -28,9 +28,9 @@ README、注释）不要单独推一次，攒到下一次真正改代码时一�
 | job | 内容 |
 | --- | --- |
 | `format-test` | 部署脚本 → 配置路径测试 → 依赖数据审计 → 格式测试 → **依赖链测试** → 版本化链接测试 → selfupdate 测试 |
-| `random-test` | 随机化端到端回归（`scripts/random_test.py`） |
+| `random-test` | 随机化端到端回归（`test/random_test.py`） |
 
-`format-test` 里的**依赖链测试**（`scripts/deps_test.sh`）是覆盖最宽的一环：
+`format-test` 里的**依赖链测试**（`test/deps_test.sh`）是覆盖最宽的一环：
 它会扫 `SeaLane` 里所有声明了 `deps:` 的包，各取最高版本，逐个跑
 「装 → 二进制能跑 → 没有未解析库引用 → 写了引用计数标记 → 卸 → 整条依赖链被级联清理」。
 当前是 `btop`、`htop`、`ncdu`、`tmux`、`wget` 五个。
@@ -303,7 +303,7 @@ run chmod +x "$destination"             # 装好了但命令跑不起来 → com
 **所有从 4.1.0 升上来的人都会踩**。所以按新生成器重发了一份（25 个文件，
 逐字节核对过本地与线上）。改代码只保护下一个版本，改数据才保护这一个版本。
 
-**新增回归** `scripts/update_commands_test.sh`（30 条，已进 `format-test`），
+**新增回归** `test/update_commands_test.sh`（30 条，已进 `format-test`），
 钉死上面每一条。其中「`mv` 覆盖失败」用 `chflags uchg` 把目标文件设为不可变
 来制造 —— 这个场景平时几乎不可能自然复现，但一旦发生后果就是静默半成品。
 

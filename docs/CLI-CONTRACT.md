@@ -5,7 +5,7 @@
 >
 > 唯一的判据是代码：`cli/commands.py`（命令与旗标）、`lib/errorcode.py`（失败分类）、
 > `cli/help.py` 的 `version_document()` / `lib/catalog.py` 的 `as_document()`。
-> 改这三处必须同步改这里，`scripts/commands_test.sh` 与 `scripts/docs_test.sh` 会拦一部分。
+> 改这三处必须同步改这里，`test/commands_test.sh` 与 `test/docs_test.sh` 会拦一部分。
 
 ## 一、先探活：`wave version --json`
 

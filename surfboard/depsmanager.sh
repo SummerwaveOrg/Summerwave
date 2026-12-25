@@ -490,7 +490,7 @@ mw_create_link() {
 
     # `wave install --no-link` 由 pkg/pkginstaller.py 通过这个变量传下来。
     # 以前只 Python 那一步认得旗标，而链接其实是这里建的 —— 于是旗标形同虚设，
-    # `install --no-link` 照样会建出 bin/<名>（scripts/format_test.sh 一直在报）。
+    # `install --no-link` 照样会建出 bin/<名>（test/format_test.sh 一直在报）。
     # 它只跳过不带版本号的那条；`{命令}@{版本}` 照建。
     if [[ -n "${MW_NO_LINK:-}" ]]; then
         return 0

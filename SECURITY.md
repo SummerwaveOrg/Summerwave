@@ -217,7 +217,7 @@ It holds on all entry points:
 | `wave selfupdate` | `selfupdate.sh` (`hand_over_system_install`, after all writes) |
 | `wave uninstall` | `uninstall.sh` (`skip_reason`: refuses system directories, `$HOME`, and anything without `lib/wave.py`) |
 
-Regression: `scripts/dir_guard_test.sh`.
+Regression: `test/dir_guard_test.sh`.
 
 ## Not security issues
 

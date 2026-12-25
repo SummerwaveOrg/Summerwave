@@ -43,7 +43,7 @@ PINNED_FINGERPRINTS = (
 )
 
 # 安装树里公钥目录的名字（仓库里同名）。改这里就要改 scripts/assets.txt 与
-# lib/install.sh 的目录准备（scripts/structure_test.sh 会拦）。
+# lib/install.sh 的目录准备（test/structure_test.sh 会拦）。
 KEYS_DIR_NAME = "Keys"
 
 # 验签结果。用字面量而不是 Enum：这个模块会被「什么都没装」的解释器导入，

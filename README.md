@@ -810,7 +810,7 @@ python3 lib/wave.py --test prefix
 The checkout also carries `lib/wave`, the same shell launcher an installation gets
 (`bin/wave` points at it there). It is generated from the template in
 `lib/install.sh` by `scripts/build_wave_launcher.py` (run it after changing the
-template; `scripts/shellenv_test.sh` checks it is not stale) and is not part of
+template; `test/shellenv_test.sh` checks it is not stale) and is not part of
 the release manifest. Run it like the installed command:
 
 ```bash
@@ -866,15 +866,15 @@ counted, so removing one package does not remove a library another still uses.
 Each script runs end to end and reports `PASS` or `FAIL`:
 
 ```bash
-/bin/bash scripts/configpath_test.sh    # configuration directory resolution
-/bin/bash scripts/format_test.sh        # every supported archive format
-/bin/bash scripts/deps_test.sh          # dependency install and cascade removal
-/bin/bash scripts/link_test.sh          # versionless links
-/bin/bash scripts/upgrade_test.sh       # wave upgrade, offline
-/bin/bash scripts/selfupdate_test.sh    # self-update; ends by updating for real
-/bin/bash scripts/prefix_set_test.sh   # wave prefix --set, confirmations via a pty
-/bin/bash scripts/lock_test.sh           # one writer at a time on the install tree
-python3 scripts/random_test.py     # randomised end-to-end regression, needs network
+/bin/bash test/configpath_test.sh    # configuration directory resolution
+/bin/bash test/format_test.sh        # every supported archive format
+/bin/bash test/deps_test.sh          # dependency install and cascade removal
+/bin/bash test/link_test.sh          # versionless links
+/bin/bash test/upgrade_test.sh       # wave upgrade, offline
+/bin/bash test/selfupdate_test.sh    # self-update; ends by updating for real
+/bin/bash test/prefix_set_test.sh   # wave prefix --set, confirmations via a pty
+/bin/bash test/lock_test.sh           # one writer at a time on the install tree
+python3 test/random_test.py     # randomised end-to-end regression, needs network
 python3 scripts/audit_deps.py data # audit the index against the installed libraries
 ```
 

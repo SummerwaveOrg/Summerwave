@@ -10,7 +10,7 @@
 #
 # 安装清单 = components.txt + assets.txt（scripts/build_update_commands.py 取并集）。
 # 加一个资源目录只改这个文件；但 lib/install.sh 要记得加一行 mkdir，
-# scripts/structure_test.sh 会拦。
+# test/structure_test.sh 会拦。
 man
 info
 # 发布签名用的公钥（仓库与安装树里同名同内容，见 Keys/description.md）。

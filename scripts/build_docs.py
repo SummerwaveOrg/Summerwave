@@ -8,7 +8,7 @@
 #
 # 为什么生成而不是手写：15 条命令、近 90 条旗标，两种语言就是近 200 段说明。
 # 手写的副本不会报错，只会在某次加旗标之后悄悄落后 —— 读者照着过时的手册敲，
-# 得到的却是「unknown option」。scripts/docs_test.sh 就是把这里当唯一来源在守。
+# 得到的却是「unknown option」。test/docs_test.sh 就是把这里当唯一来源在守。
 #
 # 生成物是**纯文本**：man 走 roff，info 走 Info 格式，都不含 ANSI 颜色。
 # 颜色只出现在 `wave manual --color`（那里的输出到 TTY，可以按需上色），

@@ -7,7 +7,7 @@
 # 一律从 cli/help.py 原样取用，不在这里重复一遍 —— 重复就会走散。
 #
 # 键必须与 help.py 里的**逐字相同**（`GLOBAL_FLAGS[i][0]` 与
-# `COMMAND_HELP[cmd]["flags"][i][0]`）。scripts/docs_test.sh 会逐项比对：
+# `COMMAND_HELP[cmd]["flags"][i][0]`）。test/docs_test.sh 会逐项比对：
 #
 #   少一条  → 中文手册里那个旗标没有解释，读者以为是漏印
 #   多一条  → 英文那边已经改名或删掉了，这里留着的是幽灵
@@ -382,7 +382,7 @@ COMMANDS_ZH = {
 # -------------------- `wave -h --zh` 那几节 --------------------
 #
 # 结构完全照 cli/help.OVERVIEW 走，这里只提供「节标题 + 每条说明」。
-# 缺条目会直接抛 KeyError（而不是悄悄漏印），scripts/docs_test.sh 也会比对。
+# 缺条目会直接抛 KeyError（而不是悄悄漏印），test/docs_test.sh 也会比对。
 
 OVERVIEW_TITLES = {
     "commands": "命令",

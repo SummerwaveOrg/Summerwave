@@ -314,7 +314,7 @@ def _extract_zstd_tar(member, dest):
 
 
 def restore_zip_modes(path, dest):
-    """按 zip 里记的权限位还原执行位。
+    """按 zip 里记的权限位还原执行位与符号链接。
 
     Python 的 `ZipFile.extractall()` **只写内容、不还原 mode** —— 而 zip 是存了
     mode 的（`external_attr >> 16`）。上游用 `zip -X` 或任何正常工具打的包都会带
@@ -322,8 +322,12 @@ def restore_zip_modes(path, dest):
     装到用户机上则是 `Permission denied`。protoc 36.2 的 `bin/protoc` 就这样被拦下
     （2026-12-03）。
 
+    zip 里的符号链接（`S_IFLNK`）同样只被 `extractall()` 写成「内容为链接目标的
+    普通文件」。V 的 macOS 包就靠 `thirdparty/tcc/lib/libgc.dylib -> libgc.1.dylib`
+    这类链接才能用自带的 tcc，所以这里一并还原。
+
     只还原普通文件的权限，且只取低 9 位：setuid/setgid 位一律丢掉 —— 从外部归档里
-    继承特权位不是这里该做的事。
+    继承特权位不是这里该做的事。绝对链接照原样还原，由静态闸门决定要不要拒。
     """
     try:
         archive = zipfile.ZipFile(path)
@@ -331,10 +335,26 @@ def restore_zip_modes(path, dest):
         return
     with archive:
         for member in archive.infolist():
-            mode = (member.external_attr >> 16) & 0o777
-            if not mode or member.is_dir():
+            raw_mode = member.external_attr >> 16
+            if not raw_mode or member.is_dir():
                 continue
             target = Path(dest) / member.filename
+            if raw_mode & 0o170000 == 0o120000:
+                try:
+                    link = archive.read(member).decode("utf-8", "surrogateescape")
+                except (OSError, zipfile.BadZipFile):
+                    continue
+                if target.is_symlink() or target.exists():
+                    target.unlink()
+                target.parent.mkdir(parents=True, exist_ok=True)
+                try:
+                    os.symlink(link, target)
+                except OSError:
+                    continue
+                continue
+            mode = raw_mode & 0o777
+            if not mode:
+                continue
             if target.is_symlink() or not target.is_file():
                 continue
             try:
@@ -458,8 +478,12 @@ def extract(path, dest, name_hint=None):
         if base.endswith(single):
             base = base[: -len(single)]
         opener = {".gz": gzip.open, ".xz": lzma.open, ".bz2": bz2.open}[single]
-        with opener(path, "rb") as src, open(dest / base, "wb") as out:
+        out_path = dest / base
+        with opener(path, "rb") as src, open(out_path, "wb") as out:
             shutil.copyfileobj(src, out)
+        # 单文件产物按定义就是可执行文件；缓存里的上游下载件是 0644，不补这一下
+        # 归档成员也没有执行位（scala-cli 的 .gz 就这样），静态闸门与冒烟都会跳过它。
+        out_path.chmod(0o755)
         return
     shutil.copy2(path, dest / (name_hint or name))
 
@@ -776,10 +800,17 @@ def flatten_wrapper(target, force=False):
             continue
         if not allow_content and only.name in CONTENT_DIRS:
             break
+        wrapper_name = only.name
+        # 子项与包装目录同名（V 的归档是 `v/v`）：先搬会撞上仍在原地的包装目录，
+        # 所以把它挪到同目录的临时名（原子 rename），再搬子项。
+        if any(entry.name == wrapper_name for entry in only.iterdir()):
+            moved = only.with_name(wrapper_name + ".flattening")
+            only.rename(moved)
+            only = moved
         for entry in sorted(only.iterdir()):
             shutil.move(str(entry), str(target / entry.name))
         only.rmdir()
-        flattened.append(only.name)
+        flattened.append(wrapper_name)
         allow_content = False
     return "/".join(flattened) if flattened else None
 
@@ -901,6 +932,32 @@ def move_to_bin(target, names):
     return moved
 
 
+def symlink_to_bin(target, names):
+    """在 bin/ 下建指向版本根同名条目的相对符号链接。
+
+    用于 PSHOME 就是可执行文件所在目录的发行包（PowerShell：`pwsh`、`pwsh.dll`
+    与 `Modules/` 必须留在同一目录）。搬进 bin/ 会把所有 .dll 也变成 bin/ 下的
+    非可执行文件（静态闸门会拒）；只在 bin/ 下挂 `pwsh -> ../pwsh`，安装器能找
+    到 `bin/<bin_name>` 而 `$PSHOME` 仍是版本根。
+    """
+    bin_dir = target / "bin"
+    made = []
+    for name in names:
+        source = target / name
+        if not source.exists():
+            print(f"🌊 warn   --bin-symlink {name}: not at the version root")
+            continue
+        bin_dir.mkdir(exist_ok=True)
+        link = bin_dir / name
+        if link.is_symlink() or link.exists():
+            link.unlink()
+        os.symlink(f"../{name}", link)
+        made.append(name)
+    if made:
+        print(f"🌊 symlinked {', '.join(made)} → bin/")
+    return made
+
+
 def bundle_dep(stage, target, name, dest_dir="libexec"):
     """把 stage 里某个依赖的整棵树搬进目标树的 `<dest_dir>/<名>/`。
 
@@ -1020,7 +1077,7 @@ def prune_build_path_trees(target):
 def prepare(infosource, kind, name, version, arch, out_dir, keep, prune=(), ca_bundle=False,
             wrap_scripts_for=(), bundle_deps=(), move_to_bin_names=(), skip_deps=(),
             source="auto", cache=None, smoke=True, audit=True, os_name=None, graft=None,
-            strict_system_libs=True, flatten=False):
+            strict_system_libs=True, flatten=False, bin_symlink_names=()):
     work = Path(tempfile.mkdtemp(prefix=f"prepare-{name}-"))
     try:
         stage = work / "stage"
@@ -1085,6 +1142,8 @@ def prepare(infosource, kind, name, version, arch, out_dir, keep, prune=(), ca_b
         # 「产物里不许出现构建机路径」这条规矩从内容层面挪到了路径层面。
         if move_to_bin_names:
             move_to_bin(target, move_to_bin_names)
+        if bin_symlink_names:
+            symlink_to_bin(target, bin_symlink_names)
 
         for dependency in bundle_deps:
             bundle_dep(stage, target, dependency)
@@ -1103,7 +1162,9 @@ def prepare(infosource, kind, name, version, arch, out_dir, keep, prune=(), ca_b
                     if path.is_dir() and not path.is_symlink():
                         shutil.rmtree(path, ignore_errors=True)
                         removed += 1
-                    elif path.is_file():
+                    elif path.is_file() or path.is_symlink():
+                        # is_file() 对悬空符号链接是 False —— 不单独判断就删不掉
+                        # 上游自带的坏链接（V 的 tcc/lib/*.la 就指着不存在的 ../*.la）。
                         path.unlink()
                         removed += 1
             print(f"🌊 pruned {removed} file(s) matching {', '.join(prune)}")
@@ -1386,6 +1447,11 @@ def main():
                         help="comma separated executables sitting at the version root that "
                              "belong in bin/ (tree packages must ship bin/<name>; zig keeps "
                              "its lib/ next to the binary at the archive root)")
+    parser.add_argument("--bin-symlink", default="",
+                        help="comma separated names at the version root to expose via a "
+                             "relative symlink bin/<name> -> ../<name>. Use for payloads whose "
+                             "PSHOME is the executable's own directory (PowerShell: pwsh, "
+                             "pwsh.dll and Modules/ must stay together at the version root)")
     parser.add_argument("--bundle-dep", default="",
                         help="comma separated dependency names whose whole tree is moved "
                              "into <target>/libexec/<name>/ before relocation. Use it for "
@@ -1429,6 +1495,7 @@ def main():
     wrap_scripts_for = tuple(x.strip() for x in args.wrap_script.split(",") if x.strip())
     bundle_deps = tuple(x.strip() for x in args.bundle_dep.split(",") if x.strip())
     move_names = tuple(x.strip() for x in args.move_to_bin.split(",") if x.strip())
+    bin_symlink_names = tuple(x.strip() for x in args.bin_symlink.split(",") if x.strip())
     skip_deps = tuple(x.strip() for x in args.skip_dep.split(",") if x.strip())
     graft = ((args.graft, args.graft_sha256, args.graft_dest, args.graft_from)
              if args.graft else None)
@@ -1439,7 +1506,7 @@ def main():
             source=args.source, graft=graft,
             cache=cache, smoke=not args.no_smoke, audit=not args.no_audit, os_name=args.os,
             strict_system_libs=not args.allow_apple_third_party,
-            flatten=args.flatten)
+            flatten=args.flatten, bin_symlink_names=bin_symlink_names)
     return 0
 
 

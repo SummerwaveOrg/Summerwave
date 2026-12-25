@@ -15,7 +15,7 @@
 # 输出只有 shell 语句，不含任何提示语：它会被 eval 执行，多一个字都是错的。
 # 语言无关，中英文用户看到的是同一份。
 #
-# 与 lib/wave 启动器里的同名快速路径必须**逐字一致**（scripts/shellenv_test.sh 比对）：
+# 与 lib/wave 启动器里的同名快速路径必须**逐字一致**（test/shellenv_test.sh 比对）：
 # 那一份在 shell 层回答，不启动 Python —— 这一行每次开终端都要跑，实测 Python
 # 那条路要 160ms，shell 这条 2ms。
 

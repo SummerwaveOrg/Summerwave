@@ -25,7 +25,7 @@
 # 为什么不把各模块的白名单 import 进来做并集：那会把 link/uninstall 之类的运行期
 # 依赖拖进启动路径（它们要 load_prefix()），一个打错的命令不该为此
 # 付出代价。代价是这份清单可能与真白名单走散，所以
-# scripts/flags_test.sh 会逐项比对，少一项就红。
+# test/flags_test.sh 会逐项比对，少一项就红。
 
 # 「不动不带版本号的链接」的两种写法。规范写法是 --no-link；--unlink 是 MacWave 4.0 的旧名，
 # 仍然接受（脚本里可能写着），但**帮助、报错、建议只说 --no-link** ——
@@ -70,7 +70,7 @@ GLOBAL = {
 # 而 `wave list -s` 是要被拒绝的（list 存在的目的就是打印，给它 -s 等于把命令废掉）。
 # 列在这里的唯一用处是让 describe("-s") 答得出「只适用于哪几条命令」，
 # cli/args.py 在分发前就用这句话报错。名单以 cli/silent.py 的 SILENT_COMMANDS 为准，
-# scripts/flags_test.sh 逐项比对，走散就红。
+# test/flags_test.sh 逐项比对，走散就红。
 silent = {"-s", "--silent", "-S", "--show-error"}
 
 # 单条命令独有的

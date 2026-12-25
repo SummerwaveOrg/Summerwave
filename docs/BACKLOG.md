@@ -15,7 +15,7 @@
 不是 bug，是数据还没搬。
 
 **已经有的。** `scripts/migrate_index_layout.py`（带离线回归
-`scripts/migrate_index_layout_test.sh`）：dry run 出计划、`--apply` 只搬记录、产物改名单独
+`test/migrate_index_layout_test.sh`）：dry run 出计划、`--apply` 只搬记录、产物改名单独
 生成 gh 脚本。真实数据上实测：830 条记录、145 份重复 `@common`、682 个产物待改名。
 
 **剩下的。**
@@ -86,7 +86,7 @@ Linux 的 `surfboard/depsmanager.sh` 与 macOS 那份是两套实现，合成一
    这一行（记录上次写出的字节数，实际列宽变了）就换行。
    如果做不到，就把这条降级成「**只保证 TTY 下原地刷新**，任何其它写入自然打断它」，
    并在文档里写明 —— 不要假装能检测按键。
-3. **测试要跟着改。** `scripts/raw_test.sh:169` 断言「至少一行形如 `rawpkg: ####.... 40%`
+3. **测试要跟着改。** `test/raw_test.sh:169` 断言「至少一行形如 `rawpkg: ####.... 40%`
    并且最后到 100%」。重定向到文件时行为不变（逐行），所以它**应该仍然通过** ——
    如果改成无条件 `\r`，它会红，那就说明第 1 点没做对。
 
@@ -123,6 +123,6 @@ Linux 的 `surfboard/depsmanager.sh` 与 macOS 那份是两套实现，合成一
 - `wave manual install --colour` 与 `--color` 输出一致（有颜色）。
 - `wave manual install --colour` 不报「不认的旗标」。
 - `wave -h` 里 `manual` 那一行仍只显示规范写法 `--color`（别名不进帮助，只进白名单）。
-- `scripts/commands_test.sh`（帮助里的旗标必须在 `flags.ALL` 里）与 `flags_test.sh`
+- `test/commands_test.sh`（帮助里的旗标必须在 `flags.ALL` 里）与 `flags_test.sh`
   （`describe()` 的措辞）都要跟着补一条。
 

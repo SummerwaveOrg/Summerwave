@@ -13,7 +13,7 @@
   手动验证就写出命令和看到的结果。
 -->
 
-- [ ] `bash scripts/flags_test.sh`
+- [ ] `bash test/flags_test.sh`
 - [ ] `bash scripts/<其它>_test.sh`
 - [ ] 手动跑过：`wave install <包>`
 
@@ -39,5 +39,5 @@
 
 - [ ] `ruff check lib pkg surfboard scripts` 通过
 - [ ] `shellcheck -S warning lib/*.sh pkg/*.sh surfboard/*.sh scripts/*.sh` 通过
-- [ ] 改了依赖时，`bash scripts/depsync_test.sh` 通过
+- [ ] 改了依赖时，`bash test/depsync_test.sh` 通过
 - [ ] 提交信息说明了「为什么」，不只是「改了什么」

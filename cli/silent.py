@@ -49,7 +49,7 @@ import flags
 # 所以这些命令上出现 -s 直接报错，比让它默默什么都不输出好。
 #
 # **这份名单是权威**，flags.COMMAND_FLAGS 里那份是给它做提示文案用的副本；
-# scripts/flags_test.sh 比对两边。加一条能静默的命令时，两处都要改。
+# test/flags_test.sh 比对两边。加一条能静默的命令时，两处都要改。
 SILENT_COMMANDS = {"install", "reinstall", "upgrade", "uninstall",
                    "link", "unlink", "relink", "selfupdate"}
 
