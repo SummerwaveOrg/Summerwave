@@ -1460,7 +1460,7 @@ prepare_linux_shared_account() {
     [[ "$(mw_platform)" == "linux" ]] || return 0
     local user home
     user="$(linux_shared_user)"
-    home="/home/$user"
+    home="$SYS_ROOT/home/$user"
 
     if mw_dry_run; then
         mw_plan "🌊 Dry run: would create the '$user' account (if missing) and open $home to all users." \
@@ -1777,7 +1777,7 @@ fi
 # 说「不用提权」，可紧接着 prepare_linux_shared_account 的 chmod 就会拿到
 # EPERM —— 安装在前几步莫名其妙地停下。这一类必须并进判定：需要根就一次问清密码。
 if [[ "$NEED_SUDO" == "false" ]] && [[ "$(mw_platform)" == "linux" ]] && [[ "$(id -u)" != "0" ]]; then
-    _shared_home="/home/$(linux_shared_user)"
+    _shared_home="$SYS_ROOT/home/$(linux_shared_user)"
     if [[ -d "$_shared_home" ]] && [[ ! -w "$_shared_home" ]]; then
         NEED_SUDO=true
     fi
