@@ -21,7 +21,7 @@ Enforced, not suggested — both run in CI, so you will find out either way.
 
 ```bash
 ruff check lib pkg surfboard scripts        # 配置在 pyproject.toml
-shellcheck -S warning lib/*.sh pkg/*.sh surfboard/*.sh scripts/*.sh
+shellcheck -S warning lib/*.sh pkg/*.sh surfboard/*.sh scripts/*.sh test/*/*.bash
 ```
 
 - 4 spaces, no tabs (`.editorconfig`)
@@ -33,16 +33,16 @@ shellcheck -S warning lib/*.sh pkg/*.sh surfboard/*.sh scripts/*.sh
 ## Running the tests
 
 ```bash
-/bin/bash test/flags_test.sh        # 每个测试独立，可以单跑
-/bin/bash test/upgrade_test.sh
-/bin/bash test/depsync_test.sh      # 改了依赖？这一条会告诉你有几处没跟上
+/bin/bash test/cli/flags_test.bash        # 每个测试独立，可以单跑
+/bin/bash test/install/upgrade_test.bash
+/bin/bash test/meta/depsync_test.bash      # 改了依赖？这一条会告诉你有几处没跟上
 ```
 
 Anything that installs or uninstalls for real must set `MACWAVE_TEST`, or it
 will write into `/opt/macwave`:
 
 ```bash
-MACWAVE_TEST=/tmp/mw-test bash test/format_test.sh
+MACWAVE_TEST=/tmp/mw-test bash test/install/format_test.bash
 ```
 
 `format_test`, `deps_test` and `sandbox_test` need network or macOS signing

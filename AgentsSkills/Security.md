@@ -46,7 +46,7 @@ lib/innocent.dylib -> /Users/someone/.ssh/id_rsa
 | --- | --- |
 | 规则与豁免清单 | [`config/configpaths.py`](./config/configpaths.py) 的 `SYSTEM_LINK_PREFIXES` / `escaping_links()` / `assert_links_inside()` |
 | 调用点 | [`surfboard/depsmanager.sh`](./surfboard/depsmanager.sh) 的 `mw_assert_no_escaping_links()`，`tree` 与 `binary` 两种形态都调 |
-| 回归 | [`test/linksafety_test.sh`](./test/linksafety_test.sh)：六种链接的判定、报错内容、真实漏斗拒绝且不留半成品、「合法产物不被误杀」 |
+| 回归 | [`test/install/linksafety_test.bash`](./test/install/linksafety_test.bash)：六种链接的判定、报错内容、真实漏斗拒绝且不留半成品、「合法产物不被误杀」 |
 
 `assert_links_inside()` 是唯一实现，别在别处抄第二份。拒绝时会先删掉解压临时目录
 再退出 —— 正常路径上由调用方在装完之后删，而这条路径是 `exit`，轮不到那一步。
@@ -113,7 +113,7 @@ lib/innocent.dylib -> /Users/someone/.ssh/id_rsa
   往这个文件里加东西时，先想清楚它属于「解析」还是「输出」，放进对应的段。
 - **「哪些命令能静默」以 `silent.SILENT_COMMANDS` 为准**。`flags.py` 的
   `COMMAND_FLAGS` 里也有一份，那只是为了让 `describe("-s")` 说得出「只适用于哪几条」；
-  加一条能静默的命令要改两处，`test/flags_test.sh` 会拦。`-s` **不能放回
+  加一条能静默的命令要改两处，`test/cli/flags_test.bash` 会拦。`-s` **不能放回
   `GLOBAL`** —— `GLOBAL` 的语义是「任何命令都接受」，而 `wave list -s` 是被拒绝的。
 - **`-F`/`--force` 的优先级最高**，判断在 `-s` 之前 —— 否则无人值守安装遇到声明
   偏保守的包（`jq` 那种）就没有出路。
@@ -128,5 +128,5 @@ lib/innocent.dylib -> /Users/someone/.ssh/id_rsa
 | 安装前判断 | [`pkg/pkginstaller.py`](./pkg/pkginstaller.py) 的 `confirm_min_os`，位于版本记录读完之后、下载之前（`step 6/11`） |
 | info 展示 | [`pkg/pkginfohelper.py`](./pkg/pkginfohelper.py) 的 `fetch_version_min_os` |
 | 数据回填 | `SeaLane` 仓库两个脚本：`backfill_min_os.py` 取本机已装的树（快，只覆盖装过的）；`backfill_min_os_from_bottle.py` 按包下载 release 资产（能覆盖全库两架构）。都取整包最大值 |
-| 回归 | [`test/minos_test.sh`](./test/minos_test.sh)，双 CI 都跑 |
+| 回归 | [`test/index/minos_test.bash`](./test/index/minos_test.bash)，双 CI 都跑 |
 

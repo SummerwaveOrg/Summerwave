@@ -16,7 +16,7 @@
 # 所以内容必须与 install.sh 的模板逐字一致 —— 模板改了忘了重生成，仓库里的启动器
 # 就悄悄落后。这是真会发生的（而且没有任何报错），所以：
 #   python3 scripts/build_wave_launcher.py --check   # 只比对，不一致就非零退出
-# `test/shellenv_test.sh` 跑这条检查。
+# `test/cli/shellenv_test.bash` 跑这条检查。
 #
 # 与安装时的区别只有一处：`#__MACWAVE_PYTHON__` 那一行留成 `MACWAVE_PYTHON=""`。
 # 安装器会把当时那个解释器的路径烘进去；仓库里没有「当时的解释器」，留空即

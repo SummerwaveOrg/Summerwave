@@ -7,14 +7,14 @@
 - **自带隔离的脚本，直接跑就好**：它们要么自己设 `MACWAVE_TEST`，要么用临时 `HOME` 与
   临时配置，要么全程不碰安装目录。这里**刻意不列名单** —— 名单每加一个脚本就过期一次
   （写过「清单」的那几版都留下过半个库的缺口）。要确认某一条，`grep -n 'MACWAVE_TEST\|mktemp'
-  scripts/<名字>_test.sh` 比读名单可靠；新加的脚本必须自带隔离，这是硬要求。
+  test/<group>/<名字>_test.bash` 比读名单可靠；新加的脚本必须自带隔离，这是硬要求。
 - **不要从外面 `export MACWAVE_TEST` 再跑整套脚本**：它会盖住这些脚本自己的隔离，
-  把本来能过的测试打成一串红。实测 `export MACWAVE_TEST=…` 后跑 `message_test.sh`，
+  把本来能过的测试打成一串红。实测 `export MACWAVE_TEST=…` 后跑 `message_test.bash`，
   11 项全部失败，而报错完全看不出是环境问题。
-- **会真装真卸的测试必须自带沙箱**：`format_test.sh`、`deps_test.sh`、`link_test.sh`、
-  `selfupdate_test.sh` 都用 `scripts/components.sh` 里的 `sandbox_install_tree` 造一棵
+- **会真装真卸的测试必须自带沙箱**：`format_test.bash`、`deps_test.bash`、`link_test.bash`、
+  `selfupdate_test.bash` 都用 `scripts/components.sh` 里的 `sandbox_install_tree` 造一棵
   隔离的安装树，并 `export MACWAVE_TEST` —— 绝不读真实的 `/opt/macwave`。
-  （2026-11-24 之前它们读真的，`selfupdate_test.sh` 跑一次就把真实安装的 `var/config.sh`
+  （2026-11-24 之前它们读真的，`selfupdate_test.bash` 跑一次就把真实安装的 `var/config.sh`
   写成 `4.0.1/TEST`、把树刷成测试版本。）
   新写这类测试时照抄同一套：**不要**图省事去读 `/opt/macwave`。
 
@@ -36,7 +36,7 @@ fi
 
 注释里要写明两件事：**macOS 上一条断言都没删**、**看到 SKIP 就代表这一节本次没有被验证**
 （别让「Linux 绿」被读成「跨平台都验过」）。样板见
-[`test/install_privilege_test.sh`](./test/install_privilege_test.sh) 的 SIP 一节。
+[`test/install/install_privilege_test.bash`](./test/install/install_privilege_test.bash) 的 SIP 一节。
 
 反过来，「为了可移植而统一写法」不算 CI 旁路 —— 例如 `mktemp` 的模板写成带 X 的完整路径，
 在 macOS 与 Linux 上语义相同，那是对的实现，不该包成条件分支。
@@ -118,12 +118,12 @@ LC_ALL=en_US.UTF-8 LC_CTYPE=en_US.UTF-8 /bin/bash lib/install.sh --help --zh
 
 | 命令 | 说明 |
 | --- | --- |
-| `bash test/<name>_test.sh` | 回归脚本（清单以 `ls scripts/*_test.sh` 为准，别把这里写成数字）；按上面的判据决定要不要额外隔离 |
-| `bash test/structure_test.sh` | 项目结构自检：组件清单与 `wave.py` / `install.sh` / CI 是否一致。纯离线、秒级 |
-| `bash test/net_policy_test.sh` | 传输层契约：每个请求点是否都带策略。纯离线、秒级 |
-| `bash test/linksafety_test.sh` | 产物里的符号链接不得跳出 prefix（系统库位置除外）。纯离线、秒级 |
-| `python3 test/random_test.py` | 随机化端到端，自建沙箱（随机 `HOME` + 随机 `prefix`） |
-| `python3 test/random_test.py --dry-run` | 只选包与生成参数，不执行任何 `wave` 命令 |
+| `bash test/<group>/<name>_test.bash` | 回归脚本（清单以 `ls test/*/*_test.bash` 为准，别把这里写成数字；目录分类见 docs/CODE-MAP.md）；按上面的判据决定要不要额外隔离 |
+| `bash test/meta/structure_test.bash` | 项目结构自检：组件清单与 `wave.py` / `install.sh` / CI 是否一致。纯离线、秒级 |
+| `bash test/net/net_policy_test.bash` | 传输层契约：每个请求点是否都带策略。纯离线、秒级 |
+| `bash test/install/linksafety_test.bash` | 产物里的符号链接不得跳出 prefix（系统库位置除外）。纯离线、秒级 |
+| `python3 test/install/random_test.py` | 随机化端到端，自建沙箱（随机 `HOME` + 随机 `prefix`） |
+| `python3 test/install/random_test.py --dry-run` | 只选包与生成参数，不执行任何 `wave` 命令 |
 
 ### CI 两条都要绿
 
@@ -226,7 +226,7 @@ git commit -m "tools: 在 main 上先落 generate catalog 这一步（0.1 的客
   攒到下一次真正改代码时一起推。
 - **一次改动只推一次。** 改一处推一次，额度全花在往返上，还把「是哪次提交坏的」搅浑。
 - **不要为了看 CI 变绿去推空提交或 `--allow-empty`。** 想验证行为用
-  `python3 test/random_test.py --dry-run` 或对应的本地脚本。
+  `python3 test/install/random_test.py --dry-run` 或对应的本地脚本。
 - **提交本身不受限制** —— 本地随时可以提交，受限的只是推送频率。
 - **例外：要进发布的内容必须在打 tag 前推上去。** 文档改动攒着没问题，但
   `docs/RELEASE-*.md` 这类要随 tag 一起交付的，得在打 tag 前那一次推送里带上，否则

@@ -53,20 +53,20 @@ repos:
         additional_dependencies: ["shellcheck-py==0.11.0.1"]
         # 与 CI 一致：note 级的风格建议不拦
         args: ["-S", "warning"]
-        files: '^(lib|pkg|surfboard|scripts)/.*\.sh$'
+        files: '^(lib|pkg|surfboard|scripts)/.*\.sh$|^test/.*\.bash$'
 
       # 依赖清单走散是「推送后某个 CI 里 ImportError」，代价高、修起来便宜
       - id: depsync
         name: dependency declarations agree
-        entry: bash test/depsync_test.sh
+        entry: bash test/meta/depsync_test.bash
         language: system
-        files: '^(pyproject\.toml|lib/install\.sh|lib/selfupdate\.sh|scripts/sandbox_test\.sh|\.github/workflows/.*\.yml|\.circleci/config\.yml)$'
+        files: '^(pyproject\.toml|lib/install\.sh|lib/selfupdate\.sh|test/install/sandbox_test\.bash|\.github/workflows/.*\.yml|\.circleci/config\.yml)$'
         pass_filenames: false
 
       # 文档之间的相对链接断了没人会知道；围栏少一个 ``` 会让后面全部变成代码块
       - id: markdown-structure
         name: markdown structure
-        entry: bash test/markdown_test.sh
+        entry: bash test/meta/markdown_test.bash
         language: system
         files: '\.md$'
         pass_filenames: false
@@ -76,4 +76,4 @@ repos:
         name: bash syntax
         entry: bash -n
         language: system
-        files: '^(lib|pkg|surfboard|scripts)/.*\.sh$'
+        files: '^(lib|pkg|surfboard|scripts)/.*\.sh$|^test/.*\.bash$'

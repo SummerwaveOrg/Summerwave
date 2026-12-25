@@ -24,7 +24,7 @@ entry="$lib_dir/wave.py"
 
 # `wave shellenv` 由 shell 直接回答，不启动 Python：这一行会被写进 ~/.zprofile，
 # 每次开终端都要跑（走 Python 那条路实测 160ms，这里 2ms）。
-# 输出必须与 lib/shellenv.py **逐字一致** —— scripts/shellenv_test.sh 会比对两份。
+# 输出必须与 lib/shellenv.py **逐字一致** —— test/cli/shellenv_test.bash 会比对两份。
 if [ "$#" -eq 1 ] && [ "$1" = "shellenv" ]; then
     _mw_bin="$root_dir/bin"
     _mw_sbin="$root_dir/sbin"

@@ -181,5 +181,5 @@ grep -rn 'sys.platform\|platform.system()\|os.uname' --include=*.py \
 **规模**：43+ 个文件，净删除约 2400 行；`install.sh` 3042 → 2519，
 `prefix.py` 430 → 82，`dir_guard_test.sh`（654 行）与 `prefix_set_test.sh`（315 行）整份删除。
 
-**验证**：34 个离线测试全绿 + `sandbox_test.sh` 52/0（真装真卸，走 `sandbox-exec`）。
+**验证**：34 个离线测试全绿 + `sandbox_test.bash` 52/0（真装真卸，走 `sandbox-exec`）。
 需要联网/外部数据仓库的 `format_test` / `deps_test` / `random_test` 未在本次运行。

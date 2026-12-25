@@ -13,8 +13,8 @@
   手动验证就写出命令和看到的结果。
 -->
 
-- [ ] `bash test/flags_test.sh`
-- [ ] `bash scripts/<其它>_test.sh`
+- [ ] `bash test/cli/flags_test.bash`
+- [ ] `bash test/<group>/<其它>_test.bash`
 - [ ] 手动跑过：`wave install <包>`
 
 ## 影响面
@@ -38,6 +38,6 @@
 ## 检查
 
 - [ ] `ruff check lib pkg surfboard scripts` 通过
-- [ ] `shellcheck -S warning lib/*.sh pkg/*.sh surfboard/*.sh scripts/*.sh` 通过
-- [ ] 改了依赖时，`bash test/depsync_test.sh` 通过
+- [ ] `shellcheck -S warning lib/*.sh pkg/*.sh surfboard/*.sh scripts/*.sh test/*/*.bash` 通过
+- [ ] 改了依赖时，`bash test/meta/depsync_test.bash` 通过
 - [ ] 提交信息说明了「为什么」，不只是「改了什么」

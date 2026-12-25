@@ -644,6 +644,7 @@ git              by Git community
 git-lfs          by git-lfs
 gitleaks         by gitleaks
 gitui            by gitui-org
+gleam            by Louis Pilfold and Gleam contributors
 glow             by charmbracelet
 gmakeinfo        by Free Software Foundation
 go               by The Go Authors
@@ -696,6 +697,7 @@ palera1n         by palera1n Team
 pandoc           by John MacFarlane
 pipx             by pipx contributors
 protoc           by Google LLC
+pwsh             by Microsoft Corporation
 pyenv            by pyenv contributors
 raku             by The Raku community
 rclone           by rclone
@@ -703,6 +705,7 @@ restic           by restic
 rg               by Andrew Gallant
 robinsing        by Sha0huaZhang
 ruff             by astral-sh
+scala            by VirtusLab
 scc              by Ben Boyter
 sccache          by Mozilla
 shellcheck       by koalaman
@@ -729,6 +732,7 @@ tsc              by Microsoft Corp.
 ty               by Astral
 typst            by typst
 uv               by astral-sh
+v                by The V Authors
 vhs              by charmbracelet
 watchexec        by Watchexec contributors
 websocat         by vi
@@ -810,7 +814,7 @@ python3 lib/wave.py --test prefix
 The checkout also carries `lib/wave`, the same shell launcher an installation gets
 (`bin/wave` points at it there). It is generated from the template in
 `lib/install.sh` by `scripts/build_wave_launcher.py` (run it after changing the
-template; `test/shellenv_test.sh` checks it is not stale) and is not part of
+template; `test/cli/shellenv_test.bash` checks it is not stale) and is not part of
 the release manifest. Run it like the installed command:
 
 ```bash
@@ -866,15 +870,15 @@ counted, so removing one package does not remove a library another still uses.
 Each script runs end to end and reports `PASS` or `FAIL`:
 
 ```bash
-/bin/bash test/configpath_test.sh    # configuration directory resolution
-/bin/bash test/format_test.sh        # every supported archive format
-/bin/bash test/deps_test.sh          # dependency install and cascade removal
-/bin/bash test/link_test.sh          # versionless links
-/bin/bash test/upgrade_test.sh       # wave upgrade, offline
-/bin/bash test/selfupdate_test.sh    # self-update; ends by updating for real
+/bin/bash test/config/configpath_test.bash    # configuration directory resolution
+/bin/bash test/install/format_test.bash        # every supported archive format
+/bin/bash test/install/deps_test.bash          # dependency install and cascade removal
+/bin/bash test/install/link_test.bash          # versionless links
+/bin/bash test/install/upgrade_test.bash       # wave upgrade, offline
+/bin/bash test/install/selfupdate_test.bash    # self-update; ends by updating for real
 /bin/bash test/prefix_set_test.sh   # wave prefix --set, confirmations via a pty
-/bin/bash test/lock_test.sh           # one writer at a time on the install tree
-python3 test/random_test.py     # randomised end-to-end regression, needs network
+/bin/bash test/install/lock_test.bash           # one writer at a time on the install tree
+python3 test/install/random_test.py     # randomised end-to-end regression, needs network
 python3 scripts/audit_deps.py data # audit the index against the installed libraries
 ```
 

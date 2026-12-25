@@ -583,8 +583,8 @@ packages           →  解压到临时目录  →  检查链接  →  落盘  �
 钩子的分支，以及硬链接。
 
 被拒绝时先删掉解压临时目录再退出，所以不会留下半成品，也不会把恶意文件留在
-`downloads/tmp` 里。回归是 [`test/linksafety_test.sh`](../test/linksafety_test.sh)
-（判定层）与 [`test/unarchive_test.sh`](../test/unarchive_test.sh)（解压期守卫）。
+`downloads/tmp` 里。回归是 [`test/install/linksafety_test.bash`](../test/install/linksafety_test.bash)
+（判定层）与 [`test/install/unarchive_test.bash`](../test/install/unarchive_test.bash)（解压期守卫）。
 
 同一模块里几个函数别混用：`assert_inside()` 跟随最后一段软链接（判断「顺着它写会不会
 跑出去」）、`assert_inside_entry()` 不跟随（判断「链接本身在不在树内」）、
@@ -682,7 +682,7 @@ MacWave 4.0 把「从哪儿取东西」变成一组环境变量。镜像站因�
 三个要点：
 
 - **默认值仍是 MacWave 3.x 的地址**，所以一个都不设时行为完全不变。这条有断言盯着
-  （`test/domains_test.sh` 逐字比对 11 个拼出来的地址）。
+  （`test/net/domains_test.bash` 逐字比对 11 个拼出来的地址）。
 - **Bottle / Deps 没有回落**。缺域名就停下并说明怎么设，不会悄悄回到上游 ——
   那等于把 MacWave 4.0 要解决的三个问题又带回来，而且没人察觉。
 

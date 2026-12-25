@@ -73,7 +73,7 @@ jobs:
           command: |
             python3 -m pip install --quiet shellcheck-py
             dirs="$(sed -e 's/#.*//' scripts/components.txt)"
-            shellcheck -S warning $(find $dirs -maxdepth 1 -name '*.sh') scripts/*.sh test/*.sh
+            shellcheck -S warning $(find $dirs -maxdepth 1 -name '*.sh') scripts/*.sh test/*/*.bash
 
       - run:
           name: Compile every Python file
@@ -87,7 +87,7 @@ jobs:
           # bash -n 只解析不执行，能在不跑测试的前提下抓到 if/fi、引号不配对。
           command: |
             dirs="$(sed -e 's/#.*//' scripts/components.txt)"
-            for file in $(find $dirs -maxdepth 1 -name '*.sh') scripts/*.sh test/*.sh; do
+            for file in $(find $dirs -maxdepth 1 -name '*.sh') scripts/*.sh test/*/*.bash; do
                 /bin/bash -n "$file" || { echo "syntax error: $file"; exit 1; }
             done
             echo "all shell files parse"
@@ -95,51 +95,51 @@ jobs:
       - run:
           name: Flag and suggestion tests
           command: |
-            /bin/bash test/flags_test.sh
-            /bin/bash test/suggest_test.sh
-            /bin/bash test/prefix_test.sh
-            /bin/bash test/multi_install_test.sh
-            /bin/bash test/alias_test.sh
-            /bin/bash test/multi_uninstall_test.sh
-            /bin/bash test/list_format_test.sh
-            /bin/bash test/tree_reinstall_test.sh
-            /bin/bash test/lock_test.sh
-            /bin/bash test/migrate_index_layout_test.sh
-            /bin/bash test/taginfo_test.sh
-            /bin/bash test/release_candidate_test.sh
-            /bin/bash test/versions_index_test.sh
-            /bin/bash test/build_installer_test.sh
-            /bin/bash test/relocate_test.sh
-            /bin/bash test/apply_rebuilt_test.sh
-            /bin/bash test/prepare_bottle_test.sh
+            /bin/bash test/cli/flags_test.bash
+            /bin/bash test/cli/suggest_test.bash
+            /bin/bash test/cli/prefix_test.bash
+            /bin/bash test/install/multi_install_test.bash
+            /bin/bash test/install/alias_test.bash
+            /bin/bash test/install/multi_uninstall_test.bash
+            /bin/bash test/cli/list_format_test.bash
+            /bin/bash test/install/tree_reinstall_test.bash
+            /bin/bash test/install/lock_test.bash
+            /bin/bash test/index/migrate_index_layout_test.bash
+            /bin/bash test/index/taginfo_test.bash
+            /bin/bash test/index/release_candidate_test.bash
+            /bin/bash test/index/versions_index_test.bash
+            /bin/bash test/release/build_installer_test.bash
+            /bin/bash test/release/relocate_test.bash
+            /bin/bash test/release/apply_rebuilt_test.bash
+            /bin/bash test/release/prepare_bottle_test.bash
 
       - run:
           name: Signature conventions
           # 公钥放哪、验签结果有哪几种、验不过算不算失败。这条路径平时不跑
           # （验签还没接进下载流程），坏掉只能靠这个测试发现。
-          command: /bin/bash test/signature_test.sh
+          command: /bin/bash test/release/signature_test.bash
 
       - run:
           name: Certificate failure diagnostics
           # 证书失败要按类型给下一步：过期 / 自签 / 链不完整 / 主机名 / 纯网络。
           # 分诊靠错误文本，措辞一改就会走散，而这类路径平时根本跑不到。
-          command: /bin/bash test/tls_test.sh
+          command: /bin/bash test/net/tls_test.bash
 
       - run:
           name: Dependency declarations agree
           # pyproject.toml 与六处安装/CI 配置必须说同一件事
-          command: bash test/depsync_test.sh
+          command: bash test/meta/depsync_test.bash
 
       - run:
           name: Markdown structure
           # 相对链接断了、围栏少一个 ``` —— 都是渲染出来才发现的错
-          command: bash test/markdown_test.sh
+          command: bash test/meta/markdown_test.bash
 
       - run:
           name: Message and domain tests
           command: |
-            /bin/bash test/message_test.sh
-            /bin/bash test/domains_test.sh
+            /bin/bash test/cli/message_test.bash
+            /bin/bash test/net/domains_test.bash
 
       - run:
           name: Project structure, transport contracts, link safety
@@ -147,38 +147,38 @@ jobs:
           # --skip-ssl 与超时策略（AST 检查）；产物里的符号链接是否跳出 prefix。
           # 三条都是纯离线、秒级。
           command: |
-            /bin/bash test/structure_test.sh
+            /bin/bash test/meta/structure_test.bash
             /bin/bash scripts/shell_lint.sh
-            /bin/bash test/net_policy_test.sh
-            /bin/bash test/linksafety_test.sh
-            /bin/bash test/minos_test.sh
+            /bin/bash test/net/net_policy_test.bash
+            /bin/bash test/install/linksafety_test.bash
+            /bin/bash test/index/minos_test.bash
 
       - run:
           name: Installer flags
           # --help 只打用法；--print-usage 打用法后继续；--help 只能配 --dry-run
-          command: bash test/install_flags_test.sh
+          command: bash test/install/install_flags_test.bash
 
       - run:
           name: Install privilege decision
           # 提权只看写权限，不看是否在家目录下；--dry-run，离线
-          command: bash test/install_privilege_test.sh
+          command: bash test/install/install_privilege_test.bash
 
       - run:
           name: --raw output
           # 不带 🌊、不带 ANSI、进度条是井号刻度（假索引起在 localhost）
-          command: bash test/raw_test.sh
+          command: bash test/cli/raw_test.bash
 
       - run:
           name: Version comparison
           # 版本逻辑只有 lib/versioncompare.py 一份：预发布排在正式版之下、两段与三段
           # 等价、社区后缀归一化，以及「仓库里不再有另外两份实现」。
-          command: bash test/versioncompare_test.sh
+          command: bash test/cli/versioncompare_test.bash
 
       - run:
           name: Output format and update-command tests
           command: |
-            /bin/bash test/info_format_test.sh
-            /bin/bash test/update_commands_test.sh
+            /bin/bash test/cli/info_format_test.bash
+            /bin/bash test/release/update_commands_test.bash
 
 workflows:
   quick-feedback:

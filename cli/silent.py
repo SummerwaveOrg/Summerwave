@@ -49,7 +49,7 @@ import flags
 # 所以这些命令上出现 -s 直接报错，比让它默默什么都不输出好。
 #
 # **这份名单是权威**，flags.COMMAND_FLAGS 里那份是给它做提示文案用的副本；
-# test/flags_test.sh 比对两边。加一条能静默的命令时，两处都要改。
+# test/cli/flags_test.bash 比对两边。加一条能静默的命令时，两处都要改。
 SILENT_COMMANDS = {"install", "reinstall", "upgrade", "uninstall",
                    "link", "unlink", "relink", "selfupdate"}
 
@@ -161,7 +161,7 @@ def apply(words, command):
         # 拒绝得早一点，并且用和「旗标写错」同一种形状，脚本好处理。
         # 不能说 unknown —— -s 真实存在，只是不适用于只读命令。
         # 这句话由 flags.describe 生成，别在这里另拼一份：命令清单存在
-        # flags.COMMAND_FLAGS 里，与下面的 SILENT_COMMANDS 由 flags_test.sh
+        # flags.COMMAND_FLAGS 里，与下面的 SILENT_COMMANDS 由 flags_test.bash
         # 钉着不许走散。
         misplaced("-s", flags.describe("-s") or "-s is not available here")
         sys.exit(1)

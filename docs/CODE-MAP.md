@@ -45,13 +45,13 @@
 | `lib/` | 入口、步骤追踪、`latest` / `mirror` 两个只读命令、安装与自更新脚本 | 核心，改动需测试 |
 | `cli/` | 命令行层：顶层参数与命令分发、帮助文本、公共旗标解析、旗标清单与 argv 拆解、拼写建议、`-s`/`-S` | 纯逻辑为主，改动需跑 `flags_test` / `message_test` / `suggest_test` |
 | `config/` | **所有配置放的位置**：环境变量名单与默认值（`envvar`）、配置目录与安装位置（`configpaths`）、装没装的自检（`configerror`） | 配置只有一个出处，别在别处再写死一遍名字或路径。契约见 3.3；改它要同时想 `MACWAVE_TEST` 与系统级/用户级回落。**只允许标准库依赖**：`lib/selfupdate.py` 会在「什么都没装」的解释器下导入这条路径 |
-| `net/` | 传输层：地址表、TLS 策略、三档超时。**唯一允许发请求的层** | 契约由 `test/net_policy_test.sh` 盯着，新增请求点必须带策略 |
+| `net/` | 传输层：地址表、TLS 策略、三档超时。**唯一允许发请求的层** | 契约由 `test/net/net_policy_test.bash` 盯着，新增请求点必须带策略 |
 | `pkg/` | 软件包安装、查询、卸载、链接、解压、版本比较 | 核心，改动需跑端到端 |
 | `surfboard/` | 依赖处理与动态库路径重写 | 最复杂，改动需跑依赖链测试 |
 | `Keys/` | 发布签名用的**公钥**（只放公钥；轮换期可能有两把） | 列在 `scripts/assets.txt` 里，随安装清单装到 `<prefix>/Keys/`。验签实现见 `net/signature.py`；私钥永不入库 |
-| `scripts/components.txt` | **运行时组件目录的唯一清单**：安装树装哪些目录、`wave.py` 的 sys.path、测试沙箱拷哪些目录，三处都读它。加一个顶层组件只改这里 | 改动它等于改安装布局，必须同时改 `wave.py` 与 `install.sh`（`structure_test.sh` 会对着改） |
+| `scripts/components.txt` | **运行时组件目录的唯一清单**：安装树装哪些目录、`wave.py` 的 sys.path、测试沙箱拷哪些目录，三处都读它。加一个顶层组件只改这里 | 改动它等于改安装布局，必须同时改 `wave.py` 与 `install.sh`（`structure_test.bash` 会对着改） |
 | `man/` | `wave` 与每条子命令的 man 页，中英各一套；由 `scripts/build_docs.py` 生成，**不要手改** | 改文案去改 `cli/help.py` / `cli/help_zh.py`，再跑生成器 |
-| `info/` | `wave.info` 与 `wave-zh.info`（Info 格式）：`info wave` / `info wave-zh`；同样生成 | 同上；`test/docs_test.sh` 比对生成物是否落后 |
+| `info/` | `wave.info` 与 `wave-zh.info`（Info 格式）：`info wave` / `info wave-zh`；同样生成 | 同上；`test/meta/docs_test.bash` 比对生成物是否落后 |
 | `scripts/` | 回归测试与数据审计；另有 `build_portable_python.sh`（自建便携解释器，只在上游归档不可达或需要镜像时用；默认路径是直连上游） | 改核心逻辑时同步更新 |
 | `docs/` | 技术手册与本文 | 随代码更新 |
 | `.github/workflows/` | 持续集成与分支镜像 | 见 2.9 |
@@ -75,11 +75,11 @@
 | --- | --- | --- |
 | `args.py` | **顶层参数与命令分发**：早期参数（`-V` / `--prefix`）、`--zh` / `--en`、`--help-all` / `help-all`、静默旗标剥离、命令表分发、未知命令 / 旗标提示、启动期 Ctrl-C 处理 | `wave.py` 只保留入口职责；argv 怎么认、命令怎么分派都在这里。分发命令前先调 `common.parse()`，再拦下 `wave <cmd> -h/--help/--help-all` 交给 `help.py` |
 | `help.py` | 三套文本：总帮助、版本信息、子命令帮助 | 子命令帮助只列该命令真正接受的旗标，不承诺做不到的事。`-h` / `--help` 省略 `ADVANCED_FLAGS` 里的高级网络旗标并在底部指向 `--help-all`；手册（man/info/`wave manual`）仍列全量。新增旗标时必须同步这里，否则模糊测试会把它当「未知选项」而预测错 |
-| `silent.py` | `-s` / `-S` 的**全部实现**，分两段：A 段参数层（`SILENT_COMMANDS` / `strip()` / `apply()`），B 段运行期闸门（`say` / `ask` / `show` / `silence_everything` / `machine_readable`） | 两段共用同一份状态与同一张命令清单，所以合在一个文件里（原名 `quiet.py` 的那半已并入）。**A 段只被 `cli/args.py` 调用**，必须在分发前跑完：哪些命令能静默（只读命令给 `-s` 要报错而不是静默）、怎么剥掉旗标（`-sX`、`-CsX` 也认）、剥完落到状态。**B 段被 `pkg/` 与 `surfboard/` 调用**：`-s` 在 fd 层把 1、2 指向 `/dev/null`，子进程一起闭嘴；`-sS` 只剥行首 🌊；**错误不走这里**，静默只压噪音。`SILENT_COMMANDS` 是**权威**，`flags.COMMAND_FLAGS` 里那份只用来生成提示文案（`flags.describe("-s")`），两边由 `flags_test.sh` 比对 |
-| `progressjson.py` | `--json-progress` 的**全部实现**：`enable()` 把真正的 stdout dup 一份私有 fd，再把 fd 1 指向 `/dev/null`；`event()` 及其包装函数往私有 fd 写一行一个 JSON 对象 | 给图形界面（WaveUI）与脚本消费安装过程。**stdout 上只允许 NDJSON**，人读输出整体丢弃；stderr 不动，意外 traceback 仍可直接显示。事件种类：plan / step / progress / package / status / summary / done / error —— 失败一律经 `steplog.fail()` 发 error 事件，退出码仍是结论。只接受 `install` / `reinstall` / `upgrade`（`silent.JSON_PROGRESS_COMMANDS`），其余命令给这个旗标会被拒绝；离线契约测试见 `test/json_progress_test.sh` |
-| `commands.py` | **子命令元数据的唯一来源**：每条命令的 `name` / `module` / `handler` / `takes_input` / `listed` / `summary` / `usage` / `desc` / `flags` / `examples` | 一张表同时喂 `cli/args.py` 的分发、`wave -h` 的 Commands 一节、`wave <cmd> --help` 与 man/info 的生成。以前这三处各写一遍，删命令时漏一处就会留下「帮助里有、敲下去 unknown command」的僵尸条目（`wave -h` 从 MacWave 1.x 一直挂到 MacWave 2.3.1 才被发现）。加命令只改这里；`test/commands_test.sh` 验证模块/函数存在、帮助旗标在 `flags.ALL` 里、README 的命令表与它一致 |
+| `silent.py` | `-s` / `-S` 的**全部实现**，分两段：A 段参数层（`SILENT_COMMANDS` / `strip()` / `apply()`），B 段运行期闸门（`say` / `ask` / `show` / `silence_everything` / `machine_readable`） | 两段共用同一份状态与同一张命令清单，所以合在一个文件里（原名 `quiet.py` 的那半已并入）。**A 段只被 `cli/args.py` 调用**，必须在分发前跑完：哪些命令能静默（只读命令给 `-s` 要报错而不是静默）、怎么剥掉旗标（`-sX`、`-CsX` 也认）、剥完落到状态。**B 段被 `pkg/` 与 `surfboard/` 调用**：`-s` 在 fd 层把 1、2 指向 `/dev/null`，子进程一起闭嘴；`-sS` 只剥行首 🌊；**错误不走这里**，静默只压噪音。`SILENT_COMMANDS` 是**权威**，`flags.COMMAND_FLAGS` 里那份只用来生成提示文案（`flags.describe("-s")`），两边由 `flags_test.bash` 比对 |
+| `progressjson.py` | `--json-progress` 的**全部实现**：`enable()` 把真正的 stdout dup 一份私有 fd，再把 fd 1 指向 `/dev/null`；`event()` 及其包装函数往私有 fd 写一行一个 JSON 对象 | 给图形界面（WaveUI）与脚本消费安装过程。**stdout 上只允许 NDJSON**，人读输出整体丢弃；stderr 不动，意外 traceback 仍可直接显示。事件种类：plan / step / progress / package / status / summary / done / error —— 失败一律经 `steplog.fail()` 发 error 事件，退出码仍是结论。只接受 `install` / `reinstall` / `upgrade`（`silent.JSON_PROGRESS_COMMANDS`），其余命令给这个旗标会被拒绝；离线契约测试见 `test/cli/json_progress_test.bash` |
+| `commands.py` | **子命令元数据的唯一来源**：每条命令的 `name` / `module` / `handler` / `takes_input` / `listed` / `summary` / `usage` / `desc` / `flags` / `examples` | 一张表同时喂 `cli/args.py` 的分发、`wave -h` 的 Commands 一节、`wave <cmd> --help` 与 man/info 的生成。以前这三处各写一遍，删命令时漏一处就会留下「帮助里有、敲下去 unknown command」的僵尸条目（`wave -h` 从 MacWave 1.x 一直挂到 MacWave 2.3.1 才被发现）。加命令只改这里；`test/cli/commands_test.bash` 验证模块/函数存在、帮助旗标在 `flags.ALL` 里、README 的命令表与它一致 |
 | `common.py` | **公共旗标的唯一解析入口**：`parse()` 返回 `Options`（`verbose` / `resume` / `skip_ssl` / `install_python_from_source` / `proxy` / `limit_rate` / `timeout_raws` / `timeouts`），外加 `value()`（只有某条命令认识的取值旗标）与 `apply_proxy()`（把 `--proxy` 写进 `*_PROXY` 环境变量） | `cli/flags.py` 管词法、`net/timeouts.py` 管时长语义，**值抠出来与校验（协议前缀、限速、三档超时）只在这里**，报错文案与退出码因此全命令一致。以前 `--proxy` 在 `install` 里校验、在 `selfupdate` 里被静默忽略，同一个旗标两条命令行为不同；`pkginstaller.parse_timeout`、`pkginfohelper._budget`、`latest.resolve_timeout`、`selfupdate.timeouts_from`、`depsinstaller.request_timeout` 也都并到这里。白名单校验仍归各命令自己 |
-| `flags.py` | **argv 拆解的唯一实现**（`flag_name` / `split` / `tokens` / `short_cluster` / `remove_short`），外加「全部旗标」的诊断清单 | 下半部分全是纯函数：不打印、不退出、不读配置，所以 `pkg/` 与 `lib/` 都能直接用。`--name=value` 归一化、`-abc` 拆开、`-sX` 里拿掉 `s`、单独 `-` 终止，这四条规则以前在 `pkginstaller.parse_flags`、`silent.strip`、`upgrader.split_input`、`latest.split_arguments` 各写一遍。清单那一半**只用于诊断**，校验仍归各命令的白名单，`test/flags_test.sh` 盯着两边不走散 |
+| `flags.py` | **argv 拆解的唯一实现**（`flag_name` / `split` / `tokens` / `short_cluster` / `remove_short`），外加「全部旗标」的诊断清单 | 下半部分全是纯函数：不打印、不退出、不读配置，所以 `pkg/` 与 `lib/` 都能直接用。`--name=value` 归一化、`-abc` 拆开、`-sX` 里拿掉 `s`、单独 `-` 终止，这四条规则以前在 `pkginstaller.parse_flags`、`silent.strip`、`upgrader.split_input`、`latest.split_arguments` 各写一遍。清单那一半**只用于诊断**，校验仍归各命令的白名单，`test/cli/flags_test.bash` 盯着两边不走散 |
 | `suggest.py` | 两类「你是不是想敲……」：`command()`（命令名）、`closest_name()` / `name_examples()`（包名） | 命令名先查 `MISTYPED` 语义表再按拼写猜，两个阈值（0.7 / 0.83）是穷举 4670 种单字母错误测出来的；包名用编辑距离 + 相似度，install 与 latest **共用这一份**，别再各写一个 |
 
 ### 2.3 `config/` —— **所有配置放的位置**
@@ -169,10 +169,10 @@ MacWave 4.4.0 起，命令行文本与旗标拆去了 `cli/`（见 2.2），安�
 | --- | --- | --- |
 | `domains.py` | **所有对外地址的校验与拼装**。名字与默认值在 `config/envvar.py`，这里只做协议校验、边界归一化与拼 URL | 边界归一化：`rstrip("/")` 去掉末尾斜杠，于是 13 处拼接点可以无条件写 `f"{domain}/…"`。默认值仍是 MacWave 3.x 的地址，不设变量即行为不变。与两份 shell 脚本的同名块由 `scripts/check_domain_defaults.py` 比对（表驱动，也查名字与 pip 索引），漂移会失败 |
 | `tls.py` | `--skip-ssl`、`MACWAVE_CACERT` 与**证书失败分诊**的唯一实现：模块级状态 + `configure()` / `request_kwargs()` / `urlopen_kwargs()` / `curl_flags()`（是否要求跳过校验由 `cli/common.py` 解析后传进来） | 分「请求」与「授权」两段：`install`/`upgrade` 先弹安全询问，答否时 `revoke()`，避免询问形同虚设。**任何发请求的地方都必须带它的返回值**。`MACWAVE_CACERT` 是另一种选择：设了就把它当额外的信任根（requests 走 `verify=<pem>`、urllib 走 `cafile=`、curl 走 `--cacert`），**仍然校验证书链与主机名**；设了却不可读就报错退 1，不静默忽略。优先级 `--skip-ssl` > `MACWAVE_CACERT` > 系统证书库。另提供 `explain()` / `hints()`：把 requests / urllib3 / curl 的失败文本归成「过期 / 自签或私有 CA / 链不完整 / 主机名不匹配 / 纯网络问题」五类，各给各的下一步（过期找镜像维护者、自签找网管要根证书、主机名不匹配**不许**用 `--skip-ssl` 绕过、连不上根本不是 TLS 问题）。分诊只在确定是证书问题时做一次不校验的握手，读对端证书的 notAfter 与 SAN（同一主机只做一次），读不到就跳过 |
-| `signature.py` | **GPG 验签的唯一实现**，也是「签名相关的东西放哪」的唯一定义：`SUMS_NAME` / `SIG_NAME`、`PINNED_FINGERPRINTS`、`keys_dir()` / `public_keys()` / `fingerprints_of()`、`verify_detached()`、结果常量（`ok` / `no-signature` / `no-keys` / `no-gpg` / `bad-signature`） | 公钥在仓库 `Keys/`、安装树 `<prefix>/Keys/`，同一份；`Keys/` 在 `scripts/assets.txt` 里，随安装清单下发，所以装过的人本地就有信任根。轮换期间目录里可能有**两把**钥匙，**任意一把验通即可**。验签用临时 `GNUPGHOME`，不碰用户钥匙环、不弹 pinentry。**当前只做预留**：2026-12-01 之前的 Release 没有 `SHA256SUMS.asc`，这时强制验签会把历史版本全判成失败，所以还没接进下载路径；`test/signature_test.sh` 钉住语义 |
+| `signature.py` | **GPG 验签的唯一实现**，也是「签名相关的东西放哪」的唯一定义：`SUMS_NAME` / `SIG_NAME`、`PINNED_FINGERPRINTS`、`keys_dir()` / `public_keys()` / `fingerprints_of()`、`verify_detached()`、结果常量（`ok` / `no-signature` / `no-keys` / `no-gpg` / `bad-signature`） | 公钥在仓库 `Keys/`、安装树 `<prefix>/Keys/`，同一份；`Keys/` 在 `scripts/assets.txt` 里，随安装清单下发，所以装过的人本地就有信任根。轮换期间目录里可能有**两把**钥匙，**任意一把验通即可**。验签用临时 `GNUPGHOME`，不碰用户钥匙环、不弹 pinentry。**当前只做预留**：2026-12-01 之前的 Release 没有 `SHA256SUMS.asc`，这时强制验签会把历史版本全判成失败，所以还没接进下载路径；`test/release/signature_test.bash` 钉住语义 |
 | `timeouts.py` | 三档超时（连接 / 读数据 / 总时长）的解析与折算 | 唯一来源是 `FLAG_FIELDS`；命令行文本原样下传到 shell 层，由 `curl` 自己再解析一次 —— 两层各自取值是为了让「Python 等得住、curl 也知道」 |
 
-**这一层的契约是可执行的**：`test/net_policy_test.sh` 用 AST 检查每个 `requests` /
+**这一层的契约是可执行的**：`test/net/net_policy_test.bash` 用 AST 检查每个 `requests` /
 `urlopen` / `curl` 调用点，缺 `**tls.request_kwargs()` 之类就红。MacWave 4.1.5 一次修了三处
 「解析了但没生效」，这类错误读代码看不出来，只有真的拿自签证书去试才暴露。
 
@@ -205,40 +205,43 @@ MacWave 4.4.0 起，命令行文本与旗标拆去了 `cli/`（见 2.2），安�
 
 **为什么 `depsmanager.sh` 是核心。** 软件包与依赖看起来是两种东西，但落盘动作几乎一样：校验、解压、找到要保留的内容、建链接、写清单。区别只有两点 —— 软件包只取一个可执行文件，依赖保留整棵树。把这套逻辑抽成一份，避免两处实现漂移。
 
-### 2.8 `scripts/` —— 回归与审计
+### 2.8 `test/` 与 `scripts/` —— 回归与审计
 
-这些脚本**不参与运行时**，只在开发与 CI 时使用。
+这些脚本**不参与运行时**，只在开发与 CI 时使用。测试脚本按被测对象放在
+`test/<group>/` 下（`cli` / `config` / `net` / `install` / `index` / `release` / `meta`），
+shell 脚本按解释器区分后缀：`/bin/bash` 用 `.bash`、zsh 用 `.zsh`；生成器与审计工具仍在 `scripts/`。
+下表只列占位，路径以实际目录为准。
 
 | 文件 | 用途 |
 | --- | --- |
 | `random_test.py` | 随机抽包做端到端回归（安装 → 运行 → 卸载），发现面最广 |
-| `deps_test.sh` | 依赖链端到端：装带依赖的包 → 运行 → 检查标记 → 卸载 → 确认级联清理 |
-| `link_test.sh` | 无版本链接全生命周期回归 |
-| `format_test.sh` | 逐个压缩格式的安装/执行/卸载（九个归档格式 + 一个无扩展名样本，共十个测试包） |
-| `latest_test.sh` | `wave latest`：三种比较结果、未安装、包名打错、`--all` 汇总、链接指向旧版本时的附注。离线，假索引起在 localhost |
-| `info_format_test.sh` | `wave info` 的四种输出格式（`--json`/`--yaml`/`--toml`/`--raw`），三种互斥、`--raw` 是记录原样。离线 |
-| `message_test.sh` | 报错文本：命令名拼错时给出的建议是否保留其余命令行、包名拼错时是否从索引里猜。离线 |
-| `upgrade_test.sh` | 升级路径：跨大版本守卫、同名不同版本、链接重指 |
-| `mirror_test.sh` | `wave mirror` 的输出形状：默认值、环境变量覆盖、密码掩码、`--raw` 的 export 行 |
-| `selfupdate_test.sh` | 自更新：版本解析、短路、跨大版本拒绝、同大版本端到端（最后一步会真的更新，所以放最后） |
-| `sandbox_test.sh` | 安装器/卸载器在系统沙箱里跑，宿主除沙箱外零写入，且离线 |
-| `configpath_test.sh` | 配置目录解析的优先级与容错回落 |
+| `deps_test.bash` | 依赖链端到端：装带依赖的包 → 运行 → 检查标记 → 卸载 → 确认级联清理 |
+| `link_test.bash` | 无版本链接全生命周期回归 |
+| `format_test.bash` | 逐个压缩格式的安装/执行/卸载（九个归档格式 + 一个无扩展名样本，共十个测试包） |
+| `latest_test.bash` | `wave latest`：三种比较结果、未安装、包名打错、`--all` 汇总、链接指向旧版本时的附注。离线，假索引起在 localhost |
+| `info_format_test.bash` | `wave info` 的四种输出格式（`--json`/`--yaml`/`--toml`/`--raw`），三种互斥、`--raw` 是记录原样。离线 |
+| `message_test.bash` | 报错文本：命令名拼错时给出的建议是否保留其余命令行、包名拼错时是否从索引里猜。离线 |
+| `upgrade_test.bash` | 升级路径：跨大版本守卫、同名不同版本、链接重指 |
+| `mirror_test.bash` | `wave mirror` 的输出形状：默认值、环境变量覆盖、密码掩码、`--raw` 的 export 行 |
+| `selfupdate_test.bash` | 自更新：版本解析、短路、跨大版本拒绝、同大版本端到端（最后一步会真的更新，所以放最后） |
+| `sandbox_test.bash` | 安装器/卸载器在系统沙箱里跑，宿主除沙箱外零写入，且离线 |
+| `configpath_test.bash` | 配置目录解析的优先级与容错回落 |
 | `audit_deps.py` | 数据审计：检查数据完整性，或把已装产物的实际动态库引用与声明对比 |
 | `LOCAL-cache_probe.py` | 开发机排障，不参与 CI（`LOCAL-` 前缀的文件只在本机，被 `.gitignore` 忽略）：探测 DeepSeek 前缀缓存是否生效，四条已知形状的请求把「缓存命中率掉了」分清是平台侧还是 agent 客户端（头部注入动态内容 / 自动摘要 / 中途改规则）。key 只从 `DEEPSEEK_API_KEY` 读 |
-| `linksafety_test.sh` | 产物里的符号链接：树内与系统位置放行、越界拒绝（绝对路径 / 相对爬出 / 指向目录 / 悬空但指向外面）、真实漏斗拒绝且不留半成品、合法产物不被误杀 |
-| `minos_test.sh` | `min_os`（实验性，MacWave 4.3 转正）：版本串解析（位数不同也比）、低于声明才提醒、字段缺失必须静默、非交互往安全侧倒、`--force` 越过、info 三种格式里没有声明时不出现、回填脚本幂等。离线 |
-| `structure_test.sh` | 项目结构自检：`scripts/components.txt` 里的每个组件，`wave.py` 都建了 sys.path、`install.sh` 都建了目录、CI 都覆盖；并且脚本与 CI 里不许再手写一份「lib pkg surfboard」 |
-| `net_policy_test.sh` | 传输层契约（AST，不是 grep）：每个 `requests` 调用都带 `**tls.request_kwargs()`、每个 `urlopen` 都带 `**tls.urlopen_kwargs()`、每个 `curl` 都有超时且 SSL 旗标只来自 `tls.curl_flags()`、SSL 开关只出现在 `net/tls.py` |
-| `domains_test.sh` | 地址层：默认值、环境变量覆盖与校验、`url` 从不被读（`--install-from-source` 已在 0.1.0 彻底删除）、两份 shell 脚本的域名块与 `domains.py` 是否一致。纯离线，所以放在需联网的测试之前 |
+| `linksafety_test.bash` | 产物里的符号链接：树内与系统位置放行、越界拒绝（绝对路径 / 相对爬出 / 指向目录 / 悬空但指向外面）、真实漏斗拒绝且不留半成品、合法产物不被误杀 |
+| `minos_test.bash` | `min_os`（实验性，MacWave 4.3 转正）：版本串解析（位数不同也比）、低于声明才提醒、字段缺失必须静默、非交互往安全侧倒、`--force` 越过、info 三种格式里没有声明时不出现、回填脚本幂等。离线 |
+| `structure_test.bash` | 项目结构自检：`scripts/components.txt` 里的每个组件，`wave.py` 都建了 sys.path、`install.sh` 都建了目录、CI 都覆盖；并且脚本与 CI 里不许再手写一份「lib pkg surfboard」 |
+| `net_policy_test.bash` | 传输层契约（AST，不是 grep）：每个 `requests` 调用都带 `**tls.request_kwargs()`、每个 `urlopen` 都带 `**tls.urlopen_kwargs()`、每个 `curl` 都有超时且 SSL 旗标只来自 `tls.curl_flags()`、SSL 开关只出现在 `net/tls.py` |
+| `domains_test.bash` | 地址层：默认值、环境变量覆盖与校验、`url` 从不被读（`--install-from-source` 已在 0.1.0 彻底删除）、两份 shell 脚本的域名块与 `domains.py` 是否一致。纯离线，所以放在需联网的测试之前 |
 | `check_domain_defaults.py` | 只做一件事：比对 `config/envvar.py` 与两份 shell 脚本里的域名默认值 + pip 索引。shell 那两份是被 curl 下来直接执行的，没法 source，只能内联；三处同源靠脚本盯着。扫的是 `envvar.DOMAINS` 这张表，所以改名 / 加项不用改脚本；shell 里冒出表上没有的 `MACWAVE_*_DOMAIN` 也会红 |
 | `sync_payloads.py` | 把索引里登记的产物取回本地并按 MacWave 4.0 的命名摆好，落盘前核对索引里的 sha256。`--source payload` 时从我们自己的 Release 取（给镜像站同步用） |
 | `publish_payloads.py` | 把上一步的结果发布到 `Bottle` / `Deps` 的 Release：tag 是包名，只增不删，同名同大小跳过 |
 | `backfill_file_field.py` | 数据迁移：给 MacWave 3.x 的版本记录补上 MacWave 4.0 需要的 `file` 字段（取 `url` 末段，与 MacWave 3.x 实际用过的名字一致）。幂等 |
 | `build_update_commands.py` | 生成 `Selfupdate/macwavedata/<版本>/update_commands.sh`。**发版必跑**：漏一个文件，升级后的安装就找不到自己的命令。清单来源两条路（`--files` 或 `--ref` 读仓库树），**过滤统一在 `sanitize()` 里做**，不管走哪条都挡掉 `__pycache__` / `.pyc` / `EXCLUDED` / 不在 `scripts/components.txt` 列出的组件目录之下的路径 —— MacWave 4.1.1 曾因为 `--files pkg/*` 把 `pkg/__pycache__` 与 `lib/install.sh` 写进清单，客户端对前者 404、对后者覆盖了安装目录里的副本。`--delta` 过滤后为空要硬失败，否则升级会「成功」但一个文件都不换 |
 | `update_commands.template.sh` | 升级脚本的模板。`want` 失败一律 `exit 1`（不是 `return`）—— 调用方是一串裸的 `want`，脚本没有 `set -e`、也不看返回值，`return` 会让「有文件没下到」被当成成功。`mv` 就位、`chmod +x` 同样要检查。报错里的地址过 `redact_url`，用镜像时不会把密码打进终端 |
-| `update_commands_test.sh` | 上面两件的回归（37 条）：脏清单过滤、`--delta` 空集拒绝、可执行位、报错打码的四种输入、404 必须让整次失败、`mv` 覆盖失败（用 `chflags uchg` 制造）也必须失败 |
+| `update_commands_test.bash` | 上面两件的回归（37 条）：脏清单过滤、`--delta` 空集拒绝、可执行位、报错打码的四种输入、404 必须让整次失败、`mv` 覆盖失败（用 `chflags uchg` 制造）也必须失败 |
 | `update_commands.template.sh` | 上面那份生成脚本的模板，改清单结构时改这里（失败语义与地址打码的细节见上一行） |
-| `build_wave_launcher.py` | 把 `install.sh` 里的启动器模板渲染成仓库里的 `lib/wave`（给 checkout 直接跑；`--check` 比对是否落后，`shellenv_test.sh` 会跑）。它不进发版清单 —— `build_update_commands.py` 的 `EXCLUDED` 挡着，安装树里那份由 `write_launcher` 生成 |
+| `build_wave_launcher.py` | 把 `install.sh` 里的启动器模板渲染成仓库里的 `lib/wave`（给 checkout 直接跑；`--check` 比对是否落后，`shellenv_test.bash` 会跑）。它不进发版清单 —— `build_update_commands.py` 的 `EXCLUDED` 挡着，安装树里那份由 `write_launcher` 生成 |
 | `build_versions_index.py` | 生成索引仓库的 `versions` 文件（包名 → 版本清单） |
 | `sync_latest_pointer.py` | 把 `Selfupdate` 的 `latest.toml` 推到指定版本，供发版流程调用 |
 | `known-bad-records.txt` | **故意坏掉**的测试记录（`test_001`、`test_no_sha256`、`test_wrong_sha256`、`ldid`）。CI 与镜像脚本共读这一份，免得各记一份、日后漂移 |

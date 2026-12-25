@@ -168,7 +168,7 @@ def wants_help_all(words, short_a=True):
 #   flag     青色旗标 + 黄色占位符（"-s, --silent"、"SUMMERWAVE_PIP_INDEX"）
 #
 # `id` 是给中文表当锚点用的 —— 中文只提供「标题 + 每条说明」，结构照英文走，
-# 所以两边不可能出现「英文有一节、中文少一节」。test/docs_test.sh 逐项比对。
+# 所以两边不可能出现「英文有一节、中文少一节」。test/meta/docs_test.bash 逐项比对。
 OVERVIEW = [
     {
         # 命令这一节**从 cli/commands.py 生成**，不再手写：手写的那份曾经把

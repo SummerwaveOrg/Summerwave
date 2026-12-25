@@ -119,7 +119,7 @@ done < <(
         find "$REPO_DIR/$_component" -name '*.sh' -type f 2>/dev/null
     done
     find "$REPO_DIR/scripts" -name '*.sh' -type f 2>/dev/null
-    find "$REPO_DIR/test" -name '*.sh' -type f 2>/dev/null
+    find "$REPO_DIR/test" -name '*.bash' -type f 2>/dev/null
 )
 
 if [[ "$SYNTAX_BAD" -eq 0 ]]; then
@@ -191,7 +191,7 @@ echo "========== 4. 不许用只有 bash 4 才有的语法 =========="
 # 所以：新写 shell 一律用 `/bin/bash` 验（`/bin/bash -n`、`/bin/bash 脚本`），
 # 并且不要用下面这些写法。
 BASH4_BAD=$(grep -rnE '(\$\{[0-9@*#?A-Za-z_][A-Za-z0-9_]*,,|\$\{[0-9@*#?A-Za-z_][A-Za-z0-9_]*\^\^|^[[:space:]]*(mapfile|readarray)\b|[[:space:]]declare[[:space:]]+-A|&>>|\|&)' \
-    --include=*.sh "$REPO_DIR"/lib "$REPO_DIR"/pkg "$REPO_DIR"/surfboard "$REPO_DIR"/scripts "$REPO_DIR"/test 2>/dev/null \
+    --include=*.sh --include=*.bash "$REPO_DIR"/lib "$REPO_DIR"/pkg "$REPO_DIR"/surfboard "$REPO_DIR"/scripts "$REPO_DIR"/test 2>/dev/null \
     | grep -v '^.*shell_lint\.sh:' \
     | grep -vE ':[0-9]+:[[:space:]]*#' || true)
 
@@ -242,7 +242,7 @@ echo "========== 6. mktemp 的模板要带 X =========="
 
 # GNU mktemp 只认带 X 的模板；`mktemp -t 前缀` 是 BSD 的习惯写法，Linux 上报
 # "too few X's in template"。这条只看命令位置，注释与文档不算。
-BAD_MKTEMP=$(cd "$REPO_DIR" && grep -rnE 'mktemp[[:space:]]+-t[[:space:]]' --include=*.sh . 2>/dev/null \
+BAD_MKTEMP=$(cd "$REPO_DIR" && grep -rnE 'mktemp[[:space:]]+-t[[:space:]]' --include=*.sh --include=*.bash . 2>/dev/null \
     | grep -v '^\./\.git/' \
     | grep -v 'shell_lint\.sh:' \
     | grep -vE ':[0-9]+:[[:space:]]*#' \

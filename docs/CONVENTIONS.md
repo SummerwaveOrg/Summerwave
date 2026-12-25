@@ -33,7 +33,7 @@ v<版本>[-<渠道>.<序号>][@<构建时刻>]
 预览版（刚起步的阶段）。
 
 解析与挑选只有一处实现：`lib/taginfo.py`（`parse` / `format_tag` / `pick_latest`），
-回归测试是 `test/taginfo_test.sh`。
+回归测试是 `test/index/taginfo_test.bash`。
 
 ---
 

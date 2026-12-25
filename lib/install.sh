@@ -324,7 +324,7 @@ mw_plan() {
 # `curl | bash` 直接执行的，没有本地文件可以 source，只能在这里重复一遍。
 # 默认值仍是 MacWave 3.x 在用的地址，一个变量都不设时行为与 MacWave 3.x 完全一致。
 #
-# 这一段必须与 lib/selfupdate.sh 逐字一致 —— test/domains_test.sh 有断言。
+# 这一段必须与 lib/selfupdate.sh 逐字一致 —— test/net/domains_test.bash 有断言。
 
 mw_domain() {
     # mw_domain <变量名> <值>：校验协议、去掉末尾斜杠，然后打印规范化后的值
@@ -967,7 +967,7 @@ mw_fail_unsupported_platform() {
 #
 # 与 config/platforminfo.py 的 MIN_SUPPORTED_OS 是同一张表 —— 那边给客户端与构建侧读，
 # 这边给「还没装任何东西」的安装脚本读（这时树都还不存在，导入不了 python 常量）。
-# test/install_flags_test.sh 会核对两边是不是同一组值。
+# test/install/install_flags_test.bash 会核对两边是不是同一组值。
 #
 # 为什么按架构分而不是全库一个值：任何 Apple Silicon Mac 都跑得动 15，所以这个地板
 # 排除不了任何硬件，只排除「能升但不升」的人。
@@ -1232,7 +1232,7 @@ fi
 
 # 渠道与构建号都从 tag 里来：`<版本>[-rc.N|-beta.N][@YYYY-MM-DDTHHMMZ]`。
 # tag 协议的唯一解释口是 lib/taginfo.py；这里是它在 bash 里的最小镜像（只有发布号
-# 与渠道两件事），改动时必须两边一起动 —— test/taginfo_test.sh 盯着。
+# 与渠道两件事），改动时必须两边一起动 —— test/index/taginfo_test.bash 盯着。
 MW_CHANNEL="stable"
 case "$MACWAVE_VERSION" in
     *-rc.*|*-beta.*)
@@ -2072,7 +2072,7 @@ sync_tree() {
 #
 # 为什么要一张**写死在脚本里**的名单，而不是从清单里推：改名（lib/ → core/）之后
 # 旧目录已经不在新清单里了，从清单推就永远推不到它 —— 而那正是必须删掉的东西。
-# 加一个组件/资源目录时这里要跟着加一行；test/structure_test.sh 会盯着。
+# 加一个组件/资源目录时这里要跟着加一行；test/meta/structure_test.bash 会盯着。
 MANAGED_ROOTS="cli config lib net pkg surfboard man info Keys"
 
 prune_tree() {
@@ -2779,7 +2779,7 @@ entry="$lib_dir/wave.py"
 
 # `wave shellenv` 由 shell 直接回答，不启动 Python：这一行会被写进 ~/.zprofile，
 # 每次开终端都要跑（走 Python 那条路实测 160ms，这里 2ms）。
-# 输出必须与 lib/shellenv.py **逐字一致** —— test/shellenv_test.sh 会比对两份。
+# 输出必须与 lib/shellenv.py **逐字一致** —— test/cli/shellenv_test.bash 会比对两份。
 if [ "$#" -eq 1 ] && [ "$1" = "shellenv" ]; then
     _mw_bin="$root_dir/bin"
     _mw_sbin="$root_dir/sbin"

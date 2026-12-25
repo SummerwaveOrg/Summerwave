@@ -49,7 +49,7 @@
   等于把密码写进终端滚屏和求助截图。
 
 **规模。** 代码基本没动（三处 `return` 改成 `exit`，加一个 `sanitize()` 与
-`redact_url`）；新增一份 30 条的回归脚本 `update_commands_test.sh` 并进 CI。
+`redact_url`）；新增一份 30 条的回归脚本 `update_commands_test.bash` 并进 CI。
 
 ---
 
@@ -359,7 +359,7 @@ Ctrl+C 会甩一段 Python 栈回溯。
 **更新了什么。** 只有 `$0` 确实是「含脚本标记的普通文件」时才自删；确认从终端设备读；
 拒绝许可时一并撤销 PATH；帮助请求在命令分发**之前**拦下。
 
-顺带新增 `test/sandbox_test.sh`——隔离安装测试，宿主除沙箱外零写入。
+顺带新增 `test/install/sandbox_test.bash`——隔离安装测试，宿主除沙箱外零写入。
 
 **规模。** 7 个文件改动，+902 / −40。这一版的测试代码比修复代码多。
 

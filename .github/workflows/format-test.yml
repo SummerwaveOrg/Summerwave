@@ -97,156 +97,156 @@ jobs:
 
       - name: Run config path test
         run: |
-          /bin/bash test/configpath_test.sh
+          /bin/bash test/config/configpath_test.bash
 
       # prefix：家目录折成 ~，--raw 保持绝对路径；-s 被拒绝。
       - name: Run prefix test
         run: |
-          /bin/bash test/prefix_test.sh
+          /bin/bash test/cli/prefix_test.bash
 
       # 索引布局迁移：旧布局 → pkginfo/ + 瓶子标签。纯文件操作，离线。
       - name: Run index layout migration test
         run: |
-          /bin/bash test/migrate_index_layout_test.sh
+          /bin/bash test/index/migrate_index_layout_test.bash
 
       # 镜像 versions 清单：两个架构进同一份、缺产物不进清单、幂等、清空即清空。
       - name: Run versions index test
         run: |
-          /bin/bash test/taginfo_test.sh
-          /bin/bash test/release_candidate_test.sh
-          /bin/bash test/versions_index_test.sh
-          /bin/bash test/build_installer_test.sh
+          /bin/bash test/index/taginfo_test.bash
+          /bin/bash test/index/release_candidate_test.bash
+          /bin/bash test/index/versions_index_test.bash
+          /bin/bash test/release/build_installer_test.bash
 
       # 重打后回填索引：file/sha256 换成新产物、安装形态按归档形状决定、其它字段保留。
       - name: Run apply-rebuilt-records test
         run: |
-          /bin/bash test/apply_rebuilt_test.sh
+          /bin/bash test/release/apply_rebuilt_test.bash
 
       # 占位前缀改写：conda 的 info/has_prefix → 安装后的绝对路径（text/script/binary）。
       - name: Run prepare_bottle test
         run: |
-          /bin/bash test/prepare_bottle_test.sh
+          /bin/bash test/release/prepare_bottle_test.bash
 
       # 重定位判据：@loader_path 前缀对但目标不在，必须判「未就位」。
       - name: Run relocation judgement test
         run: |
-          /bin/bash test/relocate_test.sh
+          /bin/bash test/release/relocate_test.bash
 
       # 多包安装：逗号分隔（有无空格都行）、一个失败不拖垮其余、带值旗标不错位。
       - name: Run multi-install test
         run: |
-          /bin/bash test/multi_install_test.sh
+          /bin/bash test/install/multi_install_test.bash
 
       # 包别名：ALIASES.toml / catalog.json 的 meta.aliases 解析、安装到规范包名、
       # list/info/search/latest/upgrade/reinstall/link/uninstall 认别名，且不生成
       # bin/<别名>；坏的 ALIASES.toml 不崩、真实包名优先于别名。
       - name: Run alias test
         run: |
-          /bin/bash test/alias_test.sh
+          /bin/bash test/install/alias_test.bash
 
       # 网络策略旗标：--http-version/--proto*/--tls-* 的空格与等号写法、
       # 以 - / = 开头的值，以及 <prefix>/libexec/curl 的绝对路径调用。
       - name: Run network flags test
         run: |
-          /bin/bash test/network_flags_test.sh
+          /bin/bash test/net/network_flags_test.bash
 
       # 多包卸载：逗号分隔、@版本连写、@all、-a、全角逗号被拒、询问分支与退出码。
       - name: Run multi-uninstall test
         run: |
-          /bin/bash test/multi_uninstall_test.sh
+          /bin/bash test/install/multi_uninstall_test.bash
 
       # 列表排版：两竖列、列优先、每行一个 🌊、行尾无空格、--raw 一行一个。
       - name: Run list format test
         run: |
-          /bin/bash test/list_format_test.sh
+          /bin/bash test/cli/list_format_test.bash
 
       # 整树包重装：半装残留不能让 mv 卡在 Directory not empty；越界目标仍拒绝。
       - name: Run tree reinstall test
         run: |
-          /bin/bash test/tree_reinstall_test.sh
+          /bin/bash test/install/tree_reinstall_test.bash
 
       # 单文件产物选哪个文件当程序：_RELOCATED 标记不许被当成程序装上（trollrestore
       # 就这么坏过），大小写不同的同名文件要认，真分不清时报错而不是瞎挑。
       - name: Run binary payload test
         run: |
-          /bin/bash test/binary_payload_test.sh
+          /bin/bash test/install/binary_payload_test.bash
 
       # 解压入口：格式分发、`.tar.zst`（ollama 的 Linux 产物只发这个）、
       # 以及「用的是 MW_PYTHON 而不是 PATH 上的 python3」。
       - name: Run unarchive test
         run: |
-          /bin/bash test/unarchive_test.sh
+          /bin/bash test/install/unarchive_test.bash
 
       # 本地索引：catalog.json 的形状、过滤、可复现性与 --check。
       - name: Run catalog generator test
         run: |
-          /bin/bash test/build_catalog_test.sh
+          /bin/bash test/index/build_catalog_test.bash
 
       # 本地索引快照的客户端：取件、校验、降级，以及 `wave catalog` / `wave index`。
       # 全程离线（假索引起在 localhost），不下载任何产物。
       - name: Run local index test
         run: |
-          /bin/bash test/catalog_test.sh
+          /bin/bash test/index/catalog_test.bash
 
       # 图形界面探活的契约：version --json 的 protocol 与 capabilities。
       - name: Run version contract test
         run: |
-          /bin/bash test/version_test.sh
+          /bin/bash test/cli/version_test.bash
 
       # 三处询问的统一契约：-y / --yes 与「问不到人」时都走安全的那条路。
       - name: Run consent contract test
         run: |
-          /bin/bash test/consent_test.sh
+          /bin/bash test/cli/consent_test.bash
 
       # 镜像上没有这个版本时的回退：必须有 https 上游地址、必须问到人（-y 才代答），
       # 以及镜像的保留策略只剪旧版本的产物、不碰 deps。
       - name: Run upstream fallback test
         run: |
-          /bin/bash test/fallback_test.sh
+          /bin/bash test/install/fallback_test.bash
 
       # 断点续传：续传前先剪掉可疑的尾巴（坏掉的尾部只有整包下完才发现），
       # 以及索引 sha256 在下载阶段就校验。全程离线（Range 服务器起在 localhost）。
       - name: Run resume test
         run: |
-          /bin/bash test/resume_test.sh
+          /bin/bash test/install/resume_test.bash
 
       # 内置 openssl：验签与哈希不再依赖 PATH；install.sh 的硬编码校验值与
       # config/runtime.toml 必须一致（走散会让每个文件都「校验不符」）。
       - name: Run bundled openssl test
         run: |
-          /bin/bash test/openssl_cli_test.sh
+          /bin/bash test/net/openssl_cli_test.bash
 
       # 失败分类码：界面靠它分支，不匹配文案。
       - name: Run error code test
         run: |
-          /bin/bash test/errorcode_test.sh
+          /bin/bash test/config/errorcode_test.bash
 
       # 用户级设置文件：`wave mirror set` 写的那份 —— 双击启动的 GUI 靠它拿到镜像地址。
       - name: Run settings file test
         run: |
-          /bin/bash test/envfile_test.sh
+          /bin/bash test/config/envfile_test.bash
 
       # 环境变量新旧名字（SUMMERWAVE_ / MACWAVE_ / LINUXWAVE_）互为别名：
       # 旧名读不到是静默失败，必须钉住。
       - name: Run environment alias test
         run: |
-          /bin/bash test/envcompat_test.sh
+          /bin/bash test/config/envcompat_test.bash
 
       # 覆盖矩阵：哪个包在哪个平台缺产物（离线夹具，不碰 GitHub）。
       - name: Run bottle coverage test
         run: |
-          /bin/bash test/bottle_coverage_test.sh
+          /bin/bash test/index/bottle_coverage_test.bash
 
       # 纯离线：地址怎么拼、环境变量怎么覆盖、shell 与 Python 的默认值是否一致。
       # 放在需要联网的那些之前，地址层坏了就没必要再等网络超时。
       - name: Run domain test
         run: |
-          /bin/bash test/domains_test.sh
+          /bin/bash test/net/domains_test.bash
 
       # 结构：components.txt 与 wave.py / install.sh / CI 是否对得上。
       - name: Check project structure
         run: |
-          /bin/bash test/structure_test.sh
+          /bin/bash test/meta/structure_test.bash
 
       # 变量后面紧跟多字节字符会在非 UTF-8 locale 下变成 unbound variable。
       # 本机 locale 是 UTF-8 时完全看不出，只有 CI 会红 —— 已经踩过两次。
@@ -257,51 +257,51 @@ jobs:
       # 传输层契约：每个请求点都带策略（AST 检查，不是 grep）。
       - name: Check transport-layer contracts
         run: |
-          /bin/bash test/net_policy_test.sh
+          /bin/bash test/net/net_policy_test.bash
 
       # 产物里的符号链接不得跳出 prefix（系统库位置除外）。
       - name: Check symbolic links in payloads
         run: |
-          /bin/bash test/linksafety_test.sh
+          /bin/bash test/install/linksafety_test.bash
 
       # min_os（实验性，4.3 转正）：版本解析、安装前提醒、info 展示。
       # 字段还没在索引里普及，所以「缺失必须静默」也是断言的一部分。
       - name: Check min_os handling
         run: |
-          /bin/bash test/minos_test.sh
+          /bin/bash test/index/minos_test.bash
 
       # 安装树的互斥锁：两个 wave 同时改树会把 Shore/、bin/、.depped_* 写坏。
       - name: Check install tree locking
         run: |
-          /bin/bash test/lock_test.sh
+          /bin/bash test/install/lock_test.bash
 
       # wave doctor：报得准（坏树逐条报出 + 给修复命令；好树全绿）、note 不计入
       # 退出码、--raw 可 grep，以及「跑完一个字节都没改」。
       - name: Check doctor
         run: |
-          /bin/bash test/doctor_test.sh
+          /bin/bash test/cli/doctor_test.bash
 
       # 版本比较只有一份实现（lib/versioncompare.py）。预发布排在正式版之下、
       # 两段与三段等价、社区后缀归一化 —— 这几条错在别处都看不出来。
       - name: Check version comparison
         run: |
-          /bin/bash test/versioncompare_test.sh
+          /bin/bash test/cli/versioncompare_test.bash
 
       # --raw 的输出要能直接进日志：不带 🌊、不带 ANSI、进度条是井号刻度。
       # 假索引与假产物起在 localhost，离线。
       - name: Check --raw output
         run: |
-          /bin/bash test/raw_test.sh
+          /bin/bash test/cli/raw_test.bash
 
       # 提权判定：按写权限，不按「是不是在家目录下」。全程 --dry-run，离线。
       - name: Check install privilege decision
         run: |
-          /bin/bash test/install_privilege_test.sh
+          /bin/bash test/install/install_privilege_test.bash
 
       # --help / --print-usage 的分工与连用规则；离线，file:// 版本数据。
       - name: Check installer flags
         run: |
-          /bin/bash test/install_flags_test.sh
+          /bin/bash test/install/install_flags_test.bash
 
       - name: Audit dependency data
         run: |
@@ -309,96 +309,96 @@ jobs:
 
       - name: Run format tests
         run: |
-          /bin/bash test/format_test.sh
+          /bin/bash test/install/format_test.bash
 
       - name: Run dependency chain test
         run: |
-          /bin/bash test/deps_test.sh --infosource SeaLane-data
+          /bin/bash test/install/deps_test.bash --infosource SeaLane-data
 
       # 离线：假镜像起在 localhost，只验「报错说清楚了该怎么办」
       - name: Run message test
         run: |
-          /bin/bash test/message_test.sh
+          /bin/bash test/cli/message_test.bash
 
       # 离线：假索引起在 localhost，只验「有没有更新」的判断与说法
       - name: Run latest test
         run: |
-          /bin/bash test/latest_test.sh
+          /bin/bash test/cli/latest_test.bash
 
       # 离线：假索引起在 localhost，验 info 的四种输出格式
       - name: Run info format test
         run: |
-          /bin/bash test/info_format_test.sh
+          /bin/bash test/cli/info_format_test.bash
 
       # 离线：假索引 + 假镜像，验 --json-progress 的 NDJSON 事件流
       - name: Run JSON progress test
         run: |
-          /bin/bash test/json_progress_test.sh
+          /bin/bash test/cli/json_progress_test.bash
 
       # 离线：造一棵带收据的安装树，验 status 的字段、kind 判定与凭据打码
       - name: Run status test
         run: |
-          /bin/bash test/status_test.sh
+          /bin/bash test/cli/status_test.bash
 
       - name: Run unversioned link test
         run: |
-          /bin/bash test/link_test.sh
+          /bin/bash test/install/link_test.bash
 
       - name: Run upgrade test
         run: |
-          /bin/bash test/upgrade_test.sh
+          /bin/bash test/install/upgrade_test.bash
 
       # 会真的按 configdata 仓库的 update_command 更新一遍安装目录，所以放最后
       - name: Run selfupdate test
         run: |
-          /bin/bash test/selfupdate_test.sh
+          /bin/bash test/install/selfupdate_test.bash
 
       # 升级脚本生成：清单过滤（__pycache__ / EXCLUDED / 非安装目录）、空 delta 拒绝、
       # 可执行位、报错地址打码、以及「文件下不到必须让整次更新失败」
       - name: Run update commands test
         run: |
-          /bin/bash test/update_commands_test.sh
+          /bin/bash test/release/update_commands_test.bash
 
       # 旗标诊断层：lib/flags.py 必须与各命令真白名单一致（它只在「命令名写错」
       # 那条路径上用到，平时跑不到，走散也没人发现），外加 -s 与未知命令的行为
       - name: Run flag test
         run: |
-          /bin/bash test/flags_test.sh
+          /bin/bash test/cli/flags_test.bash
 
       # 两条流（preview / stable）的隔离：假站点 + --dry-run，全程离线。
       # 以前只在 Linux 那一线跑，而它读的又是 4.x 的数据形状 —— 谁也不读，
       # 于是一直对着真 GitHub 判绿/判红。
       - name: Run channel test
         run: |
-          /bin/bash test/channel_test.sh
+          /bin/bash test/install/channel_test.bash
 
       # 包名建议：只在 404 那条路径上跑到，平时 install 一次都碰不到。
       # 退化成「什么都不建议」时，表现只是少一行提示，不会有人报 bug。
       - name: Run suggestion test
         run: |
-          /bin/bash test/suggest_test.sh
+          /bin/bash test/cli/suggest_test.bash
 
       # 签名位：公钥目录、验签语义（好签名 / 被改 / 没签名 / 没公钥 / 没 gpg）。
       # 验签还没接进下载流程，平时这条路径根本不跑，所以语义靠这条测试钉住。
       - name: Run signature conventions test
         run: |
-          /bin/bash test/signature_test.sh
+          /bin/bash test/release/signature_test.bash
 
       # 证书失败的分诊：同一句 "SSL error" 不许对应同一条建议（过期 / 自签 /
       # 链不完整 / 主机名 / 纯网络，五种下一步完全不同）。只做字符串分类，离线。
       - name: Run certificate diagnostics test
         run: |
-          /bin/bash test/tls_test.sh
+          /bin/bash test/net/tls_test.bash
 
       # 依赖清单曾散在六处，改一处漏五处。这条断言它们与 pyproject.toml 一致。
       - name: Run dependency declaration test
         run: |
-          /bin/bash test/depsync_test.sh
+          /bin/bash test/meta/depsync_test.bash
 
       # 文档互相引用的相对链接，断了没有任何机制会告诉你
       - name: Run markdown structure test
         run: |
-          /bin/bash test/markdown_test.sh
+          /bin/bash test/meta/markdown_test.bash
 
       # 三个「被 curl 下来直接执行」的脚本各带一份共享代码块（它们没法 source
       # 同一份文件）。副本会漂移，而漂移的后果是「某一条路径上少了半句判断」——
@@ -420,7 +420,7 @@ jobs:
         run: |
           python3 -m pip install --quiet shellcheck-py
           dirs="$(sed -e 's/#.*//' scripts/components.txt)"
-          shellcheck -S warning $(find $dirs -maxdepth 1 -name '*.sh') scripts/*.sh test/*.sh
+          shellcheck -S warning $(find $dirs -maxdepth 1 -name '*.sh') scripts/*.sh test/*/*.bash
 
   # 随机化端到端回归：每次抽 10~20 个包 + 随机参数/随机打断 + 固定命令覆盖。
   # 自带安装目录挑选、部署与清理，所以不需要上面那一套 sudo 配置。
@@ -479,7 +479,7 @@ jobs:
       - name: Run randomized regression
         timeout-minutes: 165
         run: |
-          python3 -u test/random_test.py \
+          python3 -u test/install/random_test.py \
             --infosource SeaLane-data \
             --time-budget 145 \
             --log-file "$RUNNER_TEMP/random-test-${{ matrix.python-version }}.log"
@@ -579,11 +579,11 @@ jobs:
           #   tls                MACWAVE_CACERT 的坏证书用例依赖 OpenSSL 的报错文案，
           #                      两边的 X509 层说法不一样（Linux 上是 SSLError: PEM lib）
           # 这不是「在 Linux 上通过了」，所以不能静默跳过：CI 日志里会逐个打 SKIP。
-          skip="sandbox_test.sh prepare_bottle_test.sh relocate_test.sh tls_test.sh"
+          skip="sandbox_test.bash prepare_bottle_test.bash relocate_test.bash tls_test.bash"
           failed=""
           logs="$RUNNER_TEMP/linux-logs"
           mkdir -p "$logs"
-          for script in scripts/*_test.sh; do
+          for script in test/*/*_test.bash; do
             name="$(basename "$script")"
             case " $skip " in
               *" $name "*)
@@ -619,7 +619,7 @@ jobs:
         run: |
           python3 -m pip install --quiet shellcheck-py
           dirs="$(sed -e 's/#.*//' scripts/components.txt)"
-          shellcheck -S warning $(find $dirs -maxdepth 1 -name '*.sh') scripts/*.sh test/*.sh
+          shellcheck -S warning $(find $dirs -maxdepth 1 -name '*.sh') scripts/*.sh test/*/*.bash
 
       - name: Lint Python
         run: |

@@ -123,7 +123,7 @@ fi
 ```bash
 #!/bin/bash
 
-# mirror_sync_test.sh
+# test/<group>/mirror_sync_test.bash
 # 一句话说明这个脚本守什么。
 # 第二段说明为什么需要它（对应哪个真实故障）。
 
@@ -140,7 +140,7 @@ set -uo pipefail
 ### 调用 bash 一律写 `/bin/bash`
 
 ```bash
-/bin/bash test/format_test.sh
+/bin/bash test/install/format_test.bash
 ```
 
 反例是把 `/bin/bash` 换成裸 `bash`（走 PATH，在开发机上常常是 Homebrew 的 5.x）——
@@ -172,7 +172,7 @@ echo "失败（退出码 ${rc}）"
 
 ## 九、测试
 
-新增行为要配测试。文件名 `scripts/<主题>_test.sh`，结构固定：
+新增行为要配测试。文件名 `test/<group>/<主题>_test.bash`（bash 用 `.bash`、zsh 用 `.zsh`），结构固定：
 
 - 顶部 `RED_BOLD` / `GREEN` / `RESET` 三个颜色常量
 - `pass()` / `fail()` 累加计数
@@ -185,7 +185,7 @@ echo "失败（退出码 ${rc}）"
 - 一个脚本里多个互不相干的沙箱，每个要有**自己的**测试根。
 - 网络不通的段落记 `SKIP`，不要记 `FAIL`——区分「环境问题」与「被拒绝」。
 - 断言要针对行为，不要针对文案。文案会改，行为不该改。
-- 能造出「平时几乎不可能自然复现」的场景就用 `chflags uchg` 这类手段造（见 `update_commands_test.sh` 的 `mv` 失败测试）。
+- 能造出「平时几乎不可能自然复现」的场景就用 `chflags uchg` 这类手段造（见 `update_commands_test.bash` 的 `mv` 失败测试）。
 
 ## 十、文档
 

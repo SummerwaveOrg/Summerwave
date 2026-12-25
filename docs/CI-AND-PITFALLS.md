@@ -28,9 +28,9 @@ README、注释）不要单独推一次，攒到下一次真正改代码时一�
 | job | 内容 |
 | --- | --- |
 | `format-test` | 部署脚本 → 配置路径测试 → 依赖数据审计 → 格式测试 → **依赖链测试** → 版本化链接测试 → selfupdate 测试 |
-| `random-test` | 随机化端到端回归（`test/random_test.py`） |
+| `random-test` | 随机化端到端回归（`test/install/random_test.py`） |
 
-`format-test` 里的**依赖链测试**（`test/deps_test.sh`）是覆盖最宽的一环：
+`format-test` 里的**依赖链测试**（`test/install/deps_test.bash`）是覆盖最宽的一环：
 它会扫 `SeaLane` 里所有声明了 `deps:` 的包，各取最高版本，逐个跑
 「装 → 二进制能跑 → 没有未解析库引用 → 写了引用计数标记 → 卸 → 整条依赖链被级联清理」。
 当前是 `btop`、`htop`、`ncdu`、`tmux`、`wget` 五个。
@@ -191,7 +191,7 @@ CI 传 145 分钟，step timeout 165 分钟只当兜底。
 ### 8. 依赖链测试本来只测一个包
 
 **现象**：CI 日志里 `install wget@1.25.0` 永远只有它一个。
-**根因**：`deps_test.sh` 只接**一个**位置参数，默认值是 `wget@1.25.0`，
+**根因**：`deps_test.bash` 只接**一个**位置参数，默认值是 `wget@1.25.0`，
 而 workflow 调它时**不带参数**。跟包体积、跟 40MB 上限都无关。
 **修法**：不带参数时自动扫 `SeaLane` 找出所有带依赖的包，逐个跑，一个失败不中断其它的。
 
@@ -303,13 +303,13 @@ run chmod +x "$destination"             # 装好了但命令跑不起来 → com
 **所有从 4.1.0 升上来的人都会踩**。所以按新生成器重发了一份（25 个文件，
 逐字节核对过本地与线上）。改代码只保护下一个版本，改数据才保护这一个版本。
 
-**新增回归** `test/update_commands_test.sh`（30 条，已进 `format-test`），
+**新增回归** `test/release/update_commands_test.bash`（30 条，已进 `format-test`），
 钉死上面每一条。其中「`mv` 覆盖失败」用 `chflags uchg` 把目标文件设为不可变
 来制造 —— 这个场景平时几乎不可能自然复现，但一旦发生后果就是静默半成品。
 
 ### 11. `mktemp -t 前缀` 在 Linux 上直接失败（BSD 与 GNU 的模板规则不同）
 
-**现象**：CircleCI 上 `install_privilege_test.sh` 里写探针三条全红，另外三条提权断言跟着红，
+**现象**：CircleCI 上 `install_privilege_test.bash` 里写探针三条全红，另外三条提权断言跟着红，
 而报错只有一行、且看上去与断言毫无关系：
 
 ```
@@ -335,7 +335,7 @@ mktemp "${TMPDIR:-/tmp}/macwave-write-probe.XXXXXX"
 
 ### 12. 「断言输出里没有某个词」的测试会假绿
 
-**现象**：`install_privilege_test.sh` 在 Apple 芯片上全绿，在 x86_64 的 runner 上三条红，
+**现象**：`install_privilege_test.bash` 在 Apple 芯片上全绿，在 x86_64 的 runner 上三条红，
 其中「自己可写的外部目录不提权」还是**假绿** —— 它只检查输出里没有
 `needs administrator access`，而进程在校验参数时就退出了，当然没有。
 
