@@ -139,6 +139,9 @@ def dispatch(argv):
     # 取首词也从剥离后的副本里取：`wave -s update jq` 里的 -s 是全局旗标，
     # 不该被当成命令名报「unknown command: -s」。
     lead, is_silent, _show_error = silent.strip(words)
+    if lead and lead[0] == "--raw":
+        # 与 handle_early 同一条规则：`--raw` 放前面与放后面等价（`wave --raw prefix`）。
+        lead = lead[1:]
     FirstWord = lead[0] if lead else words[0]
 
     # 2. 参数优先

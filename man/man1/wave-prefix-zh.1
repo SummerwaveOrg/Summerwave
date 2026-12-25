@@ -1,14 +1,16 @@
 .TH WAVE-PREFIX-ZH 1 "" "Summerwave" "Summerwave Manual"
 
 .SH 名称
-wave-prefix-zh \- 打印 Summerwave 的安装根目录，可执行文件、链接与依赖都在这棵树下。这个路径是写死的（macOS 是 /opt/macwave，Linux 是 /home/linuxwave/.linuxwave），没有配置文件，也搬不动。家目录下的路径写作 ~。加 --raw 只输出原样的绝对路径；`wave --prefix` 是 Homebrew 风格的简写，总是输出裸的绝对路径。
+wave-prefix-zh \- 打印 Summerwave 的安装根目录，可执行文件、链接与依赖都在这棵树下。这个路径是写死的（macOS 是 /opt/macwave，Linux 是 /home/linuxwave/.linuxwave），没有配置文件，也搬不动。家目录下的路径写作 ~。加 --raw 只输出原样的绝对路径；`wave --prefix` 是 Homebrew 风格的简写，总是输出裸的绝对路径。`--raw` 在两种写法、任意位置都认（`wave --prefix --raw` 与 `wave prefix --raw` 等价）。
 .SH 用法
-.B wave prefix [\-\-raw] | wave \-\-prefix
+.B wave prefix [\-\-raw] | wave \-\-prefix [\-\-raw]
 .SH 说明
 打印 Summerwave 的安装根目录，可执行文件、链接与依赖都在这棵树下。这个路
 径是写死的（macOS 是 /opt/macwave，Linux 是 /home/linuxwave/.linuxwave），
 没有配置文件，也搬不动。家目录下的路径写作 ~。加 --raw 只输出原样的绝对
 路径；`wave --prefix` 是 Homebrew 风格的简写，总是输出裸的绝对路径。
+`--raw` 在两种写法、任意位置都认（`wave --prefix --raw` 与 `wave prefix
+--raw` 等价）。
 .SH 选项
 .TP
 .B \-\-raw
@@ -19,6 +21,7 @@ wave-prefix-zh \- 打印 Summerwave 的安装根目录，可执行文件、链�
 wave prefix
 wave prefix --raw
 wave --prefix
+wave --prefix --raw
 cd "$(wave --prefix)"
 .fi
 .SH 另见

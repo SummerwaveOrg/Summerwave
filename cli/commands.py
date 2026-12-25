@@ -638,8 +638,8 @@ COMMANDS = (
         takes_input=True,
         listed=True,
         summary="Print the directory Summerwave is installed into (also `wave --prefix`)",
-        usage="wave prefix [--raw] | wave --prefix",
-        desc="Print Summerwave's install root, which is where the binaries, the links and the dependencies live. It is fixed: /opt/macwave on macOS and /home/linuxwave/.linuxwave on Linux, with no configuration file involved. A path under your home directory is shown with ~. With --raw it prints the absolute path as-is and nothing else. `wave --prefix` is the Homebrew-style shorthand and always prints the bare absolute path.",
+        usage="wave prefix [--raw] | wave --prefix [--raw]",
+        desc="Print Summerwave's install root, which is where the binaries, the links and the dependencies live. It is fixed: /opt/macwave on macOS and /home/linuxwave/.linuxwave on Linux, with no configuration file involved. A path under your home directory is shown with ~. With --raw it prints the absolute path as-is and nothing else. `wave --prefix` is the Homebrew-style shorthand and always prints the bare absolute path. `--raw` is accepted with either spelling and in any position.",
         flags=[
             ("--raw", "Print the absolute path as-is, with no emoji or colour (for scripts)"),
         ],
@@ -647,6 +647,7 @@ COMMANDS = (
             "wave prefix",
             "wave prefix --raw",
             "wave --prefix",
+            "wave --prefix --raw",
             "cd \"$(wave --prefix)\"",
         ],
     ),

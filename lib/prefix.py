@@ -13,6 +13,10 @@
 #   wave prefix --raw     → /opt/macwave      （不折、不带 🌊，给脚本用）
 #   wave --prefix         → /opt/macwave      （Homebrew 风格的裸路径，给脚本用）
 #
+# `prefix` 与 `--prefix` 是同一个命令的两种写法，`--raw` 在两种写法、任意位置
+# 都认：`wave --prefix --raw`、`wave prefix --raw`、`wave --raw --prefix` 与
+# `wave --raw prefix` 输出的都是同一条裸路径。
+#
 # `--raw` 只去掉 🌊 与颜色，不改变内容 —— 与 `wave mirror --raw` 一致。
 #
 # 刻意不接 `-s/--silent`：这条命令存在的目的就是输出，静默它等于把命令废掉，
@@ -69,17 +73,21 @@ def parse_args(words):
 
 def handle_prefix(input_string=""):
     words = input_string.split()
-    # 分发层传进来的是 "wave prefix …"；`--prefix` 则来自 wave.py 的提前拦截。
+    # 分发层传进来的是 "wave prefix …"；`--prefix` 则来自 cli/args.py 的提前拦截。
     if words and words[0] == "wave":
         words = words[1:]
+    # `prefix` 与 `--prefix` 认哪一个都行，`--raw` 放哪都认 —— 剩下的才是未知旗标。
     via_flag = False
-    if words and words[0] == "--prefix":
-        via_flag = True
-        words = words[1:]
-    elif words and words[0] == "prefix":
-        words = words[1:]
+    remaining = []
+    for word in words:
+        if word == "--prefix":
+            via_flag = True
+        elif word == "prefix" and not via_flag:
+            continue
+        else:
+            remaining.append(word)
 
-    raw = parse_args(words)
+    raw = parse_args(remaining)
     print(render(load_prefix(), raw=raw or via_flag))
     return 0
 

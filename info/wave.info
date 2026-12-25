@@ -108,7 +108,8 @@ store; nothing is compiled on the user's machine.
         your home directory is shown with ~. With --raw it prints
         the absolute path as-is and nothing else. `wave --prefix` is
         the Homebrew-style shorthand and always prints the bare
-        absolute path.
+        absolute path. `--raw` is accepted with either spelling and
+        in any position.
 * doctor::	Look for things that are already broken but rarely noticed:
         a version directory without its executable, a command a
         receipt records that is no longer linked (missed), a
@@ -1026,6 +1027,7 @@ and the dependencies live. It is fixed: /opt/macwave on macOS and
 involved. A path under your home directory is shown with ~. With --raw
 it prints the absolute path as-is and nothing else. `wave --prefix` is
 the Homebrew-style shorthand and always prints the bare absolute path.
+`--raw` is accepted with either spelling and in any position.
 
   --raw
       Print the absolute path as-is, with no emoji or colour (for
@@ -1036,6 +1038,7 @@ Examples:
      wave prefix
      wave prefix --raw
      wave --prefix
+     wave --prefix --raw
      cd "$(wave --prefix)"
 
 

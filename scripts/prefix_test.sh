@@ -6,7 +6,9 @@
 #   1. 默认输出带 🌊，内容是写死的安装根（MACWAVE_TEST 下映射进测试根）；
 #   2. `--raw` 与 Homebrew 风格的 `wave --prefix` 输出**原样**的绝对路径 ——
 #      不折 ~、不带 🌊、不带颜色，因为 `~` 只在词首、未加引号时才展开，
-#      `cd "$(wave --prefix)"` 会把它当字面量；
+#      `cd "$(wave --prefix)"` 会把它当字面量；`wave --prefix --raw`、
+#      `wave prefix --raw`、`wave --raw --prefix` 与 `wave --raw prefix`
+#      都是同一份输出（`--raw` 在两种写法、任意位置都认）；
 #   3. `--set` 已经删除：路径写死，搬不动，命令必须明确报错而不是静默忽略；
 #   4. 未知旗标指向 --help；`-s/--silent` 不许用在 prefix 上（这条命令存在的
 #      意义就是输出，静默它等于把命令废掉）。
@@ -96,6 +98,22 @@ if [[ "$FLAG_OUT" == *"🌊"* || "$FLAG_OUT" == *$'\033'* ]]; then
 else
     pass "wave --prefix 不带 🌊、不带颜色"
 fi
+
+# `--raw` 在两种写法、任意位置都认，输出与 `wave --prefix` 逐字相同
+check_raw_form() {
+    local form="$1" out
+    # shellcheck disable=SC2086  # 这里就是要按空格拆成多个 argv
+    out="$(run_wave $form 2>&1)"
+    if [[ "$out" == "$FLAG_OUT" ]]; then
+        pass "wave $form 与 wave --prefix 输出相同"
+    else
+        fail "wave $form 输出不对：$out"
+    fi
+}
+check_raw_form "--prefix --raw"
+check_raw_form "prefix --raw"
+check_raw_form "--raw --prefix"
+check_raw_form "--raw prefix"
 
 echo
 echo "========== 2. 配置文件不再影响结果 =========="

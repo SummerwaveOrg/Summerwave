@@ -156,7 +156,9 @@ COMMANDS_ZH = {
                 "这个路径是写死的（macOS 是 /opt/macwave，Linux 是"
                 " /home/linuxwave/.linuxwave），没有配置文件，也搬不动。"
                 "家目录下的路径写作 ~。加 --raw 只输出原样的绝对路径；"
-                "`wave --prefix` 是 Homebrew 风格的简写，总是输出裸的绝对路径。",
+                "`wave --prefix` 是 Homebrew 风格的简写，总是输出裸的绝对路径。"
+                "`--raw` 在两种写法、任意位置都认（`wave --prefix --raw` 与"
+                " `wave prefix --raw` 等价）。",
         "flags": {
             "--raw": "输出原样的绝对路径，不带 🌊 与颜色（给脚本用）",
         },
