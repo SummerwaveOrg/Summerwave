@@ -87,6 +87,51 @@ def verify(script, signature, pub):
             return "exit"
 
 
+def make_gpg_artifacts(base):
+    """One-off Ed25519 key pair -> (detached signature path, public key path).
+
+    Returns (None, None) when gpg / gpg-agent cannot run here. The agent is
+    launched explicitly: the sandboxed gpg cannot auto-start it.
+    """
+    agent = shutil.which("gpg-agent")
+    if not shutil.which("gpg") or not agent:
+        return None, None
+    home = base / "gnupg"
+    home.mkdir(mode=0o700, parents=True)
+    environment = dict(os.environ, GNUPGHOME=str(home), LC_ALL="C")
+    started = subprocess.run([agent, "--homedir", str(home), "--daemon"],
+                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL, timeout=30)
+    if started.returncode != 0:
+        return None, None
+    try:
+        uid = "RSA Cross Test <cross@example.invalid>"
+        generated = subprocess.run(
+            ["gpg", "--batch", "--no-tty", "--passphrase", "",
+             "--pinentry-mode", "loopback", "--quick-generate-key",
+             uid, "ed25519", "sign", "0"],
+            capture_output=True, text=True, env=environment, timeout=60)
+        if generated.returncode != 0:
+            return None, None
+        signature_path = base / "data.gpg.sig"
+        signed = subprocess.run(
+            ["gpg", "--batch", "--no-tty", "--yes", "--armor", "--detach-sign",
+             "--local-user", uid, "--output", str(signature_path), str(data)],
+            capture_output=True, text=True, env=environment, timeout=60)
+        exported = subprocess.run(
+            ["gpg", "--batch", "--no-tty", "--armor", "--export", uid],
+            capture_output=True, text=True, env=environment, timeout=30)
+        if signed.returncode != 0 or exported.returncode != 0 or not exported.stdout:
+            return None, None
+        public_path = base / "gpg-public.asc"
+        public_path.write_text(exported.stdout, encoding="utf-8")
+        return signature_path, public_path
+    finally:
+        subprocess.run([agent, "--homedir", str(home), "--kill"],
+                       stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                       stderr=subprocess.DEVNULL, timeout=30)
+
+
 data = work / "install.sh"
 data.write_text("#!/bin/bash\necho test installer\n", encoding="utf-8")
 tampered = work / "install.tampered.sh"
@@ -161,6 +206,20 @@ if generated:
            verify(str(data), str(garbage_sig), str(pub_a)), False)
     expect("missing installer file -> False",
            verify(str(work / "no-such-installer.sh"), str(sig_a), str(pub_a)), False)
+
+    # Type confusion: a GPG signature or a GPG public key handed to the RSA
+    # verifier must answer False, never a weak pass.
+    gpg_sig, gpg_pub = make_gpg_artifacts(work)
+    if gpg_sig:
+        expect("GPG signature handed to the RSA verifier -> False",
+               verify(str(data), str(gpg_sig), str(pub_a)), False)
+        expect("GPG public key handed as the RSA public key -> False",
+               verify(str(data), str(sig_a), str(gpg_pub)), False)
+    else:
+        emit("SKIP", "GPG signature handed to the RSA verifier -> False",
+             "gpg or gpg-agent cannot generate a key here")
+        emit("SKIP", "GPG public key handed as the RSA public key -> False",
+             "gpg or gpg-agent cannot generate a key here")
 else:
     for label in (
         "correct key + matching signature -> True",
@@ -174,6 +233,8 @@ else:
         "empty signature file -> False",
         "malformed signature file -> False",
         "missing installer file -> False",
+        "GPG signature handed to the RSA verifier -> False",
+        "GPG public key handed as the RSA public key -> False",
     ):
         emit("SKIP", label, "no usable openssl to generate keys")
 

@@ -229,8 +229,8 @@ shell 脚本按解释器区分后缀：`/bin/bash` 用 `.bash`、zsh 用 `.zsh`�
 | `audit_deps.py` | 数据审计：检查数据完整性，或把已装产物的实际动态库引用与声明对比 |
 | `LOCAL-cache_probe.py` | 开发机排障，不参与 CI（`LOCAL-` 前缀的文件只在本机，被 `.gitignore` 忽略）：探测 DeepSeek 前缀缓存是否生效，四条已知形状的请求把「缓存命中率掉了」分清是平台侧还是 agent 客户端（头部注入动态内容 / 自动摘要 / 中途改规则）。key 只从 `DEEPSEEK_API_KEY` 读 |
 | `linksafety_test.bash` | 产物里的符号链接：树内与系统位置放行、越界拒绝（绝对路径 / 相对爬出 / 指向目录 / 悬空但指向外面）、真实漏斗拒绝且不留半成品、合法产物不被误杀 |
-| `gpg_test.bash` | `net/signature.py` 的密钥语义：公钥正确 / 缺失 / 错误、签名缺失 / 空 / 不匹配、`no-gpg` 优先级、`PINNED_FINGERPRINTS` 只信白名单里的钥匙、仓库钥匙指纹在名单里。离线（临时 GNUPGHOME；无 gpg 时记 SKIP） |
-| `rsa_test.bash` | `lib/selfupdate.py` 的 RSA 验签：正确钥匙 / 错钥 / 缺失 / 空 / 畸形钥匙、签名缺失 / 空 / 畸形、缺失安装器都返回 False 而不是「过」；`_trusted_pub()` 用内置锚点、`MACWAVE_RSA_PUB` 可覆盖、树里 `Keys/` 的钥匙不被信任。离线 |
+| `gpg_test.bash` | `net/signature.py` 的密钥语义：公钥正确 / 缺失 / 错误、签名缺失 / 空 / 不匹配、`no-gpg` 优先级、`PINNED_FINGERPRINTS` 只信白名单里的钥匙、仓库钥匙指纹在名单里，以及**算法混淆**：RSA 签名或 RSA 公钥塞进 GPG 验签一律 `bad-signature`。离线（临时 GNUPGHOME；无 gpg 时记 SKIP） |
+| `rsa_test.bash` | `lib/selfupdate.py` 的 RSA 验签：正确钥匙 / 错钥 / 缺失 / 空 / 畸形钥匙、签名缺失 / 空 / 畸形、缺失安装器都返回 False 而不是「过」；`_trusted_pub()` 用内置锚点、`MACWAVE_RSA_PUB` 可覆盖、树里 `Keys/` 的钥匙不被信任；**算法混淆**：GPG 签名或 GPG 公钥交给 RSA 验签一律 `False`。离线 |
 | `minos_test.bash` | `min_os`（实验性，MacWave 4.3 转正）：版本串解析（位数不同也比）、低于声明才提醒、字段缺失必须静默、非交互往安全侧倒、`--force` 越过、info 三种格式里没有声明时不出现、回填脚本幂等。离线 |
 | `structure_test.bash` | 项目结构自检：`scripts/components.txt` 里的每个组件，`wave.py` 都建了 sys.path、`install.sh` 都建了目录、CI 都覆盖；并且脚本与 CI 里不许再手写一份「lib pkg surfboard」 |
 | `net_policy_test.bash` | 传输层契约（AST，不是 grep）：每个 `requests` 调用都带 `**tls.request_kwargs()`、每个 `urlopen` 都带 `**tls.urlopen_kwargs()`、每个 `curl` 都有超时且 SSL 旗标只来自 `tls.curl_flags()`、SSL 开关只出现在 `net/tls.py` |

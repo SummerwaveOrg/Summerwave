@@ -183,6 +183,8 @@ if not has_keys:
         "tampered data with the right key -> bad-signature",
         "signature made by another key -> bad-signature",
         "two keys, one right -> ok (any trusted key may verify)",
+        "RSA signature handed to the GPG verifier -> bad-signature",
+        "RSA public key planted in Keys/*.asc is not a GPG key -> bad-signature",
         "no gpg on PATH -> no-gpg (with keys and signature present)",
         "pinned filter keeps the matching key",
         "pinned filter drops the untrusted (wrong) key -> no-keys",
@@ -284,6 +286,35 @@ if has_keys:
     expect("signature made by another key -> bad-signature", outcome, signature.BAD_SIGNATURE)
     outcome, _ = signature.verify_detached(data, sig_good, str(prefix_both))
     expect("two keys, one right -> ok (any trusted key may verify)", outcome, signature.OK)
+
+    # Type confusion: a signature / key made for the other algorithm (RSA) must
+    # be rejected by the GPG verifier, never mistaken for a weak-but-valid one.
+    openssl = shutil.which("openssl")
+    if openssl:
+        rsa_priv = work / "rsa-private.pem"
+        rsa_pub_pem = work / "rsa-public.pem"
+        rsa_sig = work / "data.rsa.sig"
+        subprocess.run([openssl, "genpkey", "-algorithm", "RSA",
+                        "-pkeyopt", "rsa_keygen_bits:2048", "-out", str(rsa_priv)],
+                       check=True, capture_output=True, timeout=120)
+        subprocess.run([openssl, "pkey", "-in", str(rsa_priv), "-pubout",
+                        "-out", str(rsa_pub_pem)],
+                       check=True, capture_output=True, timeout=60)
+        subprocess.run([openssl, "dgst", "-sha256", "-sign", str(rsa_priv),
+                        "-out", str(rsa_sig), str(data)],
+                       check=True, capture_output=True, timeout=60)
+        outcome, _ = signature.verify_detached(data, rsa_sig, str(prefix_good))
+        expect("RSA signature handed to the GPG verifier -> bad-signature",
+               outcome, signature.BAD_SIGNATURE)
+        prefix_rsa_key = prefix_with(
+            "prefix-rsa-key", {"macwave-rsa.pub.asc": rsa_pub_pem.read_bytes()})
+        outcome, _ = signature.verify_detached(data, sig_good, str(prefix_rsa_key))
+        expect("RSA public key planted in Keys/*.asc is not a GPG key -> bad-signature",
+               outcome, signature.BAD_SIGNATURE)
+    else:
+        emit("SKIP", "RSA signature handed to the GPG verifier -> bad-signature", "no openssl")
+        emit("SKIP", "RSA public key planted in Keys/*.asc is not a GPG key -> bad-signature",
+             "no openssl")
 
     # no gpg on PATH, everything else fine -> no-gpg
     os.environ["PATH"] = str(empty_bin)
