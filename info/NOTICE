@@ -4,8 +4,8 @@ Copyright 2026 Summerwave Team
 This product is licensed under the Apache License, Version 2.0.
 See the LICENSE file for the full text.
 
-Releases 1.0.0 to 4.5.2 were published under the MIT License and remain under
-it; the Apache License above applies from 4.6.0 onwards. Already published
+Releases 1.0.0 to 4.5.2 (legacy MacWave/LinuxWave) were published under the MIT License and remain under
+it; the Apache License above applies from 4.6.0 (legacy MacWave/LinuxWave) onwards. Already published
 releases are not relicensed retroactively.
 
 Summerwave installs and redistributes third-party software. Each package keeps
