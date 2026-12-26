@@ -6,7 +6,7 @@ read by scripts and by AI agents without filtering.
 ## 1. Layout and naming
 
 - Tests live in `test/<group>/`, grouped by the component under test:
-  `cli/`, `config/`, `net/`, `install/`, `index/`, `release/`, `meta/`.
+  `cli/`, `config/`, `net/`, `install/`, `index/`, `release/`, `security/`, `meta/`.
 - Shell scripts carry the interpreter in the extension:
   shell tests use `*.bash` (for `/bin/bash`) or `*.zsh` (for zsh); Python tests use `*.py`.
 ### Running tests

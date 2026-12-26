@@ -365,6 +365,14 @@ jobs:
         run: |
           /bin/bash test/release/signature_test.bash
 
+      # 密钥语义各一条：GPG（net/signature.py）与 RSA（lib/selfupdate.py），
+      # 覆盖「密钥正确 / 缺失 / 错误」「签名缺失 / 不匹配」「锚点不被树里的钥匙顶替」。
+      # 纯离线（临时钥匙环 + 现成 openssl）；没有 gpg / gpg-agent 时 GPG 那条记 SKIP。
+      - name: Run security key tests
+        run: |
+          /bin/bash test/security/gpg_test.bash
+          /bin/bash test/security/rsa_test.bash
+
       # 证书失败的分诊：同一句 "SSL error" 不许对应同一条建议（过期 / 自签 /
       # 链不完整 / 主机名 / 纯网络，五种下一步完全不同）。只做字符串分类，离线。
       - name: Run certificate diagnostics test

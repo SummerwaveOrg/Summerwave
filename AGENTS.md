@@ -75,6 +75,9 @@ PYTHON=/path/to/python3 /bin/bash test/config/errorcode_test.bash   # 换成带 
   - `test/install/format_test.bash`：要联网（真索引 + 真产物），探不通索引会自行跳过。
   - `test/meta/depsync_test.bash`、`test/meta/markdown_test.bash`、`test/meta/docs_test.bash`：
     纯离线秒级，改依赖清单或文档后先跑这三条。
+  - `test/security/gpg_test.bash`、`test/security/rsa_test.bash`：纯离线，钥匙现生成；
+    改 `Keys/`、`net/signature.py`、`lib/selfupdate.py` 或 `scripts/embed_rsa_pub.py` 后必跑。
+    没有 gpg / gpg-agent 时 GPG 那条的钥匙相关断言记 SKIP（缺失/无 gpg 的仍会跑）。
 - macOS 专属 4 条（Linux 上别在 CI 跑；`run.zsh --no-skip` 可强跑）：
   `test/install/sandbox_test.bash`、`test/release/prepare_bottle_test.bash`、
   `test/release/relocate_test.bash`、`test/net/tls_test.bash`。
@@ -99,6 +102,8 @@ PYTHON=/path/to/python3 /bin/bash test/config/errorcode_test.bash   # 换成带 
   `random_test.py` `resume_test.bash` `sandbox_test.bash` `selfupdate_test.bash`
   `tree_reinstall_test.bash` `unarchive_test.bash` `uninstall_gate_test.bash` `upgrade_test.bash`
 - `test/meta/`：`depsync_test.bash` `docs_test.bash` `markdown_test.bash` `structure_test.bash`
+- `test/security/`：`gpg_test.bash`（OpenPGP，`net/signature.py`：钥匙正确/缺失/错误、签名缺失/不匹配、指纹白名单）
+  `rsa_test.bash`（RSA，`lib/selfupdate.py`：钥匙正确/缺失/错误、签名缺失/不匹配、锚点）
 - `test/net/`：`domains_test.bash` `net_policy_test.bash` `network_flags_test.bash`
   `openssl_cli_test.bash` `tls_test.bash`
 - `test/release/`：`apply_rebuilt_test.bash` `build_installer_test.bash` `prepare_bottle_test.bash`

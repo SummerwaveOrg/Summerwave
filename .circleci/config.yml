@@ -120,6 +120,14 @@ jobs:
           command: /bin/bash test/release/signature_test.bash
 
       - run:
+          name: Security key tests
+          # 密钥正确 / 缺失 / 错误：GPG（net/signature.py）与 RSA（lib/selfupdate.py）。
+          # 离线：临时钥匙环 + 现成 openssl。镜像里没有 gpg / gpg-agent 时 GPG 那条记 SKIP。
+          command: |
+            /bin/bash test/security/gpg_test.bash
+            /bin/bash test/security/rsa_test.bash
+
+      - run:
           name: Certificate failure diagnostics
           # 证书失败要按类型给下一步：过期 / 自签 / 链不完整 / 主机名 / 纯网络。
           # 分诊靠错误文本，措辞一改就会走散，而这类路径平时根本跑不到。
