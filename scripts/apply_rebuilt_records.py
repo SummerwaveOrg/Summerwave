@@ -78,7 +78,9 @@ def archive_shape(path):
                 if member.isfile():
                     top.append(name)
                 continue
-            if name.startswith("bin/") and member.isfile():
+            # bin/<名> 可以是符号链接（pwsh：`bin/pwsh -> ../pwsh`），tar 里
+            # symlink 的 isfile() 是 False —— 只认普通文件会把整树包误判成 binary。
+            if name.startswith("bin/") and (member.isfile() or member.issym()):
                 has_bin = True
     return has_bin, top
 

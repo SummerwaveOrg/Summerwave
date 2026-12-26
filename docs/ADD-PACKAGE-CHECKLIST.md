@@ -1,6 +1,6 @@
 # 添加软件包检查清单
 
-这份文档只讲一件事：**把一个新软件包加进 MacWave 时按什么顺序做、每步怎么验**。
+这份文档只讲一件事：**把一个新软件包加进 Summerwave 时按什么顺序做、每步怎么验**。
 每一条都对应一次真实踩过的坑，写在「为什么」里。
 
 配套文档：[RELEASE-CHECKLIST.md](./RELEASE-CHECKLIST.md)（发版本）、
@@ -9,7 +9,7 @@
 
 ---
 
-## 零、先认清一件事：一个软件包同时存在于五到六个地方
+## 零、先认清一件事：一个软件包同时存在于五到七个地方
 
 > **加包和发版都要动官网，而且动的是不同的地方**（2026-11-24 漏过一次）：
 >
@@ -25,18 +25,18 @@
 
 | # | 位置 | 谁读它 | 漏了的后果 |
 | --- | --- | --- | --- |
-| 1 | `infosource/pkg/pkginfo/<包名>/` | `wave install` / `search` / `info` | 装不上，或装到一半 404 |
+| 1 | `SeaLane/<包名>/`（`_<包名>@common` 与 `_<包名>@<版本>.<os>-<arch>`） | `wave install` / `search` / `info` | 装不上，或装到一半 404 |
 | 2 | **Bottle 仓库的 Release（tag = 包名）** | `wave install` 的下载步骤 | 索引有记录但下不到文件 |
 | 3 | `SeaLane/README.md` 的 Supported Packages | 人 | 说明与事实不符 |
-| 4 | **`MacWave/README.md` + `README.zh-Hans.md`** | 人 | 同上，中英各一份 |
+| 4 | **`Summerwave/README.md` + `Summerwave/README.zh-Hans.md`** | 人 | 同上，中英各一份 |
 | 5 | **`Pages/index.html`（summerwave.org）** | 人 | 官网清单少一个包 |
-| 6 | **recipe 与产物**（recipe 在 `SummerwaveOrg/Ports`；历史产物在 `MacWaveOrg/Ports` 的 Release） | 人、审计 | 只有自建包才有这一处；缺了等于自建产物没有溯源（见[五之二](#五之二自建包上游不发-macos-产物怎么办)） |
+| 6 | **recipe 与产物**（recipe 在 `SummerwaveOrg/Ports`；历史产物在已归档的 `MacWaveOrg/Ports` 的 Release） | 人、审计 | 只有自建包才有这一处；缺了等于自建产物没有溯源（见[五之二](#五之二自建包上游不发-macos-产物怎么办)） |
 
-第 3、4、5 处是**同一份清单的三个副本**，格式一字不差。改就要三处一起改，
+第 3、4、5 处是**同一份清单的四个副本**（三份 README + 官网），内容一字不差。改就要四处一起改，
 下面第 6 步给了自动核对的办法。第 6 处只对自建包存在 —— 上游发了 macOS 产物的
 包不需要它。
 
-> 这三份副本是同形的，所以它们**必然**会一起落后 —— MacWave 4.1.4 发布时官网还停在
+> 这几份副本是同形的，所以它们**必然**会一起落后 —— 4.1.4 发布时官网还停在
 > 24 个包，而索引里已经有 33 个。谁也没错，只是没人记得改。
 
 ---
@@ -94,10 +94,10 @@ Foundation / GNU Project）的，包名与 `bin_name` 都加 `g`：`gtar` / `gpa
 最后一条的依据是 `rg`：包名与二进制名一致（`ripgrep` 的包名就是 `rg`）。
 
 ```bash
-# 加完包之后，一次核对全部，不该有任何输出
+# cd ~/Projects/SummerwaveOrg/SeaLane；加完包之后一次核对全部，不该有任何输出
 python3 - <<'PY'
 import re, pathlib
-root = pathlib.Path("pkg/pkginfo")
+root = pathlib.Path(".")
 for d in sorted(p for p in root.iterdir() if p.is_dir()):
     common = d / f"_{d.name}@common"
     if not common.exists():
@@ -124,7 +124,7 @@ curl 上游 Release 的 `digest` 字段或 `sha256sums.txt`：
 
 有两种情况本机会真的把产物拉下来：上游没有 `digest`（只能自己算），或者要补
 `min_os`（它只存在于 Mach-O 的 `LC_BUILD_VERSION` 里，见
-`scripts/backfill_min_os_from_bottle.py`）。这些文件不要丢在临时目录里等系统清理，
+`SeaLane/scripts/backfill_min_os_from_bottle.py`）。这些文件不要丢在临时目录里等系统清理，
 装成命令，顺手就能用：
 
 | 本机 | 放到 | 为什么 |
@@ -139,11 +139,11 @@ curl 上游 Release 的 `digest` 字段或 `sha256sums.txt`：
 ### 3. 这个包有没有依赖
 
 需要动态库的包要在 `deps` 字段登记，否则装完跑不起来。`deps` 写在**版本记录**里
-（不是 `@common`），格式是引号包起来的多行列表：
+（不是 `@common`），格式是引号包起来的列表，跨行时只声明一次、后续行与首个引号对齐：
 
 ```
-deps: "
-    libfoo@1.2.3"
+deps: "libfoo@1.2.3"
+      "libbar@2.0.0"
 ```
 
 ---
@@ -168,7 +168,8 @@ git -C ../SeaLane commit -am 'feat(index): 回填新版本的 sha256/file' && gi
 ssh <镜像> /root/mirror-sync/sync-run.sh
 
 # 4. 真装一次新版本（沙箱即可，别碰 /opt/macwave）
-MACWAVE_TEST=/tmp/s1 bash install.sh --ci && MACWAVE_TEST=/tmp/s1 /tmp/s1/opt/macwave/lib/wave install <名>@<新版本>
+SUMMERWAVE_TEST=/tmp/s1 /bin/bash lib/install.sh --ci && \
+  SUMMERWAVE_TEST=/tmp/s1 /tmp/s1/opt/macwave/lib/wave install <名>@<新版本>
 ```
 
 几个坑，`fill_missing_artifacts.py` 已经替你处理，但看日志时要认得出：
@@ -187,8 +188,10 @@ MACWAVE_TEST=/tmp/s1 bash install.sh --ci && MACWAVE_TEST=/tmp/s1 /tmp/s1/opt/ma
 
 三条规矩：
 
-1. **我们自己编的包**守地板：`arm64 = 15.0`、`amd64 = 12.0`
-   （`SummerwaveOrg/Ports` 的 `scripts/build-env.sh` 的 `MW_DEPLOYMENT_TARGET_*`）。
+1. **我们自己编的包**守构建地板：`arm64 = 15.0`、`amd64 = 12.0`
+   （`SummerwaveOrg/Ports` 的 `scripts/build-env.sh` 的 `MW_DEPLOYMENT_TARGET_ARM64` /
+   `MW_DEPLOYMENT_TARGET_X86_64`）。客户端自身的系统下限由 `config/platforminfo.py`
+   的 `MIN_SUPPORTED_OS` 决定（`arm64 = 15.0`、`amd64 = 13.0`），比构建地板更严。
 2. **上游产物**的部署目标是别人的构建机定的，我们改不了 —— 只能在索引记录里
    如实写 `min_os`，让客户端在旧系统上给出提示。
 3. `min_os` 缺失而产物实际要更高系统 = **谎报兼容性**，是最该修的一种。
@@ -198,7 +201,7 @@ MACWAVE_TEST=/tmp/s1 bash install.sh --ci && MACWAVE_TEST=/tmp/s1 /tmp/s1/opt/ma
 ```bash
 # 只看有没有问题
 python3 scripts/audit_min_os.py --mirror /www/wwwroot/mirror.repohub.top/Summerwave \
-    --arch arm64 --infosource <镜像>/sealane/HEAD
+    --arch arm64 --infosource /www/wwwroot/mirror.repohub.top/Summerwave/sealane/HEAD
 
 # 让工具告诉你每条记录该写什么（只提「地板上方」的那类，其余是噪音）
 python3 scripts/audit_min_os.py --mirror <镜像> --arch amd64 \
@@ -209,14 +212,14 @@ python3 scripts/audit_min_os.py --mirror <镜像> --arch amd64 \
 照着回填索引即可。**不要**给「地板上方本来就能跑」的产物加 `min_os` —— 那只会让
 客户端去警告早就停更的系统。
 
-`mirror-sync.sh` 第 7 步会自动跑这一层，有一条不合规就让同步失败。真跑（不只是
+`scripts/mirror-sync/mirror-sync.sh` 第 7 步会自动跑这一层，有一条不合规就让同步失败。真跑（不只是
 声明对得上）仍然只能靠 CI 的 `min-os-smoke`（钉死 `macos-15`）或在旧机器上装一遍。
 
 ## 三、正确的顺序
 
 ### 第 1 步：查清上游的下载地址
 
-每个版本记录需要 `url`（`https://` 开头）与 `file`（上游原始文件名）。
+每个版本记录需要 `url`（`https://` 开头，指上游源，审计与制作 Bottle 用；客户端不从它下载）与 `file`（统一为 `<包名>@<版本>.<os>-<arch>.tar.bz2`）。
 
 ```bash
 gh release view <tag> -R <owner>/<repo> --json assets \
@@ -232,9 +235,11 @@ gh release view <tag> -R <owner>/<repo> --json assets \
 ### 第 2 步：写索引记录
 
 ```
-infosource/pkg/pkginfo/<包名>/_<包名>@common
-infosource/pkg/pkginfo/<包名>/_<包名>@<版本>.<os>-<arch>
+SeaLane/<包名>/_<包名>@common
+SeaLane/<包名>/_<包名>@<版本>.<os>-<arch>
 ```
+
+字段格式的最终契约在 `SeaLane/CONTRACT.md`（`AGENTS.md` 软链到它）；下面是写入时的要点。
 
 **索引不再按架构分目录**：单远端，架构写在记录名（和产物名）的瓶子标签里。
 词表只有 `macos|linux` + `arm64|amd64`（`x86_64` 归一成 `amd64`），由
@@ -242,9 +247,10 @@ infosource/pkg/pkginfo/<包名>/_<包名>@<版本>.<os>-<arch>
 所以同一个包的两个架构是**同一个目录下的两条记录**：
 `_delta@0.20.1.macos-arm64` 与 `_delta@0.20.1.macos-amd64`。
 
-`_<包名>@common`（两个架构共用一份）：
+`_<包名>@common`（各平台共用一份）：
 
 ```
+kind: "pkg"
 des: "A syntax-highlighting pager for git, diff, grep, rg --json, and blame output"
 hom: "https://dandavison.github.io/delta/"
 lic: "MIT"
@@ -256,15 +262,17 @@ bin_name: "delta"
 
 ```
 sha256: "<64 位小写十六进制>"
-file: "delta-0.20.1-aarch64-apple-darwin.tar.gz"
+file: "delta@0.20.1.macos-arm64.tar.bz2"
 url: "https://github.com/dandavison/delta/releases/download/0.20.1/delta-0.20.1-aarch64-apple-darwin.tar.gz"
 ```
 
 要点：
 
+- `kind` 只能是 `"pkg"`（用 `bin_name`）或 `"deps"`（用 `dep_name`），且必须等于目录名
 - `aut` 写**上游作者**，会原样出现在四份清单里
 - 上游没有官方 digest 时，`sha256` 先写 64 个 `0`，第 3 步会把它换掉
-- 不要留空字段，也不要省略 `bin_name`
+- 不要留空字段，也不要省略 `bin_name` / `kind`
+- `file` 一律是 `<包名>@<版本>.<os>-<arch>.tar.bz2`；`url` 只用于审计与制作 Bottle（契约见 `SeaLane/CONTRACT.md`）
 - 别名是可选的：在 `_<包名>@common` 加 `aliases: "openjdk"`（多个就照 `deps` 的
   多行引号写法），并同步在索引根的 `ALIASES.toml`（`[aliases]` 表）里加一行
   `openjdk = "java"`。别名只用于
@@ -310,18 +318,18 @@ Actions → Sync payloads → Run workflow
 
 ```
 Bottle Release tag  = <包名>
-资产名              = <包名>@<版本>.<os>-<arch><扩展名>   例：delta@0.20.1.macos-arm64.tar.gz
+资产名              = <包名>@<版本>.<os>-<arch>.tar.bz2   例：delta@0.20.1.macos-arm64.tar.bz2
 ```
 
-回读校验，**三个架构的文件都要对得上**：
+回读校验，**该包所有平台的产物都要对得上**：
 
 ```bash
 PKG=delta
-for asset in $(gh release view "$PKG" -R MacWaveOrg/Bottle --json assets --jq '.assets[].name'); do
+for asset in $(gh release view "$PKG" -R SummerwaveOrg/Bottle --json assets --jq '.assets[].name'); do
   printf '%-40s ' "$asset"
   echo "$asset" | grep -q "@" && echo "ok"
 done
-gh release view "$PKG" -R MacWaveOrg/Bottle --json assets --jq '.assets[].size'
+gh release view "$PKG" -R SummerwaveOrg/Bottle --json assets --jq '.assets[].size'
 ```
 
 包名改过名时（`skim` → `sk`）：新建一个 tag = 新包名的 Release。
@@ -409,8 +417,8 @@ arch -x86_64 ./cmake/4.5.1/bin/cmake --version
 | 文件 | 位置 |
 | --- | --- |
 | `SeaLane/README.md` | `# 🌊 Supported Packages` → `(Listed in alphabetical order)` 之后的代码块 |
-| `MacWave/README.md` | `## 🌊 Supported Packages` → `(Listed in alphabetical order)` 之后 |
-| `MacWave/README.zh-Hans.md` | `## 🌊 支持的软件包` → `（按字母顺序排列）` 之后 |
+| `Summerwave/README.md` | `## 🌊 Supported Packages` → `(Listed in alphabetical order)` 之后 |
+| `Summerwave/README.zh-Hans.md` | `## 🌊 支持的软件包` → `（按字母顺序排列）` 之后 |
 | **`Pages/index.html`** | `Supported Packages` 标题之后 `<div class="pkg-list">` 与它对应的 `</div>` 之间的 `<span>` 列表 |
 
 不要手打。从左对齐的码块里删掉多余空格、重新对齐很费神，而且几处对不齐就看不出来。
@@ -425,17 +433,19 @@ import re, pathlib
 SIMPLE = {"jq": "Stephen Dolan, Nicolas Williams, et al.",
           "tree": "Steve Baker, Thomas Moore, et al."}
 
-root = pathlib.Path("pkg/pkginfo")           # 单目录，架构在记录名里
+root = pathlib.Path(".")                     # 在 SeaLane 仓库根执行
 rows = []
 for d in sorted(p for p in root.iterdir() if p.is_dir()):
     if d.name.startswith("test_"):           # 测试包不进清单
         continue
-    aut = ""
     common = d / f"_{d.name}@common"
-    if common.exists():
-        m = re.search(r'^aut:\s*"([^"]*)"', common.read_text(), re.M)
-        if m:
-            aut = m.group(1)
+    if not common.exists():                  # docs/、scripts/ 不是包
+        continue
+    text = common.read_text()
+    if not re.search(r'^kind:\s*"pkg"', text, re.M):
+        continue                             # 依赖（kind: "deps"）不进清单
+    m = re.search(r'^aut:\s*"([^"]*)"', text, re.M)
+    aut = m.group(1) if m else ""
     rows.append((d.name, SIMPLE.get(d.name, aut)))
 
 width = max(len(n) for n, _ in rows) + 2
@@ -450,7 +460,7 @@ PY
 改完一次核对全部四处（README 之间逐行比，官网比包名序列，最后与索引集合比）：
 
 ```bash
-cd ~/Projects/MacWaveOrg
+cd ~/Projects/SummerwaveOrg
 python3 - <<'PY'
 import pathlib, re
 
@@ -471,8 +481,8 @@ def site_rows(path):
 
 
 readmes = {
-    "MacWave/README.md": readme_rows("MacWave/README.md", "(Listed in alphabetical order)"),
-    "MacWave/README.zh-Hans.md": readme_rows("MacWave/README.zh-Hans.md", "（按字母顺序排列）"),
+    "Summerwave/README.md": readme_rows("Summerwave/README.md", "(Listed in alphabetical order)"),
+    "Summerwave/README.zh-Hans.md": readme_rows("Summerwave/README.zh-Hans.md", "（按字母顺序排列）"),
     "SeaLane/README.md": readme_rows("SeaLane/README.md", "(Listed in alphabetical order)"),
 }
 ref_name, ref = next(iter(readmes.items()))
@@ -484,8 +494,14 @@ site = site_rows("Pages/index.html")
 print(f"{'Pages/index.html':<32} {len(site):>2} 行  "
       f"{'与 README 一致' if site == names else '不一致 ← 与 README'}")
 
-real = sorted(p.name for p in pathlib.Path("infosource/pkg/pkginfo").iterdir()
-              if p.is_dir() and not p.name.startswith("test_"))
+def is_pkg(d):
+    common = d / f"_{d.name}@common"
+    return common.exists() and re.search(r'^kind:\s*"pkg"', common.read_text(), re.M)
+
+
+sealane = pathlib.Path("SeaLane")
+real = sorted(p.name for p in sealane.iterdir()
+              if p.is_dir() and not p.name.startswith("test_") and is_pkg(p))
 print("清单缺:", [x for x in real if x not in site])
 print("清单多:", [x for x in site if x not in real])
 print("按字母序:", site == sorted(site))
@@ -498,17 +514,17 @@ PY
 # 索引 + 它的 README
 cd ~/Projects/SummerwaveOrg/SeaLane && git add -A && git commit -m "Add <包名>" && git push origin main
 
-# MacWave 的两份 README
+# Summerwave 的两份 README
 cd ~/Projects/SummerwaveOrg/Summerwave && git add README.md README.zh-Hans.md && git commit -m "List <包名>" && git push origin <分支>
 
 # 官网：推上去就自动部署（build_type: legacy，无需手动）
-cd ~/Projects/MacWaveOrg/Pages && git add index.html && git commit -m "List <包名>" && git push origin main
+cd ~/Projects/SummerwaveOrg/Pages && git add index.html && git commit -m "List <包名>" && git push origin main
 ```
 
 `summerwave.org` 是 GitHub Pages，推送后自动构建，约 1～3 分钟。确认：
 
 ```bash
-gh api repos/MacWaveOrg/Pages/pages --jq .status     # 等到 built
+gh api repos/SummerwaveOrg/Pages/pages --jq .status     # 等到 built
 curl -s https://summerwave.org/ | grep -c "<包名>"
 ```
 
@@ -581,8 +597,8 @@ gh release list -R <owner>/<repo> --limit 40 --json tagName,publishedAt,isPrerel
 
 | 放哪 | 放什么 | 谁读 |
 | --- | --- | --- |
-| **`SummerwaveOrg/Ports`**（独立仓库；历史产物在 `MacWaveOrg/Ports` 的 Release） | 构建脚本 + recipe | 人、审计 |
-| **`MacWaveOrg/Bottle`** 的 Release（tag = 包名） | 同样两个架构的产物，文件名按 `<包名>@<版本>.<架构>` | **客户端与镜像** |
+| **`SummerwaveOrg/Ports`**（独立仓库；历史产物在已归档的 `MacWaveOrg/Ports` 的 Release） | 构建脚本 + recipe | 人、审计 |
+| **`SummerwaveOrg/Bottle`** 的 Release（tag = 包名） | 所有平台的产物，文件名按 `<包名>@<版本>.<os>-<arch>.tar.bz2` | **客户端与镜像** |
 
 **这不是重复劳动，是硬约束。** 客户端的取件地址是拼出来的：
 
@@ -592,8 +608,8 @@ url = payload_url(kind, name, filename)      # <BOTTLE_DOMAIN>/<包名>/<文件>
 ```
 
 索引记录里的 `url` 字段**不参与下载**（`--install-from-source` 已在 0.1.0 删除，没有任何路径读它去下载）。
-`choma` 就是双份：`Sha0huaZhang/ChOma-macwave` 存原始产物，`MacWaveOrg/Bottle` 的
-`choma` release 供下载。2026-11-21 起原始产物那一份迁到了 `MacWaveOrg/Ports`。
+`choma` 曾经是双份：`Sha0huaZhang/ChOma-macwave` 存原始产物，`SummerwaveOrg/Bottle` 的
+`choma` release 供下载。2026-11-21 起原始产物那一份迁到了旧 `MacWaveOrg/Ports`，现已随 Ports 一起归到 `SummerwaveOrg/Ports`。
 
 `Ports` 里每个包三个文件：
 
@@ -610,8 +626,10 @@ url = payload_url(kind, name, filename)      # <BOTTLE_DOMAIN>/<包名>/<文件>
 
 ```
 sha256: "…"
-file: "git-2.56.1-arm64.tar.xz"
-url: "https://github.com/MacWaveOrg/Ports/releases/download/git/git-2.56.1-arm64.tar.xz"
+file: "git@2.56.1.macos-arm64.tar.bz2"
+url: "https://github.com/SummerwaveOrg/Ports/releases/download/git/git-2.56.1-arm64.tar.xz"
+deps: "pcre2@10.50"
+relocated: "loader_path"
 install: "tree"
 min_os: "12.0"
 ```
@@ -695,8 +713,8 @@ universal —— 索引里每个架构各一条记录）；编完 `codesign --fo
 **不要拿「改了 sha256 会变」当理由放着** —— 重编本来就会变，算出来回填即可。
 判据与「什么不算违规」见 [`DATA-LAYER.md`](./DATA-LAYER.md) 的两节。
 
-**⑤ 索引最后写。** 客户端只有从 `pkginfo/` 看到记录才会去装；记录不写，谁也不知道它
-存在。所以顺序是：产物 → Ports + Bottle → 沙箱实测 → 索引 → 镜像同步 → 三处清单。
+**⑤ 索引最后写。** 客户端只有从 `SeaLane` 的版本记录看到才会去装；记录不写，谁也不知道它
+存在。所以顺序是：产物 → Ports + Bottle → 沙箱实测 → 索引 → 镜像同步 → 四处清单。
 
 ### 不再需要 `min_client_version`
 
@@ -735,7 +753,7 @@ universal —— 索引里每个架构各一条记录）；编完 `codesign --fo
 三个坑：
 
 - **包名与 `bin_name` 都写 `aria2c`**，不是 `aria2`。上游项目叫 aria2，命令叫 aria2c，
-  而索引里包名一律等于用户敲的命令名（infosource `60e8376`）。叫 `aria2` 会让
+  而索引里包名一律等于用户敲的命令名（SeaLane `60e8376`）。叫 `aria2` 会让
   `wave list` / `uninstall` / link 系命令找不到版本 —— 安装目录是按 `bin_name` 建的。
   `wave search aria2` 仍能命中，搜索是子串匹配。
 - **1.35.0 的 `osx-darwin.tar.bz2` 是 2022 年的 x86_64**，不能当 arm64 用，也不能当
@@ -752,7 +770,7 @@ universal —— 索引里每个架构各一条记录）；编完 `codesign --fo
 
 1. 删掉 `SeaLane` 里那条版本记录（客户端立刻看不到它）；
 2. 把包名写进 `scripts/known-bad-records.txt` —— 镜像同步会跳过它，不会把坏产物复制出去
-   （`ldid` 现在就在这份名单里）；
+   （目前里面是 `test_001` / `test_no_sha256` / `test_wrong_sha256` 三个测试记录）；
 3. Release 上留一句说明（`choma` 那种「已由 X 取代」），不要删资产：删了就没法复核。
 
 **已经装上的用户不受影响**（客户端每次校验 sha256，也不会回收已装的文件），他们看到的是
@@ -790,8 +808,8 @@ Options: …            ← 跑起来了
 
 ```bash
 # 索引里的记录数与产物数应当对得上
-ls ~/Projects/SummerwaveOrg/SeaLane/pkg/pkginfo | grep -vc "^test_"
-gh release list -R MacWaveOrg/Bottle --limit 100 | wc -l
+find ~/Projects/SummerwaveOrg/SeaLane -maxdepth 2 -name '_*@common' | grep -vc '/test_'
+gh release list -R SummerwaveOrg/Bottle --limit 100 | wc -l
 ```
 
 再确认一次第 2 步的 `bin_name` 审计没有输出 —— 加包时最容易顺手把
