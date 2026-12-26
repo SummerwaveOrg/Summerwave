@@ -33,10 +33,12 @@ mkdir -p "$TEST_DIR/results"
 
 PASSED=0
 FAILED=0
+SKIPPED=0
 log() { echo -e "$1" | tee -a "$RESULTS"; }
 section() { log "===CONTENT==="; log "$1"; }
 pass() { log "PASS: $1"; PASSED=$((PASSED + 1)); }
 fail() { log "FAIL: $1"; FAILED=$((FAILED + 1)); }
+skip() { log "SKIP: $1"; SKIPPED=$((SKIPPED + 1)); }
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
@@ -127,11 +129,20 @@ if needs_admin "$out"; then
 else
     pass "selfupdate: read-only home but writable tree does not elevate"
 fi
-out=$(dry_run "$SHARED_ROOT") || true
-if needs_admin "$out"; then
-    pass "fresh install: read-only home still asks for elevation"
+# The shared-home rule only exists on Linux: there the install root lives under
+# /home/linuxwave and a fresh install has to chmod that home to 755. On macOS the
+# root is /opt/macwave and the home is never looked at, so this assertion cannot
+# hold there -- SKIP instead of failing (nothing on macOS was dropped: the
+# selfupdate case above did run).
+if [[ "$(host_os)" == "linux" ]]; then
+    out=$(dry_run "$SHARED_ROOT") || true
+    if needs_admin "$out"; then
+        pass "fresh install: read-only home still asks for elevation"
+    else
+        fail "fresh install: read-only home did not ask for elevation: $out"
+    fi
 else
-    fail "fresh install: read-only home did not ask for elevation: $out"
+    skip "fresh install: read-only home still asks for elevation (Linux-only shared-home rule)"
 fi
 chmod 755 "$SHARED_ROOT/home/linuxwave"
 
@@ -318,6 +329,7 @@ fi
 log "===CONTENT==="
 log "Passed: $PASSED"
 log "Failed: $FAILED"
+log "Skipped: $SKIPPED"
 
 if [[ "$FAILED" -eq 0 ]]; then
     log "All install privilege tests passed"
