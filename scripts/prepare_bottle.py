@@ -485,7 +485,10 @@ def extract(path, dest, name_hint=None):
         # 归档成员也没有执行位（scala-cli 的 .gz 就这样），静态闸门与冒烟都会跳过它。
         out_path.chmod(0o755)
         return
-    shutil.copy2(path, dest / (name_hint or name))
+    out_path = dest / (name_hint or name)
+    shutil.copy2(path, out_path)
+    # 裸二进制（oh-my-posh 的 posh-darwin-arm64 这类）同样是 0644 下载件，补上执行位。
+    out_path.chmod(0o755)
 
 def parse_has_prefix(path):
     entries = []
