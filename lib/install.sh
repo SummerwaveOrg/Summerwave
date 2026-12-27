@@ -1562,9 +1562,24 @@ hand_over_linux_install() {
             mw_say "${YELLOW}🌊 Group '$user' is set up; re-login (or run 'newgrp $user') so that" \
                    "${YELLOW}🌊 installing packages no longer needs sudo.${RESET}" \
                    "${YELLOW}🌊 '$user' 组已配置好；重新登录（或执行 newgrp ${user}）之后装包就不再需要 sudo。${RESET}"
+            if linux_linger_enabled "$CURRENT_USER"; then
+                mw_say "${YELLOW}🌊 Linger is enabled for '$CURRENT_USER': logging back in is not enough here --" \
+                       "${YELLOW}🌊 reboot, or run: loginctl terminate-user $CURRENT_USER${RESET}" \
+                       "${YELLOW}🌊 '$CURRENT_USER' 开启了 lingering：这台机器上仅重新登录不会刷新组身份，请重启，或执行：loginctl terminate-user ${CURRENT_USER}${RESET}"
+            fi
         fi
     fi
     return 0
+}
+
+# lingering：systemd 的用户管理器跨登录存活（/var/lib/systemd/linger/<user>）。
+# 它会一直带着「改组之前」启动时拿到的附加组，于是这台机器上「重新登录」并不
+# 刷新组身份 —— 得结束整个用户会话或重启。这种时候只说「重新登录」是误导。
+linux_linger_enabled() {
+    local user="$1"
+    [[ -f "/var/lib/systemd/linger/$user" ]] && return 0
+    command -v loginctl >/dev/null 2>&1 || return 1
+    [[ "$(loginctl show-user "$user" -p Linger --value 2>/dev/null || true)" == "yes" ]]
 }
 
 admin_group() {

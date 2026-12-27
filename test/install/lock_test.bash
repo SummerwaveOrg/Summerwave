@@ -166,6 +166,31 @@ PY
 [[ "$RC" -eq 0 && "$OUT" == *"NESTED-OK"* && "$OUT" == *"RELEASED"* ]] \
     && pass "nested acquisition of the same lock does not deadlock" || fail "nested acquisition failed (rc=${RC}): $(printf '%.200s' "$OUT")"
 
+section "The lock directory and file are group-writable even under umask 022"
+
+# The shared install tree is group-writable (775 + admin group) so any admin in
+# the group can use it. The lock is created under the caller's umask; 022 would
+# yield 755/644 and the second admin would get Permission denied, degrading to
+# "no mutual exclusion". Both must end up group-writable.
+perm_of() {
+    if stat -c %A "$1" >/dev/null 2>&1; then
+        stat -c %A "$1"
+    else
+        stat -f %Sp "$1"
+    fi
+}
+rm -rf "$BASE/var/lock"
+( umask 022; wave install lock_probe@1.0 )
+lock_dir="$BASE/var/lock"
+file_perm=$(perm_of "$LOCK_FILE")
+dir_perm=$(perm_of "$lock_dir")
+[[ "${file_perm:5:1}" == "w" ]] \
+    && pass "lock file is group-writable under umask 022 (${file_perm})" \
+    || fail "lock file is not group-writable under umask 022 (${file_perm})"
+[[ "${dir_perm:5:1}" == "w" ]] \
+    && pass "lock directory is group-writable under umask 022 (${dir_perm})" \
+    || fail "lock directory is not group-writable under umask 022 (${dir_perm})"
+
 section "Every command that should take the lock does"
 
 # prefix no longer modifies the tree (path is fixed and cannot be moved), and

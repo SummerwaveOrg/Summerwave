@@ -28,6 +28,7 @@
 
 import fcntl
 import os
+import stat
 import sys
 
 from configpaths import load_prefix
@@ -104,6 +105,22 @@ class tree_lock:
             _state["depth"] = 1
             _state["handle"] = None
             return self
+
+        # 共享安装树靠组写位（775/2775 目录 + 管理员组）让同组的其他管理员也能用。
+        # 目录与锁文件是按调用者的 umask 建的（默认 022 → 755/644），于是第一个
+        # 管理员建完之后第二个管理员 open("a+") 就 Permission denied，只能退化成
+        # 「继续但无互斥」。补上组写位；改不动（不是属主）就放弃 —— 那说明是别人
+        # 建的，本就该由建的人按同一规则设好。
+        try:
+            lock_dir = os.path.dirname(path)
+            dir_mode = stat.S_IMODE(os.stat(lock_dir).st_mode)
+            if not dir_mode & stat.S_IWGRP:
+                os.chmod(lock_dir, dir_mode | stat.S_IRWXG)
+            file_mode = stat.S_IMODE(os.fstat(handle.fileno()).st_mode)
+            if not file_mode & stat.S_IWGRP:
+                os.fchmod(handle.fileno(), file_mode | stat.S_IRGRP | stat.S_IWGRP)
+        except OSError:
+            pass
 
         try:
             fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
