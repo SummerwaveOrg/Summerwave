@@ -129,6 +129,14 @@ if needs_admin "$out"; then
 else
     pass "selfupdate: read-only home but writable tree does not elevate"
 fi
+# Not just the NEED_SUDO flag: selfupdate must not rerun
+# prepare_linux_shared_account either (its chmod 755 of the home is the only
+# root-only step, and the account/home are configured once at install time).
+if [[ "$out" != *"would create the 'linuxwave' account"* ]]; then
+    pass "selfupdate: does not create the shared account or open its home"
+else
+    fail "selfupdate: planned prepare_linux_shared_account: $out"
+fi
 # The shared-home rule only exists on Linux: there the install root lives under
 # /home/linuxwave and a fresh install has to chmod that home to 755. On macOS the
 # root is /opt/macwave and the home is never looked at, so this assertion cannot
@@ -140,6 +148,11 @@ if [[ "$(host_os)" == "linux" ]]; then
         pass "fresh install: read-only home still asks for elevation"
     else
         fail "fresh install: read-only home did not ask for elevation: $out"
+    fi
+    if [[ "$out" == *"would create the 'linuxwave' account"* ]]; then
+        pass "fresh install: still prepares the shared account and its home"
+    else
+        fail "fresh install: did not prepare the shared account: $out"
     fi
 else
     skip "fresh install: read-only home still asks for elevation (Linux-only shared-home rule)"
