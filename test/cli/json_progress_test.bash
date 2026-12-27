@@ -32,7 +32,7 @@ TEST_DIR="/tmp/sw_json_progress"
 RESULTS="$TEST_DIR/results/json_progress.log"
 rm -rf "$TEST_DIR"; mkdir -p "$TEST_DIR/results"
 log() { echo -e "$1" | tee -a "$RESULTS"; }
-section() { log "===CONTENT==="; log "$1"; }
+section() { log "=== $1 ==="; }
 
 PASSED=0
 FAILED=0

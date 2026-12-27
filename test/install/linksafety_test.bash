@@ -39,7 +39,7 @@ mkdir -p "$TEST_DIR/results"
 PASSED=0
 FAILED=0
 log() { echo -e "$1" | tee -a "$RESULTS"; }
-section() { log "===CONTENT==="; log "$1"; }
+section() { log "=== $1 ==="; }
 pass() { log "PASS: $1"; PASSED=$((PASSED + 1)); }
 fail() { log "FAIL: $1"; FAILED=$((FAILED + 1)); }
 
@@ -299,7 +299,7 @@ else
     fail "assert_links_inside not found"
 fi
 
-log "===CONTENT==="
+log "=== totals ==="
 log "Passed: $PASSED"
 log "Failed: $FAILED"
 

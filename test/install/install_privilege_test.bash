@@ -35,7 +35,7 @@ PASSED=0
 FAILED=0
 SKIPPED=0
 log() { echo -e "$1" | tee -a "$RESULTS"; }
-section() { log "===CONTENT==="; log "$1"; }
+section() { log "=== $1 ==="; }
 pass() { log "PASS: $1"; PASSED=$((PASSED + 1)); }
 fail() { log "FAIL: $1"; FAILED=$((FAILED + 1)); }
 skip() { log "SKIP: $1"; SKIPPED=$((SKIPPED + 1)); }
@@ -361,7 +361,7 @@ else
     fail "wrong sudo permission restore result: $out (expected 700 700 755 755)"
 fi
 
-log "===CONTENT==="
+log "=== totals ==="
 log "Passed: $PASSED"
 log "Failed: $FAILED"
 log "Skipped: $SKIPPED"

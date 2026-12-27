@@ -33,7 +33,7 @@ TEST_DIR="/tmp/sw_raw"
 RESULTS="$TEST_DIR/results/raw.log"
 rm -rf "$TEST_DIR"; mkdir -p "$TEST_DIR/results"
 log() { echo -e "$1" | tee -a "$RESULTS"; }
-section() { log "===CONTENT==="; log "$1"; }
+section() { log "=== $1 ==="; }
 
 FAILED=0
 PASSED=0

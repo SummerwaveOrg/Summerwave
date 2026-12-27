@@ -19,7 +19,7 @@ mkdir -p "$TEST_DIR/results"
 PASSED=0
 FAILED=0
 log() { echo -e "$1" | tee -a "$RESULTS"; }
-section() { log "===CONTENT==="; log "$1"; }
+section() { log "=== $1 ==="; }
 pass() { log "PASS: $1"; PASSED=$((PASSED + 1)); }
 fail() { log "FAIL: $1"; FAILED=$((FAILED + 1)); }
 
@@ -84,7 +84,7 @@ done
 if [[ "$PROBE_OK" != "yes" ]]; then
     section "Package index probe"
     log "SKIP: the package index is unreachable (this test needs the real one)."
-    log "===CONTENT==="
+    log "=== totals ==="
     log "Passed: $PASSED"
     log "Failed: $FAILED"
     exit 0
@@ -146,7 +146,7 @@ else
 fi
 
 TOTAL=$(( ${#PKGS[@]} + 1 ))
-log "===CONTENT==="
+log "=== totals ==="
 log "Passed: $PASSED / $TOTAL"
 log "Failed: $FAILED / $TOTAL"
 

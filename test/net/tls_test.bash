@@ -27,7 +27,7 @@ rm -rf "$TEST_DIR"
 mkdir -p "$TEST_DIR/results"
 
 log() { echo -e "$1" | tee -a "$RESULTS"; }
-section() { log "===CONTENT==="; log "$1"; }
+section() { log "=== $1 ==="; }
 
 PASSED=0
 FAILED=0
@@ -301,7 +301,7 @@ for phrase in "certificate has expired" "self-signed" "chain is incomplete" \
     fi
 done
 
-log "===CONTENT==="
+log "=== totals ==="
 log "Passed: $PASSED"
 log "Failed: $FAILED"
 if [ "$FAILED" -gt 0 ]; then

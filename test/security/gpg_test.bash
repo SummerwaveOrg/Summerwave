@@ -29,7 +29,7 @@ rm -rf "$TEST_DIR"
 mkdir -p "$TEST_DIR/results"
 
 log() { echo -e "$1" | tee -a "$RESULTS"; }
-section() { log "===CONTENT==="; log "$1"; }
+section() { log "=== $1 ==="; }
 
 PASSED=0
 FAILED=0
@@ -400,7 +400,7 @@ if [[ "$RC" -ne 0 ]]; then
     fail "the Python driver exited with code $RC"
 fi
 
-log "===CONTENT==="
+log "=== totals ==="
 log "Passed: $PASSED"
 log "Failed: $FAILED"
 log "Skipped: $SKIPPED"

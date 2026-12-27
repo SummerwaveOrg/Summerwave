@@ -51,7 +51,7 @@ ZH_INSTALL_LOC="$(python3 -c 'print("\u5b89\u88c5\u4f4d\u7f6e", end="")')"
 PASSED=0
 FAILED=0
 log() { echo -e "$1" | tee -a "$RESULTS"; }
-section() { log "===CONTENT==="; log "$1"; }
+section() { log "=== $1 ==="; }
 pass() { log "PASS: $1"; PASSED=$((PASSED + 1)); }
 fail() { log "FAIL: $1"; FAILED=$((FAILED + 1)); }
 
@@ -626,7 +626,7 @@ else
     fail "the template + --ci refusal path is wrong (rc=${RC})"
 fi
 
-log "===CONTENT==="
+log "=== totals ==="
 log "Passed: $PASSED"
 log "Failed: $FAILED"
 

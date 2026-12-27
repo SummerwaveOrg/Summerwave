@@ -34,7 +34,7 @@ rm -rf "$TEST_DIR"
 mkdir -p "$TEST_DIR/results"
 
 log() { echo -e "$1" | tee -a "$RESULTS"; }
-section() { log "===CONTENT==="; log "$1"; }
+section() { log "=== $1 ==="; }
 
 PASSED=0
 FAILED=0
@@ -116,7 +116,7 @@ else
     fail "document structure has problems; see each item above"
 fi
 
-log "===CONTENT==="
+log "=== totals ==="
 log "Passed: $PASSED"
 log "Failed: $FAILED"
 if [[ "$FAILED" -eq 0 ]]; then

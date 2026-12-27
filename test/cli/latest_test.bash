@@ -26,7 +26,7 @@ TEST_DIR="/tmp/sw_latest"
 RESULTS="$TEST_DIR/results/latest.log"
 rm -rf "$TEST_DIR"; mkdir -p "$TEST_DIR/results"
 log() { echo -e "$1" | tee -a "$RESULTS"; }
-section() { log "===CONTENT==="; log "$1"; }
+section() { log "=== $1 ==="; }
 
 if [[ ! -f "$WAVE_SRC" ]]; then
     log "Error: wave.py not found at $WAVE_SRC"

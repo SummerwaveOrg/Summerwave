@@ -29,7 +29,7 @@ mkdir -p "$TEST_DIR/results"
 PASSED=0
 FAILED=0
 log() { echo -e "$1" | tee -a "$RESULTS"; }
-section() { log "===CONTENT==="; log "$1"; }
+section() { log "=== $1 ==="; }
 pass() { log "PASS: $1"; PASSED=$((PASSED + 1)); }
 fail() { log "FAIL: $1"; }
 
@@ -706,7 +706,7 @@ fi
 # 汇总
 # ==========================================
 
-log "===CONTENT==="
+log "=== totals ==="
 log "Passed: $PASSED"
 log "Failed: $FAILED"
 

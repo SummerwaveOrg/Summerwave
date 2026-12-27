@@ -36,7 +36,7 @@ FAILED=0
 CASE_FAILED=0
 PASSED=0
 log() { echo -e "$1" | tee -a "$RESULTS"; }
-section() { log "===CONTENT==="; log "$1"; }
+section() { log "=== $1 ==="; }
 pass() { log "PASS: $1"; PASSED=$((PASSED + 1)); }
 fail() { log "FAIL: $1"; FAILED=$((FAILED + 1)); }
 
@@ -174,7 +174,7 @@ if [[ "$PROBE_OK" != "yes" ]]; then
     section "Skipped"
     log "Skipped: the package index is unreachable (this test needs the real one)."
     log "         $PROBE_URL"
-    log "===CONTENT==="
+    log "=== totals ==="
     log "Passed: 0"
     log "Failed: 0"
     exit 0
@@ -327,7 +327,7 @@ done
 
 log "Dependency chain test: ${#TARGETS[@]} package(s), $PASSED check(s) passed, $CASE_FAILED package(s) failed"
 
-log "===CONTENT==="
+log "=== totals ==="
 log "Passed: $PASSED"
 log "Failed: $FAILED"
 

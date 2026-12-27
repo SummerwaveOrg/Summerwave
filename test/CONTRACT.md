@@ -78,17 +78,28 @@ use a non-`-q` grep into `/dev/null` or an `[[ ... == *...* ]]` test.
 
 - Verdict lines are plain text: `PASS: ...` / `FAIL: ...`.
 - The log is written to a file (`$RESULTS`), optionally mirrored with `tee`.
-- Blocks in the log are separated by a line that is exactly:
+- A block starts with a marker line that carries the block's own title:
+  exactly three `=` on each side, one space inside, and the title between
+  them:
 
   ```
-  ===CONTENT===
+  === Writable target: no elevation ===
+  PASS: ...
   ```
 
+  `section "<title>"` emits exactly that line. Do not use a fixed placeholder
+  such as `===CONTENT===`; the title is the block's English heading.
 - Do not number sections or blocks (`========== 1. ... ==========`, `no.1`,
-  `Step 1:` ... are all out). A block starts with `===CONTENT===` followed by
-  the content of that block.
-- End with a final `===CONTENT===` block carrying the totals
-  (`Passed: N` / `Failed: N`).
+  `Step 1:` ... are all out).
+- End with a final block titled `totals` carrying the totals
+  (`Passed: N` / `Failed: N`):
+
+  ```
+  === totals ===
+  Passed: 12
+  Failed: 0
+  ```
+
 - Exit code: `0` when every assertion passed, non-zero otherwise.
 
 ## 6. Assertions

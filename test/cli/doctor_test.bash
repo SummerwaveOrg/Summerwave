@@ -32,7 +32,7 @@ TEST_DIR="/tmp/sw_doctor"
 RESULTS="$TEST_DIR/results/doctor.log"
 rm -rf "$TEST_DIR"; mkdir -p "$TEST_DIR/results"
 log() { echo -e "$1" | tee -a "$RESULTS"; }
-section() { log "===CONTENT==="; log "$1"; }
+section() { log "=== $1 ==="; }
 
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/doctor_test.XXXXXX")
 WORK=$(cd "$WORK" && pwd -P)

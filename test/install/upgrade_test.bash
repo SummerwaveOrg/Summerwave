@@ -31,7 +31,7 @@ mkdir -p "$TEST_DIR/results"
 PASSED=0
 FAILED=0
 log() { echo -e "$1" | tee -a "$RESULTS"; }
-section() { log "===CONTENT==="; log "$1"; }
+section() { log "=== $1 ==="; }
 pass() { log "PASS: $1"; PASSED=$((PASSED + 1)); }
 fail() { log "FAIL: $1"; FAILED=$((FAILED + 1)); }
 
@@ -407,7 +407,7 @@ printf '' | STUB_LATEST=1.7.1 MACWAVE_TEST="$ROOT" \
     python3 "$WORK/harness.py" jq > /dev/null 2>&1 || true
 check "the link points to the version just upgraded to" "$(readlink "$BASE/bin/jq" 2>/dev/null || true)" "../Shore/jq/1.7.1/jq"
 
-log "===CONTENT==="
+log "=== totals ==="
 log "Passed: $PASSED"
 log "Failed: $FAILED"
 

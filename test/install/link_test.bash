@@ -25,7 +25,7 @@ WAVE_MARK="$(printf '\360\237\214\212')"
 PASSED=0
 FAILED=0
 log() { echo -e "$1" | tee -a "$RESULTS"; }
-section() { log "===CONTENT==="; log "$1"; }
+section() { log "=== $1 ==="; }
 pass() { log "PASS: $1"; PASSED=$((PASSED + 1)); }
 fail() { log "FAIL: $1"; FAILED=$((FAILED + 1)); }
 
@@ -410,7 +410,7 @@ check "12.1 the main command now points to 5.1" \
 check "12.2 the extra command link no longer provided by the new version is removed" "$(link_state "$BIN_DIR/$TREE-extra")" "no"
 check "12.3 the old version's leftover versioned link is removed too" "$(link_state "$BIN_DIR/$TREE-extra@5.0")" "no"
 
-log "===CONTENT==="
+log "=== totals ==="
 log "Passed: $PASSED"
 log "Failed: $FAILED"
 

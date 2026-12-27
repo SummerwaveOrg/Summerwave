@@ -20,7 +20,7 @@
 #
 # Fully offline: local 127.0.0.1 fake index + fake payloads, install tree under
 # a MACWAVE_TEST temporary root. Results go to $RESULTS, blocks separated by
-# ===CONTENT===.
+# `=== <title> ===` markers.
 
 unset MACWAVE_LANG LC_ALL LC_MESSAGES
 export LANG=en_US.UTF-8
@@ -46,7 +46,7 @@ esac
 PASSED=0
 FAILED=0
 log() { echo -e "$1" | tee -a "$RESULTS"; }
-section() { log "===CONTENT==="; log "$1"; }
+section() { log "=== $1 ==="; }
 pass() { log "PASS: $1"; PASSED=$((PASSED + 1)); }
 fail() { log "FAIL: $1"; FAILED=$((FAILED + 1)); }
 
@@ -362,7 +362,7 @@ else
     fail "uninstall via alias failed (rc=${RC}): $(printf '%s' "$OUT" | tail -4)"
 fi
 
-log "===CONTENT==="
+log "=== totals ==="
 log "Passed: $PASSED"
 log "Failed: $FAILED"
 

@@ -35,7 +35,7 @@ source "$REPO_DIR/scripts/components.sh"
 FAILED=0
 PASSED=0
 log() { echo -e "$1" | tee -a "$RESULTS"; }
-section() { log "===CONTENT==="; log "$1"; }
+section() { log "=== $1 ==="; }
 pass() { log "PASS: $1"; PASSED=$((PASSED + 1)); }
 fail() { log "FAIL: $1"; FAILED=$((FAILED + 1)); }
 check() { if [[ "$2" == "$3" ]]; then pass "$1"; else fail "$1 (expected $3, got $2)"; fi; }
@@ -451,7 +451,7 @@ check "@common 404, answer n -> did not switch and exited with failure" "$(echo 
 kill "$SERVER_PID" 2>/dev/null || true
 SERVER_PID=""
 
-log "===CONTENT==="
+log "=== totals ==="
 log "Passed: $PASSED"
 log "Failed: $FAILED"
 

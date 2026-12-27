@@ -25,7 +25,7 @@ TEST_DIR="/tmp/sw_status"
 RESULTS="$TEST_DIR/results/status.log"
 rm -rf "$TEST_DIR"; mkdir -p "$TEST_DIR/results"
 log() { echo -e "$1" | tee -a "$RESULTS"; }
-section() { log "===CONTENT==="; log "$1"; }
+section() { log "=== $1 ==="; }
 
 PASSED=0
 FAILED=0

@@ -34,7 +34,7 @@ mkdir -p "$TEST_DIR/results"
 PASSED=0
 FAILED=0
 log() { echo -e "$1" | tee -a "$RESULTS"; }
-section() { log "===CONTENT==="; log "$1"; }
+section() { log "=== $1 ==="; }
 pass() { log "PASS: $1"; PASSED=$((PASSED + 1)); }
 fail() { log "FAIL: $1"; FAILED=$((FAILED + 1)); }
 
@@ -146,7 +146,7 @@ install_tree "$LIBSRC" "$TARGET5" lib >/dev/null 2>&1 || true
 [ -f "$TARGET5/lib/libfoo.dylib" ] && pass "lib/ stays as it is (not flattened)" \
     || fail "lib/ was flattened as a wrapper directory"
 
-log "===CONTENT==="
+log "=== totals ==="
 log "Passed: $PASSED"
 log "Failed: $FAILED"
 

@@ -43,7 +43,7 @@ PASSED=0
 FAILED=0
 
 log() { echo -e "$1" | tee -a "$RESULTS"; }
-section() { log "===CONTENT==="; log "$1"; }
+section() { log "=== $1 ==="; }
 pass() { log "PASS: $1"; PASSED=$((PASSED + 1)); }
 fail() { log "FAIL: $1"; FAILED=$((FAILED + 1)); }
 
@@ -169,7 +169,7 @@ sweep_at = text.find("sweep_stale_partials()", lock_at)
 sys.exit(0 if lock_at != -1 and sweep_at > lock_at else 1)
 PY
 
-log "===CONTENT==="
+log "=== totals ==="
 log "Passed: $PASSED"
 log "Failed: $FAILED"
 

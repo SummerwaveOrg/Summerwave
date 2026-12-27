@@ -9,7 +9,7 @@ RESULTS="$TEST_DIR/results/wave_version_test.log"
 mkdir -p "$TEST_DIR/results"
 
 log() { printf '%s\n' "$1" | tee -a "$RESULTS"; }
-section() { log "===CONTENT==="; log "$1"; }
+section() { log "=== $1 ==="; }
 
 PASSED=0
 FAILED=0

@@ -41,7 +41,7 @@ rm -rf "$TEST_DIR"; mkdir -p "$TEST_DIR/results"
 PASSED=0
 FAILED=0
 log() { echo -e "$1" | tee -a "$RESULTS"; }
-section() { log "===CONTENT==="; log "$1"; }
+section() { log "=== $1 ==="; }
 pass() { log "PASS: $1"; PASSED=$((PASSED + 1)); }
 fail() { log "FAIL: $1"; FAILED=$((FAILED + 1)); }
 
@@ -106,8 +106,7 @@ def spoken(fn):
 
 
 # -------------------- version parsing --------------------
-print("===CONTENT===")
-print("Version parsing")
+print("=== Version parsing ===")
 for text, want in [
     ("12.1", (12, 1)),
     ("14", (14,)),
@@ -128,8 +127,7 @@ check("7.10 > 7.9",
       inst._parse_dotted_version("7.10") > inst._parse_dotted_version("7.9"), True)
 
 # -------------------- what must pass through, silently --------------------
-print("===CONTENT===")
-print("Silent pass-through")
+print("=== Silent pass-through ===")
 for label, text in [
     ("no min_os field", record()),
     ("lower than local", record("10.9")),
@@ -158,8 +156,7 @@ def ask(reply, text, *args):
 
 
 # -------------------- below declared: warn + ask, only y/Y continues --------------------
-print("===CONTENT===")
-print("Warn and ask")
+print("=== Warn and ask ===")
 running = inst.current_macos_version()
 if running is None:
     print("SKIP: not macOS, skipping the 'higher than local' group")

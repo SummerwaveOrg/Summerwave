@@ -44,7 +44,7 @@ PASSED=0
 FAILED=0
 
 log() { echo -e "$1" | tee -a "$RESULTS"; }
-section() { log "===CONTENT==="; log "$1"; }
+section() { log "=== $1 ==="; }
 pass() { log "PASS: $1"; PASSED=$((PASSED + 1)); }
 fail() { log "FAIL: $1"; FAILED=$((FAILED + 1)); }
 
@@ -215,7 +215,7 @@ check R4 "an index sha256 mismatch fails during download (no need to wait for ex
 check R5 "after a cut-off round it resumes automatically; the final file matches the source"
 check R6 "after an interruption it resumes instead of restarting the whole package"
 
-log "===CONTENT==="
+log "=== totals ==="
 log "Passed: $PASSED"
 log "Failed: $FAILED"
 
