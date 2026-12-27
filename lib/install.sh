@@ -1701,6 +1701,32 @@ state_file_mode() {
     echo 664
 }
 
+# 文件权限已经是 mode 就不动它：共享树里文件常归别的管理员（或 linuxwave 账户），
+# 非属主 chmod 拿到的是 EPERM —— 权限本来就对的时候，那一步纯属自找失败。
+file_mode_is() {
+    local file="$1" want="$2" actual
+    case "$(mw_platform)" in
+        linux) actual="$(stat -c '%a' "$file" 2>/dev/null)" || return 1 ;;
+        macos) actual="$(stat -f '%Lp' "$file" 2>/dev/null)" || return 1 ;;
+        *) return 1 ;;
+    esac
+    [[ "$actual" == "$want" ]]
+}
+
+ensure_file_mode() {
+    local file="$1" mode="$2"
+    file_mode_is "$file" "$mode" && return 0
+    run_cmd chmod "$mode" "$file"
+}
+
+state_file_mode_is_current() {
+    file_mode_is "$1" "$(state_file_mode)"
+}
+
+ensure_state_file_mode() {
+    ensure_file_mode "$STATE_FILE" "$(state_file_mode)"
+}
+
 mw_can_write() {
     # 能写这个路径吗？返回 0 可写 / 1 需要提权 / 2 写不进去但不是权限问题。
     #
@@ -2442,7 +2468,7 @@ $( [[ -n "$BUILD_NUMBER" ]] && printf "MACWAVE_BUILD='%s'\n" "$BUILD_NUMBER" )
 MACWAVE_CHANNEL='$MW_CHANNEL'
 MACWAVE_INSTALLED_AT='$(date -u +%Y-%m-%dT%H:%M:%SZ)'
 EOF
-    run_cmd chmod "$(state_file_mode)" "$STATE_FILE"
+    ensure_state_file_mode
     mw_say "🌊 Version saved to $STATE_FILE" "🌊 版本信息已保存到 $STATE_FILE"
 
     if [[ "$NEED_HANDOVER" == "true" ]]; then
@@ -2886,7 +2912,7 @@ LAUNCHER
 
     run_cmd mkdir -p "$(dirname "$target")"
     run_cmd cp "$rendered" "$target"
-    run_cmd chmod 755 "$target"
+    ensure_file_mode "$target" 755
     rm -f "$rendered"
 }
 

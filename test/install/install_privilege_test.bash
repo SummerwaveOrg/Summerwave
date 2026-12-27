@@ -146,6 +146,41 @@ else
 fi
 chmod 755 "$SHARED_ROOT/home/linuxwave"
 
+section "State file mode: no redundant chmod"
+
+state_file_mode_run() {
+    /bin/bash -c '
+mw_platform() { echo linux; }
+eval "$(sed -n "/^state_file_mode()/,/^}/p" "$1")"
+eval "$(sed -n "/^file_mode_is()/,/^}/p" "$1")"
+eval "$(sed -n "/^ensure_file_mode()/,/^}/p" "$1")"
+eval "$(sed -n "/^state_file_mode_is_current()/,/^}/p" "$1")"
+eval "$(sed -n "/^ensure_state_file_mode()/,/^}/p" "$1")"
+STATE_FILE="$2"
+run_cmd() { printf "%s\n" "$*"; }
+ensure_state_file_mode
+' _ "$INSTALL_SH" "$1"
+}
+
+MODE_ROOT=$(new_root state_file_mode)
+MODE_FILE="$MODE_ROOT/config.sh"
+printf "MACWAVE_VERSION='0.4.3'\n" > "$MODE_FILE"
+chmod 664 "$MODE_FILE"
+out=$(state_file_mode_run "$MODE_FILE")
+if [[ -z "$out" ]]; then
+    pass "already-correct state file mode skips chmod"
+else
+    fail "already-correct state file mode unexpectedly ran: $out"
+fi
+
+chmod 600 "$MODE_FILE"
+out=$(state_file_mode_run "$MODE_FILE")
+if [[ "$out" == "chmod 664 $MODE_FILE" ]]; then
+    pass "incorrect state file mode is corrected"
+else
+    fail "incorrect state file mode was not corrected: $out"
+fi
+
 section "Unwritable target: elevation required"
 
 ROOT=$(new_root unwritable)
