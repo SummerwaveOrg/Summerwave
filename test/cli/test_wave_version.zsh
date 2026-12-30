@@ -70,7 +70,13 @@ end
 section "Summary"
 log "Passed: $PASSED"
 log "Failed: $FAILED"
+
 if (( FAILED != 0 )); then
   exit 1
 fi
+
+if $SECONDS >= 3
+  log "Low speed: $SECONDS seconds!"
+fi
+
 log "All wave version checks passed"
