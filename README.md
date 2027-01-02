@@ -582,7 +582,7 @@ lists the capabilities this build has, so a GUI can tell an old CLI from a new o
 
 ## 🌊 FAQ
 
-Common questions go in [`docs/FAQ.md`](./docs/FAQ.md) — starting with "`wave -V` seems to hang, pressing Return fixes it" (not a `wave` bug: the first Return never reached the shell).
+See [`docs/FAQ.md`](./docs/FAQ.md).
 
 ## 🌊 Demo Pictures
 

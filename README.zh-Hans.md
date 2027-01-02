@@ -558,7 +558,7 @@ capabilities，界面据此判断对面是老版本还是新版本。
 
 ## 🌊 常见问题
 
-常见问题写在 [`docs/FAQ.md`](./docs/FAQ.md)，第一条就是「`wave -V` 像卡住、再按一次回车就好」—— 不是 `wave` 的问题：第一个回车根本没送到 shell。
+见 [`docs/FAQ.md`](./docs/FAQ.md)。
 
 ## 🌊 演示图片
 
