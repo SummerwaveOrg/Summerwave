@@ -170,28 +170,20 @@ file_sha256() {
 verify_hash() {
     # verify_hash <仓库内路径> <已下载的文件> <期望哈希>
     #
-    # MacWave 4.4 是**实验期**：默认只警告，装还是照装。理由是老客户端拿不到这份判断
-    # （它们跑的是自己那份老脚本），真正的强制要等客户端版本铺开。开关：
-    #   MACWAVE_WANT_HASHES=1   客户端要求校验（由 install.sh / selfupdate.sh 置）
-    #   MACWAVE_STRICT_HASHES=1 不符即失败（未来的默认，现在不设）
+    # 永远校验：期望哈希缺失，或与文件不符，都直接失败 —— 没有跳过开关。
     local repo_path="$1" file="$2" expect="$3" got
-    got="$(file_sha256 "$file")"
-    [ -n "$expect" ] || return 0
-    [ "$got" = "$expect" ] && return 0
-
-    if [ "${MACWAVE_STRICT_HASHES:-}" = "1" ]; then
-        mw_say_err "🌊 Error: $repo_path does not match the signed manifest" \
-                   "🌊 错误：$repo_path 与已签名清单不符"
-        mw_say_err "🌊   expected $expect" "🌊   期望 $expect"
-        mw_say_err "🌊   got      ${got:-<unreadable>}" "🌊   实际 ${got:-读不到}"
+    if [ -z "$expect" ]; then
+        mw_say_err "🌊 Error: no sha256 in the manifest for $repo_path" \
+                   "🌊 错误：清单里没有 ${repo_path} 的哈希"
         exit 1
     fi
-
-    mw_say_err "🌊 Warning: $repo_path does not match the signed manifest (continuing)" \
-               "🌊 警告：$repo_path 与已签名清单不符（继续安装）"
+    got="$(file_sha256 "$file")"
+    [ "$got" = "$expect" ] && return 0
+    mw_say_err "🌊 Error: $repo_path does not match the signed manifest" \
+               "🌊 错误：$repo_path 与已签名清单不符"
     mw_say_err "🌊   expected $expect" "🌊   期望 $expect"
     mw_say_err "🌊   got      ${got:-<unreadable>}" "🌊   实际 ${got:-读不到}"
-    return 0
+    exit 1
 }
 
 want() {
@@ -222,9 +214,7 @@ want() {
         exit 1
     fi
     # 校验放在 chmod 之前：先确认字节对不对，再决定要不要给它执行位
-    if [ "${MACWAVE_WANT_HASHES:-}" = "1" ] && [ -n "$expect_sha" ]; then
-        verify_hash "$repo_path" "$destination" "$expect_sha"
-    fi
+    verify_hash "$repo_path" "$destination" "$expect_sha"
     if [ "$exec_flag" = "1" ]; then
         # 加不上 +x 的后果是「命令找不到」，比下载失败更难懂，所以这里也要拦住
         if ! run chmod +x "$destination"; then

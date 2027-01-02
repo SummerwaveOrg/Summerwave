@@ -46,10 +46,6 @@ for _alias_var in $(env | grep -E '^(SUMMERWAVE|MACWAVE|LINUXWAVE)_[A-Z0-9_]*=' 
 done
 unset _alias_var
 
-# 这些用例用的是赝品镜像，里面没有 latest.toml.sig，而验签 4.7 起是强制的
-# （不通过就不装）。真实验签由 signature_test.bash 单独覆盖，这里放开。
-export MACWAVE_ALLOW_UNSIGNED=1
-
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
 

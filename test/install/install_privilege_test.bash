@@ -20,10 +20,6 @@ set -x
 unset MACWAVE_LANG LC_ALL LC_MESSAGES
 export LANG=en_US.UTF-8
 
-# These cases use a fake mirror without latest.toml.sig, while signature
-# verification is mandatory (installation is refused without it). Real
-# verification is covered by signature_test.bash; allow unsigned here.
-export MACWAVE_ALLOW_UNSIGNED=1
 
 
 TEST_DIR="/tmp/sw_install_privilege_test"

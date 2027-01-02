@@ -33,10 +33,6 @@ set -x
 unset MACWAVE_LANG LC_ALL LC_MESSAGES
 export LANG=en_US.UTF-8
 
-# These cases use a fake mirror without latest.toml.sig, while signature
-# verification has been mandatory since 4.7 (install fails without it). Real
-# verification is covered separately by signature_test.bash, so allow unsigned here.
-export MACWAVE_ALLOW_UNSIGNED=1
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
@@ -236,7 +232,7 @@ if command -v python3 >/dev/null 2>&1; then
     printf 'new configerror\n' > "$WORK/www/main/config/configerror.py"
     printf 'new linker\n'      > "$WORK/www/main/pkg/linker.py"
     # The third file is deliberately absent from the server
-    gen "$WORK/fail.sh" --files config/configerror.py pkg/linker.py pkg/missing.py >/dev/null 2>&1 || true
+    gen "$WORK/fail.sh" --digest-root "$WORK/www/main" --files config/configerror.py pkg/linker.py pkg/missing.py >/dev/null 2>&1 || true
 
     PORT=$(( 18900 + (RANDOM % 500) ))
     ( cd "$WORK/www" && exec python3 -m http.server "$PORT" --bind 127.0.0.1 ) >/dev/null 2>&1 &
@@ -268,7 +264,7 @@ if command -v python3 >/dev/null 2>&1; then
     expect_absent "the error has no plaintext password" "$out" "no-such-secret"
 
     # Must succeed when all files exist
-    gen "$WORK/ok.sh" --files config/configerror.py pkg/linker.py >/dev/null 2>&1 || true
+    gen "$WORK/ok.sh" --digest-root "$WORK/www/main" --files config/configerror.py pkg/linker.py >/dev/null 2>&1 || true
     rc=0
     out=$(MACWAVE_INSTALL_DIR="$WORK/install" \
           MACWAVE_CORE_URL="http://127.0.0.1:$PORT" \
@@ -296,7 +292,7 @@ if command -v chflags >/dev/null 2>&1; then
     # not mv failure
     mkdir -p "$WORK/www/main/lib"
     printf 'new wave\n' > "$WORK/www/main/lib/wave.py"
-    gen "$WORK/ex.sh" --files lib/wave.py >/dev/null 2>&1 || true
+    gen "$WORK/ex.sh" --digest-root "$WORK/www/main" --files lib/wave.py >/dev/null 2>&1 || true
     mkdir -p "$WORK/install2/lib"
     printf 'old\n' > "$WORK/install2/lib/wave.py"
     # Target file immutable -> mv overwrite fails
@@ -392,7 +388,7 @@ section "migration section removes transport modules from their old location"
 if command -v python3 >/dev/null 2>&1; then
     mkdir -p "$WORK/www3/main/net"
     printf 'new tls\n' > "$WORK/www3/main/net/tls.py"
-    gen "$WORK/migrate.sh" --files net/tls.py >/dev/null 2>&1 || true
+    gen "$WORK/migrate.sh" --digest-root "$WORK/www3/main" --files net/tls.py >/dev/null 2>&1 || true
 
     INSTALL3="$WORK/install3"
     mkdir -p "$INSTALL3/lib"
@@ -452,7 +448,7 @@ if command -v python3 >/dev/null 2>&1; then
     mkdir -p "$WORK/www4/main/lib"
     printf 'new a\n' > "$WORK/www4/main/lib/a.py"
     printf 'new b\n' > "$WORK/www4/main/lib/b.py"
-    gen "$WORK/heal.sh" --files lib/a.py lib/b.py >/dev/null 2>&1 || true
+    gen "$WORK/heal.sh" --digest-root "$WORK/www4/main" --files lib/a.py lib/b.py >/dev/null 2>&1 || true
 
     PORT4=$(( 20000 + (RANDOM % 400) ))
     ( cd "$WORK/www4" && exec python3 -m http.server "$PORT4" --bind 127.0.0.1 ) >/dev/null 2>&1 &

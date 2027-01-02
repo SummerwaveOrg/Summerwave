@@ -138,9 +138,9 @@ def sanitize(paths, source):
 def want_lines(paths, digests=None):
     """生成 `want <路径> <0|1> <sha256>` 三列。
 
-    第三列是 MacWave 4.4 起的实验性签名：哈希写进清单，客户端据此判断「下到的字节是不是
-    发布时那一份」。列缺失或为空时客户端退回旧行为（只靠 TLS），所以老版本客户端
-    看到三列也只是忽略第三列 —— 这一列是**纯加法**。
+    第三列是逐个文件的 sha256：哈希写进清单，客户端据此判断「下到的字节是不是
+    发布时那一份」，缺失或不符都直接失败（verify_hash）。老版本客户端看到三列
+    也只是忽略第三列 —— 这一列是**纯加法**。
     """
     lines = []
     for path in paths:
@@ -151,7 +151,7 @@ def want_lines(paths, digests=None):
 
 
 def file_digests(paths, repo, ref=None):
-    """每个文件的 sha256；读不到就留空（那一行退回「不校验」）。
+    """每个文件的 sha256；读不到就留空（客户端对空哈希直接失败，见 verify_hash）。
 
     ref 给定时读 git 对象里的字节（发布产物必须来自 tag / 分支，而不是工作区），
     否则读工作区 —— `--files` 模式就是这么用的，它本来就允许带未提交的内容。
@@ -218,6 +218,9 @@ def main():
     parser.add_argument("--new", nargs="*", default=None,
                         help="files that did not exist in the previous release; emitted first so a "
                              "half-finished update still has every module it imports")
+    parser.add_argument("--digest-root", default="", type=Path,
+                        help="read files to hash from this directory instead of the repo "
+                             "(for tests that serve synthetic content)")
     parser.add_argument("--out", required=True, type=Path)
     args = parser.parse_args()
 
@@ -274,11 +277,19 @@ def main():
         for path, why in dropped:
             print(f"     - {path}  ({why})", file=sys.stderr)
 
-    digests = file_digests(files, REPO_DIR, None if source == "--files" else args.ref)
+    digest_root = args.digest_root if str(args.digest_root) else REPO_DIR
+    digests = file_digests(files, digest_root, None if source == "--files" else args.ref)
     missing = [path for path in files if path not in digests]
     if missing:
-        # 没有哈希 = 这一行不校验。发布时静默漏掉几个，等于签名只覆盖一半。
-        print(f"🌊 Warning: no sha256 for {len(missing)} file(s): {missing}", file=sys.stderr)
+        # 没有哈希 = 这一行装不上（客户端现在强制校验）。真正的发布（git 源）不允许
+        # 静默漏掉 —— 那份清单会带着一个永远校验不过的条目发出去。--files 模式允许缺，
+        # 那些用例会生成只有部分哈希的清单，但客户端只会在执行时才对空哈希报错。
+        if source == "--files":
+            print(f"🌊 Warning: no sha256 for {len(missing)} file(s): {missing}", file=sys.stderr)
+        else:
+            print(f"🌊 Error: no sha256 for {len(missing)} file(s): {missing}", file=sys.stderr)
+            print("🌊 Refusing to generate a manifest with files that cannot be verified.", file=sys.stderr)
+            return 2
 
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(TEMPLATE

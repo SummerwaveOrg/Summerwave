@@ -490,29 +490,22 @@ mw_sha256() {
     esac
 }
 
-mw_signature_note() {
-    # mw_signature_note <一行英文> <一行中文>
-    echo -e "${YELLOW}$1${RESET}" >&2
-    echo -e "${YELLOW}$2${RESET}" >&2
-}
-
 mw_check_integrity() {
     # mw_check_integrity <说明> <文件> <期望 sha256>
-    # 空期望值 = 这一版没带哈希（实验期的常态），直接放行。
+    # 永远校验：期望哈希缺失，或与文件不符，都直接失败 —— 没有跳过开关。
     local what="$1" file="$2" expect="$3" got
-    [[ -n "$expect" ]] || return 0
+    if [[ -z "$expect" ]]; then
+        echo -e "${RED_BOLD}🌊 Error: no sha256 on record for $what.${RESET}" >&2
+        echo -e "${RED_BOLD}🌊 Refusing to continue without a hash to verify against.${RESET}" >&2
+        exit 1
+    fi
     got="$(mw_sha256 "$file")"
-    [[ "$got" == "$expect" ]] && return 0
-    if [[ "${MACWAVE_STRICT_HASHES:-}" == "1" ]]; then
+    if [[ "$got" != "$expect" ]]; then
         echo -e "${RED_BOLD}🌊 Error: $what does not match the signed data.${RESET}" >&2
         echo -e "${RED_BOLD}🌊   expected $expect${RESET}" >&2
         echo -e "${RED_BOLD}🌊   got      ${got:-<unreadable>}${RESET}" >&2
         exit 1
     fi
-    mw_signature_note "🌊 Warning: $what does not match the signed data (continuing)" \
-        "🌊 警告：$what 与已签名数据不符（继续）"
-    echo -e "${YELLOW}🌊   expected $expect${RESET}" >&2
-    echo -e "${YELLOW}🌊   got      ${got:-<unreadable>}${RESET}" >&2
     return 0
 }
 

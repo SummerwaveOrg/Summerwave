@@ -22,7 +22,6 @@ set -x
 # Language: English assertions, pinned locale
 unset MACWAVE_LANG LC_ALL LC_MESSAGES
 export LANG=en_US.UTF-8
-export MACWAVE_ALLOW_UNSIGNED=1
 
 TEST_DIR="/tmp/sw_errorcode_test"
 RESULTS="$TEST_DIR/results/errorcode_test.log"
@@ -87,7 +86,6 @@ PY
 wave() {
     env HOME="$WORK/home" \
         MACWAVE_TEST="$ROOT" \
-        MACWAVE_ALLOW_UNSIGNED=1 \
         SUMMERWAVE_API_DOMAIN="$1" \
         "$PYTHON" "$BASE/lib/wave.py" "${@:2}" </dev/null
 }

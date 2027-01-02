@@ -13,10 +13,6 @@ set -x
 unset MACWAVE_LANG LC_ALL LC_MESSAGES
 export LANG=en_US.UTF-8
 
-# 这些用例用的是赝品镜像，里面没有 latest.toml.sig，而验签 4.7 起是强制的
-# （不通过就不装）。真实验签由 signature_test.bash 单独覆盖，这里放开。
-export MACWAVE_ALLOW_UNSIGNED=1
-
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
 source "$REPO_DIR/scripts/components.sh"
@@ -501,8 +497,6 @@ def make_keypair():
 priv, pub = make_keypair()
 real_download = selfupdate._download_asset
 
-# 开关读的是进程环境，测试里得直接清掉，否则「坏签名」那条会被放行
-os.environ.pop("MACWAVE_ALLOW_UNSIGNED", None)
 os.environ["MACWAVE_RSA_PUB"] = pub
 
 

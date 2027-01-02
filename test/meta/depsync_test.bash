@@ -25,10 +25,6 @@ set -x
 unset MACWAVE_LANG LC_ALL LC_MESSAGES
 export LANG=en_US.UTF-8
 
-# These cases use a fake mirror without latest.toml.sig, and signature
-# verification has been mandatory since 4.7. Real verification is covered
-# separately by signature_test.bash, so allow it here.
-export MACWAVE_ALLOW_UNSIGNED=1
 
 TEST_DIR="/tmp/sw_depsync_test"
 RESULTS="$TEST_DIR/results/depsync_test.log"

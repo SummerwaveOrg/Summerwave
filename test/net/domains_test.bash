@@ -23,10 +23,6 @@ unset SUMMERWAVE_API_DOMAIN SUMMERWAVE_BOTTLE_DOMAIN SUMMERWAVE_DEPS_DOMAIN \
       SUMMERWAVE_CORE_DOMAIN SUMMERWAVE_RELEASE_DOMAIN SUMMERWAVE_PYTHON_DOMAIN \
       SUMMERWAVE_RELEASE_DOMAIN
 
-# These cases use a fake mirror without latest.toml.sig, and signature
-# verification has been mandatory since 4.7 (no signature, no install). Real
-# verification is covered separately by signature_test.bash, so allow it here.
-export MACWAVE_ALLOW_UNSIGNED=1
 
 TEST_DIR="/tmp/sw_domains_test"
 RESULTS="$TEST_DIR/results/domains_test.log"

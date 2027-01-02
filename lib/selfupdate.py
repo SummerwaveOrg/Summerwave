@@ -476,15 +476,10 @@ def run_installer(tag, environment, overall_timeout):
             print(f"{RED_BOLD}🌊 Set MACWAVE_RSA_PUB=<pem path> if you are testing a mirror.{RESET}")
             sys.exit(1)
         if not _verify(script, signature, pub):
-            if os.environ.get("MACWAVE_ALLOW_UNSIGNED") == "1":
-                print(f"{YELLOW}🌊 Warning: the installer is not signed by the trusted key "
-                      f"(MACWAVE_ALLOW_UNSIGNED=1, continuing).{RESET}")
-            else:
-                print(f"{RED_BOLD}🌊 Error: the installer is not signed by the trusted key.{RESET}")
-                print(f"{RED_BOLD}🌊 Refusing to run it: the bytes may have been altered after signing.{RESET}")
-                sys.exit(1)
-        else:
-            print("🌊 Installer signature OK.")
+            print(f"{RED_BOLD}🌊 Error: the installer is not signed by the trusted key.{RESET}")
+            print(f"{RED_BOLD}🌊 Refusing to run it: the bytes may have been altered after signing.{RESET}")
+            sys.exit(1)
+        print("🌊 Installer signature OK.")
 
         # 升级模式：不打印首次安装才需要的 PATH 指引。
         environment = dict(environment)

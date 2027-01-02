@@ -23,8 +23,6 @@ set -x
 
 unset MACWAVE_LANG LC_ALL LC_MESSAGES
 export LANG=en_US.UTF-8
-# The fake mirror has no .sig; allow unsigned everywhere
-export MACWAVE_ALLOW_UNSIGNED=1
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
@@ -187,10 +185,8 @@ CACHE="$BASE/var/cache/index"
 
 wave() {
     env -u SUMMERWAVE_BOTTLE_DOMAIN -u SUMMERWAVE_DEPS_DOMAIN \
-        -u MACWAVE_ALLOW_UNSIGNED_BREAK \
         HOME="$HOME_DIR" \
         MACWAVE_TEST="$TEST_ROOT" \
-        MACWAVE_ALLOW_UNSIGNED=1 \
         SUMMERWAVE_API_DOMAIN="http://127.0.0.1:$PORT" \
         "$PYTHON" "$BASE/lib/wave.py" "$@" || true
 }
@@ -396,7 +392,7 @@ stop_server
 # Ask a port that is definitely not listening instead of relying on the just-killed
 # process having exited -- port release has a delay and this assertion would flake.
 out=$(env -u SUMMERWAVE_BOTTLE_DOMAIN -u SUMMERWAVE_DEPS_DOMAIN HOME="$HOME_DIR" \
-    MACWAVE_TEST="$TEST_ROOT" MACWAVE_ALLOW_UNSIGNED=1 \
+    MACWAVE_TEST="$TEST_ROOT" \
     SUMMERWAVE_API_DOMAIN="http://127.0.0.1:1" \
     "$PYTHON" "$BASE/lib/wave.py" update 2>&1 || true)
 ok "when unreachable it says the refresh failed" "$out" "cannot refresh the index"

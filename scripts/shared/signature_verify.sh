@@ -47,18 +47,17 @@ mw_verify_latest_signature() {
     #
     # **强制**：验不过就不继续，缺失与不匹配一视同仁。latest.toml 决定「装哪个版本、
     # 从哪个分支取代码」，是整条安装链唯一可信的起点 —— 它若能换掉，后面每个文件按
-    # 清单校 sha256 全都白搭（连清单一起换就行）。所以这里的取舍是「宁可装不上」。
-    #
-    # MACWAVE_ALLOW_UNSIGNED=1 是唯一的例外，只给两种场合：镜像刚上线、签名还没跟上；
-    # 以及测试里的赝品镜像。正常安装不要设，文档里也不推荐。
+    # 清单校 sha256 全都白搭（连清单一起换就行）。所以这里的取舍是「宁可装不上」，
+    # 没有任何放行开关。
     local data="$1" url="$2"
-    local timeout="${METADATA_TIMEOUT:-30}" allow="${MACWAVE_ALLOW_UNSIGNED:-}"
+    local timeout="${METADATA_TIMEOUT:-30}"
     local pub
     pub="$(mw_trusted_pub)"
     if [[ -z "$pub" ]]; then
-        # 连锚点都拿不到（临时目录建不出来）：无从验起，也解释不清，放行。
-        # 这不是「验过了」，是这个脚本本来就没有验签能力（MacWave 4.4 之前的版本）。
-        return 0
+        echo -e "${RED_BOLD}🌊 Error: no trusted public key to verify the self-update data with.${RESET}" >&2
+        mw_sig_say "🌊 Refusing to continue: a signature cannot be checked without a key." \
+            "🌊 拒绝继续：没有公钥就无法校验签名。"
+        exit 1
     fi
 
     local tmp sig status=0
@@ -69,11 +68,6 @@ mw_verify_latest_signature() {
         -o "$sig" "$url.sig" 2>/dev/null || status=$?
     if [[ "$status" -ne 0 ]]; then
         rm -f "$tmp" "$sig"
-        if [[ "$allow" == "1" ]]; then
-            mw_sig_say "🌊 Warning: the self-update data has no signature (MACWAVE_ALLOW_UNSIGNED=1, continuing)." \
-                "🌊 警告：自更新数据没有签名（MACWAVE_ALLOW_UNSIGNED=1，继续）。"
-            return 0
-        fi
         echo -e "${RED_BOLD}🌊 Error: the self-update data has no signature ($url.sig).${RESET}" >&2
         mw_sig_say "🌊 Refusing to continue: without a signature, the version and the branch we install are whatever the mirror says." \
             "🌊 拒绝继续：没有签名时，「装哪个版本、取哪个分支」就等于由镜像说了算。"
@@ -88,11 +82,6 @@ mw_verify_latest_signature() {
         return 0
     fi
     rm -f "$tmp" "$sig"
-    if [[ "$allow" == "1" ]]; then
-        mw_sig_say "🌊 Warning: the self-update data is not signed by the trusted key (MACWAVE_ALLOW_UNSIGNED=1, continuing)." \
-            "🌊 警告：自更新数据的签名不对（MACWAVE_ALLOW_UNSIGNED=1，继续）。"
-        return 0
-    fi
     echo -e "${RED_BOLD}🌊 Error: the self-update data is not signed by the trusted key.${RESET}" >&2
     mw_sig_say "🌊 Refusing to continue: the data may have been altered after it was signed." \
         "🌊 拒绝继续：这份数据可能在签名之后被改过。"

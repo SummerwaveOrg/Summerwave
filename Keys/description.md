@@ -77,8 +77,8 @@ python3 scripts/embed_rsa_pub.py          # 公钥变了就跑一次
 python3 scripts/embed_rsa_pub.py --check  # 只检查是否同步（signature_test 会跑）
 ```
 
-维护。**不要手工改脚本里那段** —— 少一个字符就是验不过，而验不过只是警告，很容易
-上线之后才发现。轮换 RSA 钥 = 生成新钥 → 覆盖 `macwave-rsa.pub.pem` → 跑一次
+维护。**不要手工改脚本里那段** —— 少一个字符就是验不过，而验不过会直接失败。轮换
+RSA 钥 = 生成新钥 → 覆盖 `macwave-rsa.pub.pem` → 跑一次
 `embed_rsa_pub.py` → 提交。
 
 验签时的公钥优先级（`mw_trusted_pub()`）：`MACWAVE_RSA_PUB`（一个 PEM 路径，运维/
@@ -86,21 +86,19 @@ python3 scripts/embed_rsa_pub.py --check  # 只检查是否同步（signature_te
 走同一个下载通道，能换数据的人也能换公钥，拿它验等于自证。安装树里这份是给人和
 外部工具用的。
 
-## 4.4 的实验期策略：验不过只警告
+## 校验策略：签名与 sha256 必须对
 
-4.4 起客户端会做三件事（`lib/install.sh`、`lib/selfupdate.sh`、`update_commands.template.sh`）：
+客户端在下载链路上强制校验，没有跳过开关（`lib/install.sh`、`lib/selfupdate.py`、
+`update_commands.template.sh`）：
 
 | 检查 | 依赖什么 | 不符时 |
 |---|---|---|
-| `latest.toml` 的签名 | 脚本内嵌的 RSA 公钥（可用 `MACWAVE_RSA_PUB` 覆盖） | **警告** |
-| `update_commands.sh` 的哈希 | `latest.toml` 的 `update_commands_sha256` | **警告** |
-| 每个下载文件的哈希 | `want <路径> <0\|1> <sha256>` 的第三列 | **警告** |
+| 安装器 / 自更新数据的签名 | 脚本内嵌的 RSA 公钥（可用 `MACWAVE_RSA_PUB` 覆盖，仅测试/运维） | **失败** |
+| 每个下载文件的哈希 | 内嵌清单的第三列 / `want <路径> <0\|1> <sha256>` 的第三列 | **失败** |
 
-- 设 `MACWAVE_WANT_HASHES=1` 才会逐文件校验（客户端在拿到 `update_commands_sha256`
-  时自己置上）；不设就是 4.4 之前的行为。
-- 设 `MACWAVE_STRICT_HASHES=1` 才把「警告」升级成「失败」。**这是未来的默认**，
-  现在不设 —— 验签能力要等客户端版本铺开。
-- 没有任何哈希/签名时静默放行：2026-12-01 之前的 Release 本来就没有签名对。
+- 期望哈希缺失也按失败处理 —— 没有「这一行不校验」的退路。
+- 不再有 `MACWAVE_WANT_HASHES` / `MACWAVE_STRICT_HASHES` / `MACWAVE_ALLOW_UNSIGNED`
+  这类放行开关：签不对或哈希不对就停下，宁可装不上。
 
 验签入口是 `net/signature.py` 的 `verify_detached()`：给它「数据 + 签名」以及这个
 目录，它用 `gpg --verify` 对着此处的公钥验一次（用临时 GNUPGHOME，不碰用户自己的

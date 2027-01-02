@@ -25,7 +25,6 @@ set -x
 
 unset MACWAVE_LANG LC_ALL LC_MESSAGES
 export LANG=en_US.UTF-8
-export MACWAVE_ALLOW_UNSIGNED=1
 
 TEST_DIR="/tmp/sw_envcompat_test"
 RESULTS="$TEST_DIR/results/envcompat_test.log"
