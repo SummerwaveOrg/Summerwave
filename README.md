@@ -580,6 +580,10 @@ E_FAILED      failed, and it does not fit any other code
 Codes are added, never renamed; a changed meaning gets a new code. `wave version --json`
 lists the capabilities this build has, so a GUI can tell an old CLI from a new one.
 
+## 🌊 FAQ
+
+Common questions go in [`docs/FAQ.md`](./docs/FAQ.md) — starting with "`wave -V` seems to hang, pressing Return fixes it" (not a `wave` bug: the first Return never reached the shell).
+
 ## 🌊 Demo Pictures
 
 <p align="center">

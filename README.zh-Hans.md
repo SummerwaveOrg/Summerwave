@@ -556,6 +556,10 @@ E_FAILED      失败，且不属于以上任何一类
 码只加不改；含义变了就换新码。`wave version --json` 会列出这份 CLI 支持的
 capabilities，界面据此判断对面是老版本还是新版本。
 
+## 🌊 常见问题
+
+常见问题写在 [`docs/FAQ.md`](./docs/FAQ.md)，第一条就是「`wave -V` 像卡住、再按一次回车就好」—— 不是 `wave` 的问题：第一个回车根本没送到 shell。
+
 ## 🌊 演示图片
 
 <p align="center">
