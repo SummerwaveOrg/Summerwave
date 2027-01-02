@@ -338,7 +338,7 @@ COMMANDS_ZH = {
             "--all, -a": "对所有已装包生效",
         },
     },
-    "linkquery": {
+    "which": {
         "desc": "显示那个不带版本号的快捷方式指向哪个版本，格式是 名字 => 版本。"
                 "不带包名（或加 --all）时列出所有已装包，终端够宽就排成两列。",
         "flags": {
@@ -406,7 +406,7 @@ OVERVIEW_DESC = {
         "changelog": "打印某个 Summerwave 版本的发布说明",
         "link": "给已装软件包创建不带版本号的链接",
         "unlink": "删除那些不带版本号的链接",
-        "linkquery": "查看不带版本号的链接指向哪个版本",
+        "which": "查看不带版本号的链接指向哪个版本",
         "relink": "给树里新出现的命令补上链接（如 pip 装的命令）",
         "mirror": "显示各类数据实际从哪个地址取",
         "catalog": "列出索引里的所有包（一份本地快照，`--json` 给图形界面）",
@@ -432,11 +432,11 @@ OVERVIEW_DESC = {
         "wave install <pkgname>@<version>": "下载某个指定版本的软件包",
         "--no-link": "不动此软件包不带版本号的软链接（旧写法 --unlink 仍然可用）",
         "-X, --remove-old-versions": "升级同时移除旧版",
-        "--all, -a": "对所有已装包生效（upgrade / link / unlink / linkquery）",
+        "--all, -a": "对所有已装包生效（upgrade / link / unlink / which）",
     },
     "links": {
         "wave link <name>": "把软件包链接到它已装的最高版本",
-        "wave linkquery <name>": "查看 <name> 链接到了哪个版本（例如 🌊 ffmpeg@9.0）",
+        "wave which <name>": "查看 <name> 链接到了哪个版本（例如 🌊 ffmpeg@9.0）",
         "wave unlink <name>": "删掉那个链接",
         "wave relink [<name> ...]": "给树里新出现的命令补上链接"
                                "（例如 pip 装的命令，它在树里新写了可执行文件）",

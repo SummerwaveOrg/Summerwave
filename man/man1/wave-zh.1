@@ -59,7 +59,7 @@ Summerwave 把每个软件包装进安装根目录下、带版本号的独立目
 .B unlink
 删掉那个不带版本号的快捷方式。之后再卸载也不会重新创建。
 .TP
-.B linkquery
+.B which
 显示那个不带版本号的快捷方式指向哪个版本，格式是 名字 => 版本。不带包名
 （或加 --all）时列出所有已装包，终端够宽就排成两列。
 .TP
@@ -236,7 +236,7 @@ wave selfupdate
 wave changelog
 wave link jq
 wave unlink jq
-wave linkquery jq
+wave which jq
 wave relink
 wave mirror
 wave catalog

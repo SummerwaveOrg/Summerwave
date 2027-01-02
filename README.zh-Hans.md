@@ -386,7 +386,7 @@ Commands:
   changelog   显示某个 Summerwave 版本的发布说明
   link        Link installed packages without a version number
   unlink      Remove those unversioned links
-  linkquery   Show which version an unversioned link points to
+  which       Show which version an unversioned link points to
   relink      Link commands that appeared inside an installed tree (e.g. after pip install)
   mirror      Show which address each kind of data is fetched from
   catalog     List every package in the index (one cached snapshot)
@@ -443,7 +443,7 @@ wave upgrade --all, -a             把所有已装的软件包更新到最新版
                                    不带 🌊、不带颜色、进度条用井号刻度
     --no-link                      Leave the unversioned link alone (install / uninstall;
                                    the old name --unlink works too)
-    --all, -a                      Apply to every installed package (upgrade / link / unlink / linkquery)
+    --all, -a                      Apply to every installed package (upgrade / link / unlink / which)
     -y, --yes                      所有询问都提前答「是」（install / upgrade / reinstall）：
                                    低于声明的 macOS 照装、--skip-ssl 直接跳过提示、
                                    -X 直接删掉旧版本
@@ -458,7 +458,7 @@ wave changelog 0.4.2               显示该版本的发布说明
 
 Unversioned Links:
 wave link <name>                   Link a package to its highest installed version
-wave linkquery <name>              Show what <name> is linked to (e.g. 🌊 ffmpeg@9.0)
+wave which <name>                  Show what <name> is linked to (e.g. 🌊 ffmpeg@9.0)
 wave relink [<name> ...]           Link commands added to a tree later (pip install writes
                                    console scripts into Shore/python3/<version>/bin/)
 wave unlink <name>                 Remove that link
@@ -484,8 +484,8 @@ wave list                          Two columns, one 🌊 per line; an index alia
                                    shown in parentheses, e.g. java@1.0 (alias: openjdk)
 wave list --raw                    One name per line, no 🌊 — for scripts
 wave list --json                   One object: each package and all its installed versions
-wave linkquery                     Where every versionless link points (name => version)
-wave linkquery --raw               The same as name@version lines — for scripts
+wave which                         Where every versionless link points (name => version)
+wave which --raw                   The same as name@version lines — for scripts
                                    (diff it against `wave list --raw` to find
                                    packages that are installed but not linked)
 

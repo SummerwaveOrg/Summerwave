@@ -287,7 +287,7 @@ not_ok "upgrade --raw output has no wave mark"             "$out" "$WAVE_MARK"
 
 # -------------------- other commands' --raw has no emoji either --------------------
 #
-# `--raw` 在 info / mirror / prefix / list / linkquery / doctor / status / version
+# `--raw` 在 info / mirror / prefix / list / which / doctor / status / version
 # 上含义各不相同（原文、只打值、一行一个、TAB 分列…），但「输出里没有 wave mark、没有
 # 颜色码」对所有命令是同一条约定。以前只有 install / reinstall / upgrade 在
 # cli/silent.py 里换了输出流，其余几个靠各自模块自觉 —— 漏一处就漏出 emoji，
@@ -295,7 +295,7 @@ not_ok "upgrade --raw output has no wave mark"             "$out" "$WAVE_MARK"
 
 section "Other commands' --raw"
 
-for invocation in "list --raw" "status --raw" "linkquery --raw" "doctor --raw" \
+for invocation in "list --raw" "status --raw" "which --raw" "doctor --raw" \
                   "prefix --raw" "mirror --raw" "info $NAME --raw" "version --raw"; do
     # shellcheck disable=SC2086
     set +x

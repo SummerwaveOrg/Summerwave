@@ -140,7 +140,7 @@ aliases: "openjdk"
   取到后缓存到 `<安装根>/var/cache/index/aliases`，所以之后离线运行 `wave list` /
   `wave uninstall <别名>` 也能识别。
 - 使用别名的命令：`install` / `upgrade` / `reinstall` / `uninstall` / `info` /
-  `latest` / `search` / `link` / `unlink` / `linkquery`。其中 `uninstall` /
+  `latest` / `search` / `link` / `unlink` / `which`。其中 `uninstall` /
   `reinstall` / `link*` 只读本地 `catalog.json` 快照（不联网）；其余命令在没有快照时
   会取一次 `ALIASES.toml` 文件。
 

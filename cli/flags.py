@@ -100,8 +100,8 @@ link = {"-a", "--all"} | silent
 unlink = {"-a", "--all"} | silent
 # relink 没有自己的旗标：它只补缺，不重指、不删。
 relink = set(silent)
-# linkquery 的 --raw 是「完整链接表」：一行一个 名字@版本，无 🌊、不分列
-linkquery = {"-a", "--all", "--raw"}
+# which 的 --raw 是「完整链接表」：一行一个 名字@版本，无 🌊、不分列
+which = {"-a", "--all", "--raw"}
 # selfupdate 的专属旗标是 --dry-run（演练完整流程）与 --check（只问有没有新版）。
 # 时长走 GLOBAL 的 --max-time；但它是能静默的六条之一，缺了 silent 这一项
 # describe("-s") 会把 selfupdate 漏掉。
@@ -145,7 +145,7 @@ COMMAND_FLAGS = {
     "upgrade": upgrade,
     "link": link,
     "unlink": unlink,
-    "linkquery": linkquery,
+    "which": which,
     "relink": relink,
     "selfupdate": selfupdate,
     "latest": latest,

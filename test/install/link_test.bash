@@ -2,7 +2,7 @@
 
 # link_test.bash
 # Regression for unversioned symlinks:
-#   auto-link after install -> runs without a version -> link / unlink / linkquery
+#   auto-link after install -> runs without a version -> link / unlink / which
 #   -> link -a / unlink -a -> uninstalling the highest version falls back
 #   -> uninstall --no-link does not fall back -> install --no-link creates no link
 #   -> removing the last version deletes the link
@@ -141,7 +141,7 @@ install_fake "$VER"
 VERSIONED_LINK="$BIN_DIR/$PKG@$VER"
 python3 "$WAVE_BIN" link "$PKG" </dev/null >/dev/null
 check "after link, $UNV exists" "$(link_state "$UNV")" "yes"
-check_contains "linkquery reports $PKG => $VER" "$(python3 "$WAVE_BIN" linkquery "$PKG")" "$PKG => $VER"
+check_contains "which reports $PKG => $VER" "$(python3 "$WAVE_BIN" which "$PKG")" "$PKG => $VER"
 RUN_OUTPUT=$("$UNV")
 check "the unversioned link runs" "$([[ "$RUN_OUTPUT" == *"Test Successful! (no-extension)"* ]] && echo yes || echo no)" "yes"
 check "the versioned link is unaffected" "$(link_state "$VERSIONED_LINK")" "yes"
@@ -157,7 +157,7 @@ python3 "$WAVE_BIN" unlink "$PKG" >/dev/null
 check "the link disappears after unlink" "$(link_state "$UNV")" "no"
 python3 "$WAVE_BIN" link "$PKG" >/dev/null
 check "the link comes back after link" "$(link_state "$UNV")" "yes"
-check_contains "a repeat link does not change the target" "$(python3 "$WAVE_BIN" linkquery "$PKG")" "$PKG => $VER"
+check_contains "a repeat link does not change the target" "$(python3 "$WAVE_BIN" which "$PKG")" "$PKG => $VER"
 
 section "-a / --all"
 VERSIONED_BEFORE=$(ls "$BIN_DIR" | grep -c '@' || true)
@@ -171,7 +171,7 @@ python3 "$WAVE_BIN" unlink -a >/dev/null
 check "unlink -a does not delete bin/wave" "$(link_state "$BIN_DIR/wave")" "yes"
 rm -f "$BIN_DIR/wave"
 python3 "$WAVE_BIN" link -a >/dev/null
-check_contains "link -a still points to $PKG => $VER" "$(python3 "$WAVE_BIN" linkquery "$PKG")" "$PKG => $VER"
+check_contains "link -a still points to $PKG => $VER" "$(python3 "$WAVE_BIN" which "$PKG")" "$PKG => $VER"
 check "link -a leaves versioned links alone" "$(ls "$BIN_DIR" | grep -c '@' || true)" "$VERSIONED_BEFORE"
 
 # Build a higher version of the same package (so the test does not depend on
@@ -183,9 +183,9 @@ make_v2() {
 section "Uninstalling the highest version falls back automatically"
 make_v2
 python3 "$WAVE_BIN" link "$PKG@2.0" >/dev/null
-check_contains "linked to the highest version 2.0" "$(python3 "$WAVE_BIN" linkquery "$PKG")" "$PKG => 2.0"
+check_contains "linked to the highest version 2.0" "$(python3 "$WAVE_BIN" which "$PKG")" "$PKG => 2.0"
 python3 "$WAVE_BIN" uninstall "$PKG@2.0" >/dev/null
-check_contains "after uninstalling 2.0 it falls back to $VER" "$(python3 "$WAVE_BIN" linkquery "$PKG")" "$PKG => $VER"
+check_contains "after uninstalling 2.0 it falls back to $VER" "$(python3 "$WAVE_BIN" which "$PKG")" "$PKG => $VER"
 
 section "uninstall --no-link does not leave a broken link"
 make_v2
@@ -198,12 +198,12 @@ UNLINK_EXIT=$?
 set -e
 check "uninstalling the linked version is refused" "$UNLINK_EXIT" "1"
 check "the refused version is still there" "$([[ -d "$PAYLOAD_DIR/$PKG/2.0" ]] && echo yes || echo no)" "yes"
-check_contains "the refused link is intact" "$(python3 "$WAVE_BIN" linkquery "$PKG")" "$PKG => 2.0"
+check_contains "the refused link is intact" "$(python3 "$WAVE_BIN" which "$PKG")" "$PKG => 2.0"
 
 # Deleting a version the link does not point to is allowed; the link keeps
 # pointing at 2.0.
 python3 "$WAVE_BIN" uninstall "$PKG@$VER" --no-link >/dev/null
-check_contains "--no-link still points to 2.0" "$(python3 "$WAVE_BIN" linkquery "$PKG")" "$PKG => 2.0"
+check_contains "--no-link still points to 2.0" "$(python3 "$WAVE_BIN" which "$PKG")" "$PKG => 2.0"
 
 section "The installer accepts --no-link (offline)"
 # Use a quoted heredoc, not `-c "..."`: the Python ("--no-link", "--unlink")
@@ -238,10 +238,10 @@ python3 "$WAVE_BIN" uninstall "$PKG@2.0" >/dev/null
 check "no version left to point to, so the link was deleted" "$(link_state "$UNV")" "no"
 
 set +e
-python3 "$WAVE_BIN" linkquery "$PKG" >/dev/null 2>&1
+python3 "$WAVE_BIN" which "$PKG" >/dev/null 2>&1
 QUERY_EXIT=$?
 set -e
-check "linkquery exits 1 when not linked" "$QUERY_EXIT" "1"
+check "which exits 1 when not linked" "$QUERY_EXIT" "1"
 
 section "Dangling links are detected"
 # Offline: build a fake "installed version" and link it, then delete the
@@ -249,10 +249,10 @@ section "Dangling links are detected"
 mkdir -p "$PAYLOAD_DIR/$PKG/$VER"
 ln -sfn "../Shore/$PKG/$VER/$PKG" "$BIN_DIR/$PKG@$VER"
 python3 "$WAVE_BIN" link "$PKG" >/dev/null
-check_contains "8.1 the link is created normally first" "$(python3 "$WAVE_BIN" linkquery "$PKG")" "$PKG => $VER"
+check_contains "8.1 the link is created normally first" "$(python3 "$WAVE_BIN" which "$PKG")" "$PKG => $VER"
 rm -rf "${PAYLOAD_DIR:?}/${PKG:?}/${VER:?}"
 set +e
-DANGLE_OUT=$(python3 "$WAVE_BIN" linkquery "$PKG" 2>&1)
+DANGLE_OUT=$(python3 "$WAVE_BIN" which "$PKG" 2>&1)
 DANGLE_EXIT=$?
 set -e
 check "8.2 a dangling link exits 1" "$DANGLE_EXIT" "1"
@@ -260,10 +260,10 @@ check "8.3 it reports that the target version is not installed" "$([[ "$DANGLE_O
 # The dangling package directory is gone, so it is not in "installed package
 # names" -- an -a that only walks package names would miss it.
 set +e
-ALL_DANGLE=$(python3 "$WAVE_BIN" linkquery -a 2>&1)
+ALL_DANGLE=$(python3 "$WAVE_BIN" which -a 2>&1)
 ALL_DANGLE_EXIT=$?
 set -e
-check "8.4 linkquery -a also finds the dangling link" \
+check "8.4 which -a also finds the dangling link" \
     "$([[ "$ALL_DANGLE" == *"$PKG"*"is not installed"* ]] && echo yes || echo no)" "yes"
 check "8.5 -a exits 1 when there is a dangling link" "$ALL_DANGLE_EXIT" "1"
 python3 "$WAVE_BIN" unlink "$PKG" >/dev/null
@@ -272,7 +272,7 @@ check "8.6 unlink clears the dangling link" "$(link_state "$UNV")" "no"
 section "Tree packages (.is_a_tree)"
 install_fake_tree "$VER"
 python3 "$WAVE_BIN" link "$PKG" >/dev/null
-check_contains "9.1 linkquery reports $PKG => $VER" "$(python3 "$WAVE_BIN" linkquery "$PKG")" "$PKG => $VER"
+check_contains "9.1 which reports $PKG => $VER" "$(python3 "$WAVE_BIN" which "$PKG")" "$PKG => $VER"
 check "9.2 the link points at the executable under bin/" \
     "$(readlink "$UNV")" "../Shore/$PKG/$VER/bin/$PKG"
 RUN_OUTPUT=$("$UNV")
@@ -287,17 +287,17 @@ check "9.7 the other command runs" "$("$EXTRA_UNV")" "Tree Extra!"
 # {name}@{version} in bin/ by its name never finds anything, and -a on every
 # machine with a tree package printed "is not linked" and exited 1.
 check_contains "9.8 an extra command is answered by package name" \
-    "$(python3 "$WAVE_BIN" linkquery "$PKG-extra")" "$PKG-extra => $PKG@$VER"
+    "$(python3 "$WAVE_BIN" which "$PKG-extra")" "$PKG-extra => $PKG@$VER"
 set +e
-TREE_ALL=$(python3 "$WAVE_BIN" linkquery -a 2>&1)
+TREE_ALL=$(python3 "$WAVE_BIN" which -a 2>&1)
 TREE_ALL_EXIT=$?
 set -e
-check "9.9 linkquery -a does not misreport extra commands of tree packages" \
+check "9.9 which -a does not misreport extra commands of tree packages" \
     "$([[ "$TREE_ALL" == *"(not linked)"* ]] && echo yes || echo no)" "no"
 # With many packages -a prints two columns; the padding between name and
 # version depends on the longest name -- so search in two parts: a line has both
 # the name and the version, without counting the spaces in between.
-check "9.10 linkquery -a includes ${PKG} => ${VER}" \
+check "9.10 which -a includes ${PKG} => ${VER}" \
     "$(printf '%s\n' "$TREE_ALL" | grep -F "${PKG}" | grep -F "=> ${VER}" >/dev/null && echo yes || echo no)" "yes"
 check "9.11 -a exits 0 when everything is fine" "$TREE_ALL_EXIT" "0"
 python3 "$WAVE_BIN" unlink "$PKG" >/dev/null
@@ -306,14 +306,14 @@ check "9.13 after unlink the other command link is gone too" "$(link_state "$EXT
 check "9.13b unlink leaves versioned links alone" "$(link_state "$BIN_DIR/$PKG@$VER")" "yes"
 check "9.13c the extra command's versioned link is still there" "$(link_state "$BIN_DIR/$PKG-extra@$VER")" "yes"
 # Uninstall must remove them too. Only deleting "link name == package name"
-# leaves dead links: the command becomes command not found, and `linkquery -a`
+# leaves dead links: the command becomes command not found, and `which -a`
 # reports it as an orphan (that is how random_test found it).
 install_fake_tree "$VER"
 python3 "$WAVE_BIN" link "$PKG" >/dev/null
 check "9.14 after reinstalling, the extra command link is there" "$(link_state "$EXTRA_UNV")" "yes"
 # --raw is the complete link table for scripts: one name@version per line,
 # including extra commands, excluding unlinked packages.
-RAW_OUT=$(python3 "$WAVE_BIN" linkquery --raw)
+RAW_OUT=$(python3 "$WAVE_BIN" which --raw)
 check "9.14b --raw includes ${PKG}@${VER}" \
     "$(grep -qxF "${PKG}@${VER}" <<<"$RAW_OUT" && echo yes || echo no)" "yes"
 check "9.14c --raw includes the extra command" \
@@ -374,7 +374,7 @@ python3 "$WAVE_BIN" link "$PKG@4.0" </dev/null >/dev/null
 check "11.0 the old bare bin/ link is removed" "$(link_state "$BIN_DIR/$PKG")" "no"
 check "11.1 the sudo package's main link is in sbin/" "$(link_state "$SBIN_DIR/$PKG")" "yes"
 check "11.2 the sudo package is no longer in bin/" "$(link_state "$BIN_DIR/$PKG")" "no"
-check_contains "11.3 linkquery still shows the version" "$(python3 "$WAVE_BIN" linkquery "$PKG")" "$PKG => 4.0"
+check_contains "11.3 which still shows the version" "$(python3 "$WAVE_BIN" which "$PKG")" "$PKG => 4.0"
 python3 "$WAVE_BIN" unlink "$PKG" </dev/null >/dev/null
 check "11.4 unlink removes the sbin/ link" "$(link_state "$SBIN_DIR/$PKG")" "no"
 check "11.4b unlink leaves versioned links alone" "$(link_state "$SBIN_DIR/$PKG@4.0")" "yes"

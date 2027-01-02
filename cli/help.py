@@ -204,7 +204,7 @@ OVERVIEW = [
              "Leave the unversioned link alone (install / uninstall; the old name --unlink works too)"),
             # 只列规范写法；单数的 --remove-old-version 与 --rov 仍然接受，但不再宣传
             ("flag", "-X, --remove-old-versions", "Remove the older versions as part of the upgrade"),
-            ("flag", "--all, -a", "Apply to every installed package (upgrade / link / unlink / linkquery)"),
+            ("flag", "--all, -a", "Apply to every installed package (upgrade / link / unlink / which)"),
         ],
     },
     {
@@ -212,7 +212,7 @@ OVERVIEW = [
         "title": "Unversioned Links",
         "rows": [
             ("command", "wave link <name>", "Link a package to its highest installed version"),
-            ("command", "wave linkquery <name>", "Show what <name> is linked to (e.g. 🌊 ffmpeg@9.0)"),
+            ("command", "wave which <name>", "Show what <name> is linked to (e.g. 🌊 ffmpeg@9.0)"),
             ("command", "wave relink [<name> ...]",
              "Link commands that appeared inside an installed tree (mostly what "
              "`pip install` writes into Shore/python3/<version>/bin/)"),

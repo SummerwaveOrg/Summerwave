@@ -36,7 +36,7 @@ RESET = '\033[0m'
 REMOVE_OLD_LONG = ("--remove-old-version", "--remove-old-versions", "--rov")
 REMOVE_OLD_SHORT = "X"
 
-# 「所有已装包」的写法。与 link / unlink / linkquery / latest 的 -a 同名同义，
+# 「所有已装包」的写法。与 link / unlink / which / latest 的 -a 同名同义，
 # 用户不必记两套。
 ALL_LONG = ("--all",)
 ALL_SHORT = "a"

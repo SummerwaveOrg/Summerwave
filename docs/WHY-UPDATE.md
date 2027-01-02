@@ -190,7 +190,7 @@ wave upgrade jq --rov                  # 同上，简写
 **安装时那个** `pip3` 装进去的。两处解释器一旦不一致，所有命令都会以
 「模块不可用」的形式失败。
 
-这不是假设：Homebrew 把 `python3` 从 3.14 升到 3.15 之后，`wave linkquery jq`
+这不是假设：Homebrew 把 `python3` 从 3.14 升到 3.15 之后，`wave which jq`
 就再也跑不起来了。你的 MacWave 会因为一次无关的 Homebrew 升级而整个坏掉。
 
 **更新了什么。**
@@ -431,7 +431,7 @@ Ctrl+C 会甩一段 Python 栈回溯。
 
 ```sh
 wave link jq        # 给已装的 jq 最高版本建一个不带版本号的链接
-wave linkquery jq   # 看这个链接指向哪个版本
+wave which jq   # 看这个链接指向哪个版本
 wave unlink jq      # 撤销链接
 wave link -a        # 给所有已装包都建一遍
 ```

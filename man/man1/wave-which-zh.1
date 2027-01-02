@@ -1,9 +1,9 @@
-.TH WAVE-LINKQUERY-ZH 1 "" "Summerwave" "Summerwave Manual"
+.TH WAVE-WHICH-ZH 1 "" "Summerwave" "Summerwave Manual"
 
 .SH 名称
-wave-linkquery-zh \- 显示那个不带版本号的快捷方式指向哪个版本，格式是 名字 => 版本。不带包名（或加 --all）时列出所有已装包，终端够宽就排成两列。
+wave-which-zh \- 显示那个不带版本号的快捷方式指向哪个版本，格式是 名字 => 版本。不带包名（或加 --all）时列出所有已装包，终端够宽就排成两列。
 .SH 用法
-.B wave linkquery [<package> | \-\-all] [\-\-raw]
+.B wave which [<package> | \-\-all] [\-\-raw]
 .SH 说明
 显示那个不带版本号的快捷方式指向哪个版本，格式是 名字 => 版本。不带包名
 （或加 --all）时列出所有已装包，终端够宽就排成两列。
@@ -17,9 +17,9 @@ wave-linkquery-zh \- 显示那个不带版本号的快捷方式指向哪个版�
 
 .SH 示例
 .nf
-wave linkquery jq
-wave linkquery --all
-wave linkquery --raw
+wave which jq
+wave which --all
+wave which --raw
 .fi
 .SH 另见
 wave-zh(1)

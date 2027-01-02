@@ -348,7 +348,7 @@ def remove_package_links(name):
 
     卸载只删「链接名 == 包名」那一条是不够的 —— 整树包还挂着 git-upload-pack、
     fdtdump 这类链接，它们指向的 `bin/<名>@<版本>/` 一删就成了死链：
-    命令变成 command not found，`linkquery -a` 还会把它们报成孤儿。
+    命令变成 command not found，`which -a` 还会把它们报成孤儿。
     """
     name = require_safe_token(name, "package name")
     if any(is_sudo_package(name, version) for version in installed_versions(name)):
@@ -633,7 +633,7 @@ def handle_unlink_command(input_string=""):
     sys.exit(0)
 
 
-# -------------------- wave linkquery --------------------
+# -------------------- wave which --------------------
 
 NOT_LINKED = "(not linked)"
 
@@ -666,11 +666,11 @@ def _link_notice(message, raw, colour):
 
 
 def report_all_links(raw=False):
-    """`linkquery -a`：按**包名**逐个报，而不是按 bin/ 里的条目名。
+    """`which -a`：按**包名**逐个报，而不是按 bin/ 里的条目名。
 
     整树包会给树里的每个可执行文件各建一条链接（git 的 git-upload-pack、
     dtc 的 fdtget…）。拿这些名字去 bin/ 里找 {名字}@{版本} 目录永远找不到，
-    于是每台装了 git / dtc / testdisk 的机器上 `linkquery -a` 都会吐一片
+    于是每台装了 git / dtc / testdisk 的机器上 `which -a` 都会吐一片
     「is not linked」并以 1 退出 —— 而链接其实好得很。名单取自 bin/，才是包。
 
     `--raw` 给的是**完整链接表**：每一条不带版本号的链接一行 `名字@版本`，
@@ -727,12 +727,12 @@ def report_all_links(raw=False):
     sys.exit(1 if missing else 0)
 
 
-def handle_linkquery_command(input_string=""):
-    # 查询不带版本号的链接当前指向哪个版本：wave linkquery ffmpeg -> 🌊 ffmpeg => 9.0
+def handle_which_command(input_string=""):
+    # 查询不带版本号的链接当前指向哪个版本：wave which ffmpeg -> 🌊 ffmpeg => 9.0
     everything, targets = parse_targets(input_string)
     raw = "--raw" in input_string.split()
 
-    # 裸 `wave linkquery` 与 `--all` 同义：这个命令不带参数时，想问的就是「全都
+    # 裸 `wave which` 与 `--all` 同义：这个命令不带参数时，想问的就是「全都
     # 指向哪儿」。报「缺包名」等于让用户再敲一次 -a，没有第二种可能想表达的意思。
     if everything or not targets:
         report_all_links(raw)
@@ -782,11 +782,11 @@ def main():
         handle_link_command("wave link " + " ".join(words[1:]))
     elif words and words[0] == "unlink":
         handle_unlink_command("wave unlink " + " ".join(words[1:]))
-    elif words and words[0] == "linkquery":
-        handle_linkquery_command("wave linkquery " + " ".join(words[1:]))
+    elif words and words[0] == "which":
+        handle_which_command("wave which " + " ".join(words[1:]))
 
     print(f"{RED_BOLD}🌊 Error: Unknown argument.{RESET}")
-    print("🌊 Usage: linker.py link <name>@latest | link --all | unlink <name> | unlink --all | linkquery <name>")
+    print("🌊 Usage: linker.py link <name>@latest | link --all | unlink <name> | unlink --all | which <name>")
     sys.exit(1)
 
 

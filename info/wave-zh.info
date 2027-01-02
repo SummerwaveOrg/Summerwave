@@ -35,7 +35,7 @@ Summerwave 把每个软件包装进安装根目录下、带版本号的独立目
 * link::	创建一个不带版本号的快捷方式，或把它改指到另一个已安装版本。
         之后的安装与卸载会自动维护它。
 * unlink::	删掉那个不带版本号的快捷方式。之后再卸载也不会重新创建。
-* linkquery::	显示那个不带版本号的快捷方式指向哪个版本，格式是 名字 => 版
+* which::	显示那个不带版本号的快捷方式指向哪个版本，格式是 名字 => 版
         本。不带包名（或加 --all）时列出所有已装包，终端够宽就排成两
         列。
 * relink::	把树里新冒出来的命令补上不带版本号的链接 —— 典型场景是 `pip
@@ -662,7 +662,7 @@ Examples:
      wave link --all
 
 
-File: wave-zh.info, Node: unlink, Next: linkquery, Prev: link, Up: Top
+File: wave-zh.info, Node: unlink, Next: which, Prev: link, Up: Top
 
 
 删掉那个不带版本号的快捷方式。之后再卸载也不会重新创建。
@@ -676,7 +676,7 @@ Examples:
      wave unlink --all
 
 
-File: wave-zh.info, Node: linkquery, Next: relink, Prev: unlink, Up: Top
+File: wave-zh.info, Node: which, Next: relink, Prev: unlink, Up: Top
 
 
 显示那个不带版本号的快捷方式指向哪个版本，格式是 名字 => 版本。不带包名
@@ -690,12 +690,12 @@ File: wave-zh.info, Node: linkquery, Next: relink, Prev: unlink, Up: Top
 
 Examples:
 
-     wave linkquery jq
-     wave linkquery --all
-     wave linkquery --raw
+     wave which jq
+     wave which --all
+     wave which --raw
 
 
-File: wave-zh.info, Node: relink, Next: mirror, Prev: linkquery, Up: Top
+File: wave-zh.info, Node: relink, Next: mirror, Prev: which, Up: Top
 
 
 把树里新冒出来的命令补上不带版本号的链接 —— 典型场景是 `pip install` 把

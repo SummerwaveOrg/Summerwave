@@ -252,7 +252,7 @@ for flag in ("-s", "--silent", "-S", "--show-error"):
         add(f"{flag} is not in flags.ALL (would be treated as a nonexistent flag)")
 
 # No read-only command may take -s
-for read_only in ("list", "search", "info", "latest", "mirror", "linkquery"):
+for read_only in ("list", "search", "info", "latest", "mirror", "which"):
     if read_only in owners:
         add(f"{read_only} should not be in the -s command list (its purpose is to print)")
 

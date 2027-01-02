@@ -53,7 +53,7 @@ store; nothing is compiled on the user's machine.
         date afterwards.
 * unlink::	Remove the versionless shortcut. A later uninstall will not
         re-create it.
-* linkquery::	Show which version the versionless shortcut points at, as
+* which::	Show which version the versionless shortcut points at, as
         name => version. With no package (or with --all) it lists
         every installed package, two columns when the terminal is
         wide enough.
@@ -755,7 +755,7 @@ Examples:
      wave link --all
 
 
-File: wave.info, Node: unlink, Next: linkquery, Prev: link, Up: Top
+File: wave.info, Node: unlink, Next: which, Prev: link, Up: Top
 
 
 Remove the versionless shortcut. A later uninstall will not re-create
@@ -770,7 +770,7 @@ Examples:
      wave unlink --all
 
 
-File: wave.info, Node: linkquery, Next: relink, Prev: unlink, Up: Top
+File: wave.info, Node: which, Next: relink, Prev: unlink, Up: Top
 
 
 Show which version the versionless shortcut points at, as name =>
@@ -787,12 +787,12 @@ package, two columns when the terminal is wide enough.
 
 Examples:
 
-     wave linkquery jq
-     wave linkquery --all
-     wave linkquery --raw
+     wave which jq
+     wave which --all
+     wave which --raw
 
 
-File: wave.info, Node: relink, Next: mirror, Prev: linkquery, Up: Top
+File: wave.info, Node: relink, Next: mirror, Prev: which, Up: Top
 
 
 Create the missing versionless shortcuts for executables that were added

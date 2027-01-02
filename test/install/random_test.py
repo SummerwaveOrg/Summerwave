@@ -15,7 +15,7 @@
 #       所以打断点落在下载/落盘上），
 #       只要求「不崩 + 再装一次能收敛到正确状态」。打断会真的杀掉 install_name_tool，
 #       所以有可能留下半改写的 Mach-O——这正是要观察的。
-#   5. 固定命令覆盖：list / search / info / selfupdate / link / linkquery / unlink
+#   5. 固定命令覆盖：list / search / info / selfupdate / link / which / unlink
 #      各 5 次；4.1 新增的 latest 与 mirror 同样各 5 次。
 #   6. 5 个非法命令；裸 -h/--help/-V/--version 以及它们带非法参数的形式。
 #   7. 任何命令都可能有 10% 概率被插入非法参数；install 与 selfupdate 另有 25% 概率
@@ -75,7 +75,7 @@ COMMAND_BATTERY = {
     "info": 5,
     "selfupdate": 5,
     "link": 5,
-    "linkquery": 5,
+    "which": 5,
     "unlink": 5,
     # 4.1 新增的两条只读命令：latest 要联网（只报告不下载），mirror 完全不联网
     "latest": 5,
@@ -1446,7 +1446,7 @@ def predict(cmd, argv, installed, links):
     """按实测行为预测 (退出码, 必须包含的输出)。
 
     installed 是已安装的名字集合，links 是当前存在「不带版本号链接」的名字集合。
-    预测必须跟着链接状态走，否则 unlink 之后 linkquery 会被误判成失败。
+    预测必须跟着链接状态走，否则 unlink 之后 which 会被误判成失败。
     """
     words = argv[1:]
     if "-h" in words or "--help" in words:
@@ -1454,7 +1454,7 @@ def predict(cmd, argv, installed, links):
 
     # 只有校验旗标白名单的命令会因非法旗标失败。事实是实测出来的：
     #   install / upgrade / info / mirror / latest  -> 拒绝（措辞不同，但都含 "option"）
-    #   list / search / link / unlink / linkquery / selfupdate / uninstall -> 静默忽略
+    #   list / search / link / unlink / which / selfupdate / uninstall -> 静默忽略
     # 按「一律失败」建模会让被忽略的那些误判成失败，反过来漏掉又会让拒绝的误判成成功。
     if cmd in FLAG_VALIDATING_COMMANDS and any(word in ILLEGAL_FLAGS for word in words):
         return 1, ("option",)
@@ -1516,8 +1516,8 @@ def predict(cmd, argv, installed, links):
         if not operands and not everything:
             return 1, ("Nothing to unlink",)
         return 0, ()
-    if cmd == "linkquery":
-        # 裸 `wave linkquery` 与 `--all` 同义（4.5 起）：不带参数时想问的就是「全都
+    if cmd == "which":
+        # 裸 `wave which` 与 `--all` 同义（4.5 起）：不带参数时想问的就是「全都
         # 指向哪儿」。它只报告，退出码表达的是「有没有坏链接」（悬空、指向不存在的
         # 版本），而本测试的 link/unlink 流程不会造出坏链接 —— 悬空由 link_test 8.x
         # 单独钉住。装好但没链接的包只打一行「=> (not linked)」，不算失败。
@@ -1553,7 +1553,7 @@ def linked_names(wave):
 
 
 def phase_command_battery(wave, rng, checks):
-    """list/search/info/selfupdate/link/linkquery/unlink 各 5 次。install/uninstall 不在此处。
+    """list/search/info/selfupdate/link/which/unlink 各 5 次。install/uninstall 不在此处。
 
     每轮都按 bin/ 的真实内容重算状态：link/unlink 互相影响，
     静态快照跑几轮之后必然对不上（实测 wget 在 install 阶段就被 --skip-ssl
@@ -1568,7 +1568,7 @@ def phase_command_battery(wave, rng, checks):
             argv = [cmd]
             if cmd == "search":
                 argv.append(rng.choice(names))
-            elif cmd in ("info", "link", "linkquery", "unlink"):
+            elif cmd in ("info", "link", "which", "unlink"):
                 if rng.random() < 0.25:
                     argv.append(random_flag(rng, "-a", "--all"))
                 else:
@@ -1663,7 +1663,7 @@ def phase_global_invariants(wave, checks):
 
 def phase_illegal_and_help(wave, rng, checks):
     banner("Stage 5: illegal commands / -h / -V (including illegal options)")
-    junk = ["frobnicate", "--frobnicate", "installx", "@", "linkquery!!", "uninstall!"]
+    junk = ["frobnicate", "--frobnicate", "installx", "@", "which!!", "uninstall!"]
     for command in rng.sample(junk, ILLEGAL_COMMAND_COUNT):
         label = f"wave {command}"
         result = wave.run([command], timeout=120)
@@ -1954,7 +1954,7 @@ def main():
         phase_flag_sanity(wave, checks)
         installed = phase_install_cycle(wave, rng, plans, checks)
         # --skip-ssl / -C 那几个用例装完就把包卸掉了，所以按 bin/ 的实际内容重新算
-        # 「现在还装着什么」，否则后面 link / linkquery / uninstall 的预测全部错位。
+        # 「现在还装着什么」，否则后面 link / which / uninstall 的预测全部错位。
         installed = [plan for plan in installed if plan.bin_name in installed_bin_names(wave)]
         phase_command_battery(wave, rng, checks)
         phase_uninstall_cycle(wave, rng, installed, checks)

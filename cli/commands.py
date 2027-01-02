@@ -425,13 +425,13 @@ COMMANDS = (
         ],
     ),
     Command(
-        name="linkquery",
+        name="which",
         module="linker",
-        handler="handle_linkquery_command",
+        handler="handle_which_command",
         takes_input=True,
         listed=True,
         summary="Show which version an unversioned link points to",
-        usage="wave linkquery [<package> | --all] [--raw]",
+        usage="wave which [<package> | --all] [--raw]",
         desc="Show which version the versionless shortcut points at, as "
              "name => version. With no package (or with --all) it lists every "
              "installed package, two columns when the terminal is wide enough.",
@@ -442,9 +442,9 @@ COMMANDS = (
                       "no emoji, no columns"),
         ],
         examples=[
-            "wave linkquery jq",
-            "wave linkquery --all",
-            "wave linkquery --raw",
+            "wave which jq",
+            "wave which --all",
+            "wave which --raw",
         ],
     ),
     Command(

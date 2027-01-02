@@ -15,7 +15,7 @@
 #   - `list` shows the installed name plus aliases (human output / --json),
 #     `--raw` keeps only the real installed names;
 #   - `info` / `search` / `latest` / `upgrade` / `reinstall` / `uninstall` /
-#     `link` / `unlink` / `linkquery` all accept aliases;
+#     `link` / `unlink` / `which` all accept aliases;
 #   - a broken ALIASES.toml is treated as "no aliases", it never crashes.
 #
 # Fully offline: local 127.0.0.1 fake index + fake payloads, install tree under
@@ -348,10 +348,10 @@ else
     fail "link via alias failed (rc=${RC}): $(printf '%s' "$OUT" | tail -4)"
 fi
 RC=0
-OUT=$(run_wave linkquery ripgrep 2>&1) || RC=$?
+OUT=$(run_wave which ripgrep 2>&1) || RC=$?
 case "$OUT" in
-    *"rg => 1.0"*) pass "linkquery accepts the alias" ;;
-    *) fail "linkquery alias output is wrong: $OUT" ;;
+    *"rg => 1.0"*) pass "which accepts the alias" ;;
+    *) fail "which alias output is wrong: $OUT" ;;
 esac
 
 RC=0

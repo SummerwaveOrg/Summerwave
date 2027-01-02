@@ -287,8 +287,8 @@ out=$(wave_out list)
 ok "multiple aliases are listed as aliases in list" "$out" "extra@3.1 (aliases: ex, x)"
 out=$(wave_out link x)
 ok "link accepts aliases" "$out" "extra"
-out=$(wave_out linkquery x)
-ok "linkquery accepts aliases" "$out" "extra => 3.1"
+out=$(wave_out which x)
+ok "which accepts aliases" "$out" "extra => 3.1"
 out=$(wave_out unlink x)
 ok "unlink accepts aliases" "$out" "extra"
 out=$(wave_out uninstall x)

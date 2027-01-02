@@ -1,9 +1,9 @@
-.TH WAVE-LINKQUERY 1 "" "Summerwave" "Summerwave Manual"
+.TH WAVE-WHICH 1 "" "Summerwave" "Summerwave Manual"
 
 .SH NAME
-wave-linkquery \- Show which version the versionless shortcut points at, as name => version. With no package (or with --all) it lists every installed package, two columns when the terminal is wide enough.
+wave-which \- Show which version the versionless shortcut points at, as name => version. With no package (or with --all) it lists every installed package, two columns when the terminal is wide enough.
 .SH SYNOPSIS
-.B wave linkquery [<package> | \-\-all] [\-\-raw]
+.B wave which [<package> | \-\-all] [\-\-raw]
 .SH DESCRIPTION
 Show which version the versionless shortcut points at, as name =>
 version. With no package (or with --all) it lists every installed
@@ -19,9 +19,9 @@ columns
 
 .SH EXAMPLES
 .nf
-wave linkquery jq
-wave linkquery --all
-wave linkquery --raw
+wave which jq
+wave which --all
+wave which --raw
 .fi
 .SH SEE ALSO
 wave(1)

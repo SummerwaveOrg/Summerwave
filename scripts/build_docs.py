@@ -38,7 +38,7 @@ INFO_DIR = REPO_DIR / "info"
 # （它是看手册的命令，本身没什么可讲的）。COMMAND_HELP 里出现而这里没列的命令
 # 会让下面 assert 直接失败 —— 加命令忘了改这里，比生成一份缺章节的手册好。
 ORDER = ["install", "upgrade", "reinstall", "uninstall", "list", "status", "search", "info",
-         "selfupdate", "changelog", "link", "unlink", "linkquery", "relink", "mirror", "catalog",
+         "selfupdate", "changelog", "link", "unlink", "which", "relink", "mirror", "catalog",
          "index", "update", "latest", "outdated", "prefix", "doctor", "shellenv", "version",
          "manual", "help"]
 

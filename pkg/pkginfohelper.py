@@ -234,7 +234,7 @@ def fetch_version_record(pkg_name, arch, version, budget=None):
 
 # -------------------- list --------------------
 
-# 固定两列（与 `brew list` 一致）；排版规则本身在 cli/common.py，与 linkquery 共用。
+# 固定两列（与 `brew list` 一致）；排版规则本身在 cli/common.py，与 which 共用。
 LIST_COLUMNS = 2
 
 
