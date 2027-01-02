@@ -2,36 +2,90 @@
     "version": "0.2.0",
     "configurations": [
         {
-            "name": "wave install ldid",
+            "name": "wave: -V (version probe)",
             "type": "python",
             "request": "launch",
             "program": "${workspaceFolder}/lib/wave.py",
-            "args": ["install", "ldid@2.1.5-procursus7"],
+            "args": ["-V", "--raw", "--test"],
             "console": "integratedTerminal"
         },
         {
-            "name": "wave info ldid",
+            "name": "wave: info <package>",
             "type": "python",
             "request": "launch",
             "program": "${workspaceFolder}/lib/wave.py",
-            "args": ["info", "ldid"],
+            "args": ["info", "${input:package}", "--test"],
             "console": "integratedTerminal"
         },
         {
-            "name": "wave uninstall ldid",
+            "name": "wave: install <package>",
             "type": "python",
             "request": "launch",
             "program": "${workspaceFolder}/lib/wave.py",
-            "args": ["uninstall", "ldid@2.1.5-procursus7"],
+            "args": ["install", "${input:package}", "--test"],
             "console": "integratedTerminal"
         },
         {
-            "name": "wave list",
+            "name": "wave: uninstall <package>",
             "type": "python",
             "request": "launch",
             "program": "${workspaceFolder}/lib/wave.py",
-            "args": ["list"],
+            "args": ["uninstall", "${input:package}", "--test"],
             "console": "integratedTerminal"
+        },
+        {
+            "name": "wave: list",
+            "type": "python",
+            "request": "launch",
+            "program": "${workspaceFolder}/lib/wave.py",
+            "args": ["list", "--test"],
+            "console": "integratedTerminal"
+        },
+        {
+            "name": "wave: search <keyword>",
+            "type": "python",
+            "request": "launch",
+            "program": "${workspaceFolder}/lib/wave.py",
+            "args": ["search", "${input:keyword}", "--test"],
+            "console": "integratedTerminal"
+        },
+        {
+            "name": "wave: update (refresh index)",
+            "type": "python",
+            "request": "launch",
+            "program": "${workspaceFolder}/lib/wave.py",
+            "args": ["update", "--test"],
+            "console": "integratedTerminal"
+        },
+        {
+            "name": "wave: doctor",
+            "type": "python",
+            "request": "launch",
+            "program": "${workspaceFolder}/lib/wave.py",
+            "args": ["doctor", "--test"],
+            "console": "integratedTerminal"
+        },
+        {
+            "name": "wave: custom args",
+            "type": "python",
+            "request": "launch",
+            "program": "${workspaceFolder}/lib/wave.py",
+            "args": ["--test"],
+            "console": "integratedTerminal"
+        }
+    ],
+    "inputs": [
+        {
+            "id": "package",
+            "type": "promptString",
+            "description": "Package name (or alias)",
+            "default": "jq"
+        },
+        {
+            "id": "keyword",
+            "type": "promptString",
+            "description": "Search keyword",
+            "default": "git"
         }
     ]
 }

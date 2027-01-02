@@ -2,28 +2,60 @@
     "version": "2.0.0",
     "tasks": [
         {
-            "label": "Sync to deploy dir",
+            "label": "test: all",
             "type": "shell",
-            "command": "P=/opt/macwave; [ \"$(uname -s)\" = Linux ] && P=/home/linuxwave/.linuxwave; cp pkg/*.py pkg/*.sh \"$P/pkg/\" && cp lib/*.py lib/*.sh \"$P/lib/\" && cp lib/wave.py \"$P/lib/wave\" && chmod +x \"$P/lib/wave\" \"$P/lib\"/*.sh",
+            "command": "zsh test/run.zsh all",
+            "group": {
+                "kind": "test",
+                "isDefault": true
+            },
             "problemMatcher": []
         },
         {
-            "label": "Check shell syntax",
+            "label": "test: run a selector...",
             "type": "shell",
-            "command": "for f in pkg/*.sh lib/*.sh surfboard/*.sh; do bash -n \"$f\" || exit 1; done",
+            "command": "zsh test/run.zsh ${input:selector}",
+            "group": "test",
             "problemMatcher": []
         },
         {
-            "label": "End-to-end test",
+            "label": "lint: shell scripts",
             "type": "shell",
-            "command": "python3 lib/wave.py install ldid@2.1.5-procursus7 && python3 lib/wave.py info ldid && python3 lib/wave.py list && python3 lib/wave.py uninstall ldid@2.1.5-procursus7",
+            "command": "bash scripts/shell_lint.sh",
+            "group": "build",
             "problemMatcher": []
         },
         {
-            "label": "Test all formats",
+            "label": "docs: regenerate man/info",
             "type": "shell",
-            "command": "bash scripts/format_test.sh",
+            "command": "python3 scripts/build_docs.py",
             "problemMatcher": []
+        },
+        {
+            "label": "docs: check generated docs are current",
+            "type": "shell",
+            "command": "python3 scripts/build_docs.py --check",
+            "problemMatcher": []
+        },
+        {
+            "label": "check: shared blocks in sync",
+            "type": "shell",
+            "command": "python3 scripts/check_shared_blocks.py",
+            "problemMatcher": []
+        },
+        {
+            "label": "check: python modules compile",
+            "type": "shell",
+            "command": "python3 -m compileall -q cli config lib net pkg surfboard scripts",
+            "problemMatcher": []
+        }
+    ],
+    "inputs": [
+        {
+            "id": "selector",
+            "type": "promptString",
+            "description": "test/run.zsh selector (e.g. cli/doctor, install, install/*lock*, all)",
+            "default": "all"
         }
     ]
 }
