@@ -75,10 +75,10 @@ if (( FAILED != 0 )); then
   exit 1
 fi
 
-if $SECONDS >= 3
+# 特例：exit 2 是低速度警告（未超时）
+if (( SECONDS >= 3 )); then
   log "Low speed: $SECONDS seconds!"
   exit 2
-  # 特例：exit 2是超时警告（但未超时）
 fi
 
 log "All wave version checks passed"
